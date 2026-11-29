@@ -3,6 +3,7 @@ package mx.tecnm.morelia.siglim.partidos;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
+import mx.tecnm.morelia.siglim.compartido.api.Pagina;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -13,16 +14,18 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Captura de la cédula del partido: abrirla, la alineación, el marcador, los eventos, las incidencias,
- * las observaciones y el envío a validación (convenciones de API §6.8). Sin reglas de negocio: el
- * permiso, el estado y la elegibilidad los valida el servicio y, en última instancia, los triggers.
+ * Cédula del partido: abrirla, la alineación, el marcador, los eventos, las incidencias, las
+ * observaciones y el envío a validación (H-16); la bandeja, la aprobación, la devolución y la reapertura
+ * (H-17.1) (convenciones de API §6.8). Sin reglas de negocio: el permiso, el estado y la elegibilidad
+ * los valida el servicio y, en última instancia, los triggers.
  *
- * <p>Refs: H-16.1, H-16.2, H-16.3, RF-025, RF-026, RF-047, RF-110, RF-122, RF-126, VAL-002, VAL-018,
- * VAL-020, DEC-172
+ * <p>Refs: H-16.1, H-16.2, H-16.3, H-17.1, RF-025, RF-026, RF-047, RF-048, RF-110, RF-122, RF-123, RF-124,
+ * RF-126, VAL-002, VAL-018, VAL-020, VAL-021, DEC-172, DEC-221 a DEC-226
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -115,5 +118,39 @@ class CedulaController {
     @PostMapping("/cedulas/{id}/envio")
     ResponseEntity<CedulaDto> enviar(@PathVariable UUID id) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.enviar(id));
+    }
+
+    /**
+     * Bandeja de cédulas del árbitro o de la Comisión, con las acciones de la sesión (DEC-222). Un
+     * {@code estado} que no existe responde {@code 400 VALIDACION}.
+     */
+    @GetMapping("/cedulas")
+    ResponseEntity<Pagina<CedulaBandejaDto>> listar(@RequestParam(required = false) EstadoCedula estado,
+            @RequestParam(required = false) Boolean plazoVencido,
+            @RequestParam(defaultValue = "0") int pagina,
+            @RequestParam(defaultValue = "20") int tamano) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(servicio.listar(new FiltroCedulas(estado, plazoVencido, pagina, tamano)));
+    }
+
+    /**
+     * Aprueba la cédula y oficializa el resultado: {@code PENDIENTE_VALIDACION → APROBADA}, partido
+     * {@code FINALIZADO} y resultado vigente (RF-048, RF-123, RF-124, DEC-223, DEC-226). Sin cuerpo.
+     */
+    @PostMapping("/cedulas/{id}/aprobacion")
+    ResponseEntity<CedulaDto> aprobar(@PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.aprobar(id));
+    }
+
+    /** Devuelve la cédula al Capturista con observaciones: {@code PENDIENTE_VALIDACION → DEVUELTA} (DEC-225). */
+    @PostMapping("/cedulas/{id}/devolucion")
+    ResponseEntity<CedulaDto> devolver(@PathVariable UUID id, @RequestBody(required = false) DevolverCedulaRequest peticion) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.devolver(id, peticion));
+    }
+
+    /** Reabre la cédula devuelta para corregirla: {@code DEVUELTA → EN_CAPTURA} (DEC-225). Sin cuerpo. */
+    @PostMapping("/cedulas/{id}/reapertura")
+    ResponseEntity<CedulaDto> reabrir(@PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.reabrir(id));
     }
 }

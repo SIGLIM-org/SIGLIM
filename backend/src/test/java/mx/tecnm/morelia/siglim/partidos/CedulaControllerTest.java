@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
+import mx.tecnm.morelia.siglim.compartido.api.Pagina;
 import mx.tecnm.morelia.siglim.compartido.config.SeguridadPrueba;
 import mx.tecnm.morelia.siglim.compartido.error.ErroresTecnicos;
 import mx.tecnm.morelia.siglim.compartido.error.ReglaNegocioException;
@@ -40,7 +41,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-/** Contrato HTTP de la captura de la cédula (convenciones de API §6.8, H-16.1) con la seguridad real. */
+/**
+ * Contrato HTTP de la cédula (convenciones de API §6.8) con la seguridad real: captura (H-16.1, H-16.2)
+ * y bandeja, aprobación, devolución y reapertura (H-17.1).
+ */
 @WebMvcTest(controllers = CedulaController.class, properties = {
         "SUPABASE_URL=" + SeguridadPrueba.URL_SUPABASE,
         "SIGLIM_LIGA_ID=a0000000-0000-4000-8000-000000000001",
@@ -59,6 +63,9 @@ class CedulaControllerTest {
     private static final String CUERPO_ALINEACION = """
             { "jugadores": [ { "registroJugadorId": "%s", "equipoId": "%s", "numeroPlayera": 10, "titular": true } ] }
             """.formatted(REGISTRO, LOCAL);
+    private static final String CUERPO_DEVOLUCION = """
+            { "observaciones": "Falta el gol del minuto 80" }
+            """;
     private static final String CUERPO_MARCADOR = """
             { "golesLocal": 2, "golesVisitante": 1 }
             """;
@@ -450,6 +457,190 @@ class CedulaControllerTest {
                 .pruebas();
     }
 
+    // ── Validación de la cédula (H-17.1) ────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("DEC-222: GET /cedulas pasa los filtros y responde la página con partido, marcador, plazo y acciones")
+    void bandeja() throws Exception {
+        ArgumentCaptor<FiltroCedulas> filtro = ArgumentCaptor.forClass(FiltroCedulas.class);
+        OffsetDateTime inicio = OffsetDateTime.parse("2031-03-10T10:00:00-06:00");
+        CedulaBandejaDto fila = new CedulaBandejaDto(CEDULA, EstadoCedula.PENDIENTE_VALIDACION,
+                new CedulaBandejaDto.PartidoResumen(PARTIDO, inicio, EstadoPartido.EN_CURSO,
+                        new ReferenciaDto(UUID.randomUUID(), "Cancha Norte"), new ReferenciaDto(UUID.randomUUID(), "Primera"),
+                        new ReferenciaDto(UUID.randomUUID(), "A"), new CedulaBandejaDto.Jornada(UUID.randomUUID(), 3),
+                        new ReferenciaDto(LOCAL, "Halcones"), new ReferenciaDto(VISITANTE, "Toros")),
+                new CedulaBandejaDto.Marcador(3, 0, null, null, true), inicio.plusHours(2), inicio.plusHours(50), true,
+                new ReferenciaDto(UUID.randomUUID(), null), List.of(AccionCedula.APROBAR, AccionCedula.DEVOLVER));
+        given(servicio.listar(filtro.capture())).willReturn(Pagina.de(List.of(fila), 1, 10, 11));
+
+        MvcTestResult resultado = mvc.get()
+                .uri("/api/v1/cedulas?estado=PENDIENTE_VALIDACION&plazoVencido=true&pagina=1&tamano=10")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+
+        assertThat(resultado).hasStatusOk();
+        assertThat(resultado).hasHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        assertThat(filtro.getValue()).isEqualTo(new FiltroCedulas(EstadoCedula.PENDIENTE_VALIDACION, true, 1, 10));
+        assertThat(resultado).bodyJson().extractingPath("$.totalElementos").isEqualTo(11);
+        assertThat(resultado).bodyJson().extractingPath("$.totalPaginas").isEqualTo(2);
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].estado").isEqualTo("PENDIENTE_VALIDACION");
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].partido.cancha.nombre").isEqualTo("Cancha Norte");
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].partido.categoria.nombre").isEqualTo("Primera");
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].partido.grupo.nombre").isEqualTo("A");
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].partido.jornada.numero").isEqualTo(3);
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].partido.equipoLocal.nombre").isEqualTo("Halcones");
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].partido.inicio")
+                .isEqualTo("2031-03-10T10:00:00-06:00");
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].marcador.porDefault").isEqualTo(true);
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].plazoVenceEn").isEqualTo("2031-03-12T12:00:00-06:00");
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].plazoVencido").isEqualTo(true);
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].acciones").isEqualTo(List.of("APROBAR", "DEVOLVER"));
+        assertThat(resultado.getResponse().getContentAsString()).doesNotContain("alineaciones");
+    }
+
+    @Test
+    @DisplayName("DEC-222: sin filtros la bandeja pide la primera página de 20; un estado desconocido responde 400")
+    void bandejaFiltros() {
+        ArgumentCaptor<FiltroCedulas> filtro = ArgumentCaptor.forClass(FiltroCedulas.class);
+        given(servicio.listar(filtro.capture())).willReturn(Pagina.de(List.of(), 0, 20, 0));
+
+        assertThat(mvc.get().uri("/api/v1/cedulas").header(HttpHeaders.AUTHORIZATION, autorizacion).exchange())
+                .hasStatusOk();
+        assertThat(filtro.getValue()).isEqualTo(new FiltroCedulas(null, null, 0, 20));
+
+        Mockito.reset(servicio);
+        MvcTestResult invalido = mvc.get().uri("/api/v1/cedulas?estado=NO_EXISTE")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+        assertThat(invalido).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(invalido).bodyJson().extractingPath("$.codigo").isEqualTo(ErroresTecnicos.VALIDACION);
+        Mockito.verifyNoInteractions(servicio);
+    }
+
+    @Test
+    @DisplayName("RF-048 · RF-123: POST /cedulas/{id}/aprobacion responde 200 con la cédula aprobada")
+    void aprobar() {
+        given(servicio.aprobar(CEDULA)).willReturn(aprobada());
+
+        MvcTestResult resultado = mvc.post().uri("/api/v1/cedulas/" + CEDULA + "/aprobacion")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion)
+                .contentType(MediaType.APPLICATION_JSON).content("{}").exchange();
+
+        assertThat(resultado).hasStatusOk();
+        assertThat(resultado).hasHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        assertThat(resultado).bodyJson().extractingPath("$.estado").isEqualTo("APROBADA");
+        assertThat(resultado).bodyJson().extractingPath("$.aprobadaPor.nombre").isEqualTo("Árbitro central");
+        assertThat(resultado).bodyJson().extractingPath("$.aprobadaEn").isEqualTo("2031-03-10T12:00:00-06:00");
+        assertThat(resultado).bodyJson().extractingPath("$.aprobadaPorComision").isEqualTo(false);
+        assertThat(resultado).bodyJson().extractingPath("$.plazoVencido").isEqualTo(false);
+        assertThat(resultado).bodyJson().extractingPath("$.partido.estado").isEqualTo("FINALIZADO");
+    }
+
+    @Test
+    @DisplayName("VAL-021 · RF-124: la aprobación traduce el 403 del capturista y el 409 de la Comisión antes del plazo")
+    void aprobarConErrores() {
+        given(servicio.aprobar(CEDULA)).willThrow(
+                ReglaNegocioException.prohibida("VAL-021", "Quien capturó la cédula no puede aprobarla."));
+        MvcTestResult capturista = mvc.post().uri("/api/v1/cedulas/" + CEDULA + "/aprobacion")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+        assertThat(capturista).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(capturista).bodyJson().extractingPath("$.codigo").isEqualTo("VAL-021");
+
+        Mockito.reset(servicio);
+        given(servicio.aprobar(CEDULA)).willThrow(ReglaNegocioException.conflicto("RF-124",
+                "La Comisión puede aprobar a partir del 12/03/2031 a las 10:30.").con("plazoVenceEn",
+                "2031-03-12T10:30-06:00"));
+        MvcTestResult comision = mvc.post().uri("/api/v1/cedulas/" + CEDULA + "/aprobacion")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+        assertThat(comision).hasStatus(HttpStatus.CONFLICT);
+        assertThat(comision).bodyJson().extractingPath("$.codigo").isEqualTo("RF-124");
+        assertThat(comision).bodyJson().extractingPath("$.plazoVenceEn").isEqualTo("2031-03-12T10:30-06:00");
+    }
+
+    @Test
+    @DisplayName("RF-123 · DEC-225: POST /cedulas/{id}/devolucion pasa las observaciones; sin cuerpo llega null al servicio")
+    void devolver() {
+        given(servicio.devolver(eq(CEDULA), any())).willReturn(cedula());
+
+        MvcTestResult resultado = mvc.post().uri("/api/v1/cedulas/" + CEDULA + "/devolucion")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion)
+                .contentType(MediaType.APPLICATION_JSON).content(CUERPO_DEVOLUCION).exchange();
+
+        assertThat(resultado).hasStatusOk();
+        Mockito.verify(servicio).devolver(CEDULA, new DevolverCedulaRequest("Falta el gol del minuto 80"));
+
+        given(servicio.devolver(CEDULA, null)).willThrow(ReglaNegocioException.invalida("RF-123", "Explica qué debe corregirse.")
+                .con("errores", List.of(Map.of("campo", "observaciones", "mensaje", "Son obligatorias."))));
+        MvcTestResult sinCuerpo = mvc.post().uri("/api/v1/cedulas/" + CEDULA + "/devolucion")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+        assertThat(sinCuerpo).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(sinCuerpo).bodyJson().extractingPath("$.codigo").isEqualTo("RF-123");
+        assertThat(sinCuerpo).bodyJson().extractingPath("$.errores[0].campo").isEqualTo("observaciones");
+    }
+
+    @Test
+    @DisplayName("DEC-225: POST /cedulas/{id}/reapertura responde 200 con la cédula")
+    void reabrir() {
+        given(servicio.reabrir(CEDULA)).willReturn(cedula());
+
+        MvcTestResult resultado = mvc.post().uri("/api/v1/cedulas/" + CEDULA + "/reapertura")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+
+        assertThat(resultado).hasStatusOk();
+        assertThat(resultado).bodyJson().extractingPath("$.estado").isEqualTo("EN_CAPTURA");
+    }
+
+    @TestFactory
+    @DisplayName("RNF-003: seguridad de GET /api/v1/cedulas")
+    Stream<DynamicTest> seguridadBandeja() {
+        return ArnesAutorizacionEndpoint.para(mvc)
+                .peticion(HttpMethod.GET, "/api/v1/cedulas")
+                .dobles(servicio)
+                .simularDenegacion(error -> given(servicio.listar(any(FiltroCedulas.class))).willThrow(error))
+                .pruebas();
+    }
+
+    @TestFactory
+    @DisplayName("RNF-003: seguridad de POST /api/v1/cedulas/{id}/aprobacion")
+    Stream<DynamicTest> seguridadAprobacion() {
+        return ArnesAutorizacionEndpoint.para(mvc)
+                .peticion(HttpMethod.POST, "/api/v1/cedulas/{id}/aprobacion", CEDULA)
+                .dobles(servicio)
+                .simularDenegacion(error -> given(servicio.aprobar(CEDULA)).willThrow(error))
+                .pruebas();
+    }
+
+    @TestFactory
+    @DisplayName("RNF-003: seguridad de POST /api/v1/cedulas/{id}/devolucion")
+    Stream<DynamicTest> seguridadDevolucion() {
+        return ArnesAutorizacionEndpoint.para(mvc)
+                .peticion(HttpMethod.POST, "/api/v1/cedulas/{id}/devolucion", CEDULA)
+                .cuerpoJson(CUERPO_DEVOLUCION)
+                .dobles(servicio)
+                .simularDenegacion(error -> given(servicio.devolver(eq(CEDULA), any())).willThrow(error))
+                .pruebas();
+    }
+
+    @TestFactory
+    @DisplayName("RNF-003: seguridad de POST /api/v1/cedulas/{id}/reapertura")
+    Stream<DynamicTest> seguridadReapertura() {
+        return ArnesAutorizacionEndpoint.para(mvc)
+                .peticion(HttpMethod.POST, "/api/v1/cedulas/{id}/reapertura", CEDULA)
+                .dobles(servicio)
+                .simularDenegacion(error -> given(servicio.reabrir(CEDULA)).willThrow(error))
+                .pruebas();
+    }
+
+    private static CedulaDto aprobada() {
+        OffsetDateTime inicio = OffsetDateTime.parse("2031-03-10T10:00:00-06:00");
+        return new CedulaDto(CEDULA,
+                new PartidoDto(PARTIDO, new ReferenciaDto(LOCAL, "Halcones"), new ReferenciaDto(VISITANTE, "Toros"),
+                        inicio, EstadoPartido.FINALIZADO),
+                EstadoCedula.APROBADA, new ReferenciaDto(UUID.randomUUID(), null),
+                new MarcadorDto(2, 1, null, null, null, false, false), List.of(), List.of(), List.of(), null,
+                inicio.plusHours(1), inicio.plusHours(49), null, false,
+                new ReferenciaDto(UUID.randomUUID(), "Árbitro central"), inicio.plusHours(2), false, inicio,
+                inicio.plusHours(2));
+    }
+
     private static CedulaDto cedula() {
         OffsetDateTime inicio = OffsetDateTime.parse("2031-03-10T10:00:00-06:00");
         UUID fila = UUID.randomUUID();
@@ -463,6 +654,6 @@ class CedulaControllerTest {
                         null, null)),
                 List.of(new IncidenciaDto(UUID.randomUUID(), new TipoIncidenciaDto(2L, "Expulsión", true), 70,
                         "Agresión al rival", List.of(new InvolucradoDto(null, VISITANTE, "Toros")))),
-                null, null, inicio.plusDays(2), inicio, inicio);
+                null, null, inicio.plusDays(2), null, false, null, null, false, inicio, inicio);
     }
 }

@@ -5,16 +5,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import mx.tecnm.morelia.siglim.BaseDatosPrueba;
+import mx.tecnm.morelia.siglim.compartido.api.Pagina;
 import mx.tecnm.morelia.siglim.compartido.contexto.AutenticacionSiglim;
 import mx.tecnm.morelia.siglim.compartido.contexto.MotivoOperacion;
+import mx.tecnm.morelia.siglim.compartido.error.RecursoNoEncontradoException;
 import mx.tecnm.morelia.siglim.compartido.error.ReglaNegocioException;
 import mx.tecnm.morelia.siglim.partidos.GuardarAlineacionesRequest.JugadorRequest;
 import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,7 +35,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * default de los parámetros vigentes (RF-126, DEC-24, DEC-72). H-16.2: eventos, incidencias,
  * observaciones y el envío a validación con VAL-020 y el bloqueo fuera de captura (RF-122). Los triggers
  * {@code tg_cedulas_validar}, {@code tg_alineaciones_validar} y {@code tg_cedula_en_captura} se comprueban
- * como última garantía.
+ * como última garantía. H-17.1: aprobación del central y de la Comisión con la oficialización del resultado
+ * (RF-048, RF-125), devolución y reapertura, separación de funciones (VAL-021), bandeja y consulta del árbitro
+ * (criterios 1 a 5 de H-17, DEC-221 a DEC-226).
  */
 class CedulasIT extends BaseDatosPrueba {
 
@@ -49,9 +55,26 @@ class CedulasIT extends BaseDatosPrueba {
 
     private Escenario escenario;
 
+    private final List<UUID> arbitrosCreados = new ArrayList<>();
+
     @BeforeEach
     void prepararEscenario() {
         escenario = escenario();
+    }
+
+    /** Como FechaIT: no deja árbitros validados que alteren los listados de ArbitrosIT ni la designación automática. */
+    @AfterEach
+    void borrarArbitros() {
+        for (UUID perfil : arbitrosCreados) {
+            jdbc.sql("""
+                            DELETE FROM siglim.designaciones d USING siglim.arbitros a, siglim.perfiles p
+                             WHERE p.id = :perfil AND a.persona_id = p.persona_id AND d.arbitro_id = a.id
+                            """).param("perfil", perfil).update();
+            jdbc.sql("""
+                            DELETE FROM siglim.arbitros a USING siglim.perfiles p
+                             WHERE p.id = :perfil AND a.persona_id = p.persona_id
+                            """).param("perfil", perfil).update();
+        }
     }
 
     // ── Abrir ───────────────────────────────────────────────────────────────────────────────────
@@ -375,8 +398,332 @@ class CedulasIT extends BaseDatosPrueba {
         }
     }
 
+    // ── Validación de la cédula y resultado oficial (H-17.1) ────────────────────────────────────
+
+    @Test
+    @DisplayName("H-17 criterio 1 · RF-048 · RF-125: el central aprueba; partido FINALIZADO y resultado vigente publicado")
+    void centralApruebaYOficializa() {
+        UUID cedula = cedulaEnviada(false);
+        UUID central = designar(escenario.partido(), "CENTRAL");
+        assertThat(resultados(escenario.partido())).as("criterio 5: sin resultado antes de aprobar").isZero();
+        iniciarSesion(central);
+
+        CedulaDto aprobada = servicio.aprobar(cedula);
+
+        assertThat(aprobada.estado()).isEqualTo(EstadoCedula.APROBADA);
+        assertThat(aprobada.aprobadaPor().id()).isEqualTo(central);
+        assertThat(aprobada.aprobadaEn()).isNotNull();
+        assertThat(aprobada.aprobadaPorComision()).isFalse();
+        assertThat(aprobada.plazoVencido()).isFalse();
+        assertThat(aprobada.partido().estado()).isEqualTo(EstadoPartido.FINALIZADO);
+        assertThat(jdbc.sql("""
+                        SELECT version || ' ' || vigente || ' ' || origen || ' ' || goles_local || '-' || goles_visitante
+                               || ' ' || por_default || ' ' || (cedula_id = :cedula) || ' ' || (registrado_por = :perfil)
+                               || ' ' || motivo
+                          FROM siglim.resultados WHERE partido_id = :partido
+                        """).param("cedula", cedula).param("perfil", central).param("partido", escenario.partido())
+                .query(String.class).list())
+                .containsExactly("1 true CEDULA 2-1 false true true " + CedulaService.MOTIVO_ARBITRO);
+        assertThat(jdbc.sql("""
+                        SELECT goles_local || '-' || goles_visitante || ' ' || origen || ' v' || version_resultado
+                          FROM siglim.v_publica_resultados WHERE partido_id = :partido
+                        """).param("partido", escenario.partido()).query(String.class).list())
+                .as("RF-125: el portal lo ve al aprobarse").containsExactly("2-1 CEDULA v1");
+        assertThat(jdbc.sql("""
+                        SELECT estado_nuevo || ' ' || motivo FROM siglim.partido_estado_historial
+                         WHERE partido_id = :partido ORDER BY id DESC LIMIT 1
+                        """).param("partido", escenario.partido()).query(String.class).single())
+                .isEqualTo("FINALIZADO " + CedulaService.MOTIVO_ARBITRO);
+        assertThat(historialCedula(cedula)).last().isEqualTo("APROBADA " + CedulaService.MOTIVO_ARBITRO);
+        assertThat(accionesAuditadas(cedula)).last().isEqualTo("APROBAR_CEDULA");
+
+        esperarError(() -> servicio.aprobar(cedula), "RF-123", HttpStatus.CONFLICT);
+        assertThat(resultados(escenario.partido())).as("criterio 5: una sola versión").isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("H-17 criterio 1 · RF-126: con un equipo no presentado el resultado oficial va por default")
+    void aprobarConNoPresentacion() {
+        UUID cedula = cedulaEnviada(true);
+        iniciarSesion(designar(escenario.partido(), "CENTRAL"));
+
+        servicio.aprobar(cedula);
+
+        assertThat(jdbc.sql("""
+                        SELECT goles_local || '-' || goles_visitante || ' ' || por_default
+                          FROM siglim.v_publica_resultados WHERE partido_id = :partido
+                        """).param("partido", escenario.partido()).query(String.class).single())
+                .isEqualTo("3-0 true");
+    }
+
+    @Test
+    @DisplayName("H-17 criterio 2 · DEC-225: devolver exige observaciones; reabrir, corregir y reenviar recalcula el plazo")
+    void devolverReabrirYReenviar() {
+        UUID cedula = cedulaEnviada(false);
+        UUID capturista = capturistaDe(cedula);
+        OffsetDateTime primerPlazo = servicio.consultar(escenario.partido()).plazoVenceEn();
+        UUID central = designar(escenario.partido(), "CENTRAL");
+        iniciarSesion(central);
+
+        esperarError(() -> servicio.devolver(cedula, new DevolverCedulaRequest(null)), "RF-123", HttpStatus.BAD_REQUEST);
+        esperarError(() -> servicio.devolver(cedula, new DevolverCedulaRequest("corta")), "RF-123", HttpStatus.BAD_REQUEST);
+        CedulaDto devuelta = servicio.devolver(cedula, new DevolverCedulaRequest("  Falta el gol del local en el minuto 80  "));
+
+        assertThat(devuelta.estado()).isEqualTo(EstadoCedula.DEVUELTA);
+        assertThat(devuelta.devueltaObservaciones()).isEqualTo("Falta el gol del local en el minuto 80");
+        assertThat(historialCedula(cedula)).last().isEqualTo("DEVUELTA Falta el gol del local en el minuto 80");
+        esperarError(() -> servicio.reabrir(cedula), "VAL-015", HttpStatus.FORBIDDEN);
+
+        iniciarSesion(capturista);
+        CedulaDto reabierta = servicio.reabrir(cedula);
+        assertThat(reabierta.estado()).isEqualTo(EstadoCedula.EN_CAPTURA);
+        assertThat(reabierta.capturista().id()).as("el capturista no cambia").isEqualTo(capturista);
+        assertThat(servicio.guardarMarcador(cedula, new GuardarMarcadorRequest(3, 1, null, null, null)).marcador().golesLocal())
+                .isEqualTo(3);
+        CedulaDto reenviada = servicio.enviar(cedula);
+
+        assertThat(reenviada.estado()).isEqualTo(EstadoCedula.PENDIENTE_VALIDACION);
+        assertThat(reenviada.devueltaObservaciones()).as("el reenvío las borra; quedan en el historial").isNull();
+        assertThat(reenviada.plazoVenceEn()).isAfter(primerPlazo);
+        assertThat(reenviada.plazoVenceEn()).isEqualTo(reenviada.enviadaEn().plusHours(48));
+        assertThat(jdbc.sql("SELECT estado_nuevo::text FROM siglim.cedula_estado_historial WHERE cedula_id = :id ORDER BY id")
+                .param("id", cedula).query(String.class).list()).containsExactly("EN_CAPTURA", "PENDIENTE_VALIDACION",
+                "DEVUELTA", "EN_CAPTURA", "PENDIENTE_VALIDACION");
+        assertThat(historialCedula(cedula).get(3)).isEqualTo("EN_CAPTURA " + CedulaService.MOTIVO_REAPERTURA);
+        assertThat(accionesAuditadas(cedula)).containsSubsequence("DEVOLVER_CEDULA", "REABRIR_CEDULA", "ENVIAR_CEDULA");
+        assertThat(jdbc.sql("""
+                        SELECT count(*) FROM siglim.auditoria
+                         WHERE entidad_id = :id AND accion = 'DEVOLVER_CEDULA' AND detalle::text LIKE '%minuto 80%'
+                        """).param("id", cedula.toString()).query(Long.class).single())
+                .as("las observaciones no van a la auditoría").isZero();
+    }
+
+    @Test
+    @DisplayName("H-17 criterio 3 · VAL-021: quien capturó la cédula no puede aprobarla; el trigger lo repite")
+    void capturistaNoAprueba() {
+        UUID cedula = cedulaEnviada(false);
+        UUID capturista = capturistaDe(cedula);
+
+        esperarError(() -> servicio.aprobar(cedula), "VAL-021", HttpStatus.FORBIDDEN);
+
+        assertThatThrownBy(() -> enTransaccion(() -> jdbc.sql("""
+                        UPDATE siglim.cedulas SET estado = 'APROBADA', aprobada_por = :perfil WHERE id = :id
+                        """).param("perfil", capturista).param("id", cedula).update()))
+                .as("tg_cedulas_validar es la última garantía").hasStackTraceContaining("VAL-021");
+        assertThat(resultados(escenario.partido())).isZero();
+    }
+
+    @Test
+    @DisplayName("H-17 criterio 4 · RF-124 · DEC-224: la Comisión aprueba solo con el plazo vencido y lo marca")
+    void comisionApruebaConPlazoVencido() {
+        UUID cedula = cedulaEnviada(false);
+        iniciarSesion(perfilConRol("COMISION_ARBITRAJE"));
+
+        esperarError(() -> servicio.aprobar(cedula), "RF-124", HttpStatus.CONFLICT);
+        esperarError(() -> servicio.devolver(cedula, new DevolverCedulaRequest("La Comisión no devuelve cédulas")),
+                "VAL-015", HttpStatus.FORBIDDEN);
+
+        jdbc.sql("UPDATE siglim.cedulas SET plazo_vence_en = now() - interval '1 hour' WHERE id = :id")
+                .param("id", cedula).update();
+        CedulaDto aprobada = servicio.aprobar(cedula);
+
+        assertThat(aprobada.estado()).isEqualTo(EstadoCedula.APROBADA);
+        assertThat(aprobada.aprobadaPorComision()).isTrue();
+        assertThat(aprobada.plazoVencido()).isTrue();
+        assertThat(jdbc.sql("SELECT plazo_vencido AND aprobada_por_comision FROM siglim.cedulas WHERE id = :id")
+                .param("id", cedula).query(Boolean.class).single()).isTrue();
+        assertThat(jdbc.sql("SELECT motivo FROM siglim.resultados WHERE partido_id = :partido AND vigente")
+                .param("partido", escenario.partido()).query(String.class).single())
+                .isEqualTo(CedulaService.MOTIVO_COMISION);
+        assertThat(historialCedula(cedula)).last().isEqualTo("APROBADA " + CedulaService.MOTIVO_COMISION);
+    }
+
+    @Test
+    @DisplayName("H-17 criterio 5 · RF-123: un árbitro asistente no aprueba y uno no designado ni la encuentra")
+    void soloElCentralAprueba() {
+        UUID cedula = cedulaEnviada(false);
+        UUID asistente = designar(escenario.partido(), "ASISTENTE");
+        UUID ajeno = arbitroSinDesignar();
+
+        iniciarSesion(asistente);
+        esperarError(() -> servicio.aprobar(cedula), "RF-123", HttpStatus.CONFLICT);
+        esperarError(() -> servicio.devolver(cedula, new DevolverCedulaRequest("Revisa la alineación del visitante")),
+                "RF-123", HttpStatus.CONFLICT);
+        assertThat(servicio.consultar(escenario.partido()).id()).as("el asistente sí la consulta (DEC-221)")
+                .isEqualTo(cedula);
+
+        iniciarSesion(ajeno);
+        assertThatThrownBy(() -> servicio.aprobar(cedula)).isInstanceOf(RecursoNoEncontradoException.class);
+        assertThat(resultados(escenario.partido())).isZero();
+    }
+
+    @Test
+    @DisplayName("DEC-221 · VAL-024: el central vigente consulta la cédula; un árbitro no designado y un jugador del partido no")
+    void consultaDelArbitro() {
+        UUID cedula = cedulaEnviada(false);
+        UUID central = designar(escenario.partido(), "CENTRAL");
+
+        iniciarSesion(central);
+        CedulaDto vista = servicio.consultar(escenario.partido());
+        assertThat(vista.id()).isEqualTo(cedula);
+        assertThat(vista.capturista().nombre()).as("RLS oculta el perfil del capturista al árbitro").isNull();
+
+        iniciarSesion(arbitroSinDesignar());
+        assertThatThrownBy(() -> servicio.consultar(escenario.partido())).isInstanceOf(RecursoNoEncontradoException.class);
+
+        // Con la matriz inicial el jugador no tiene partidos.cedula:CONSULTAR (403); aun con ese permiso en su
+        // ámbito propio, el objetivo de la cédula no lleva jugadores (404).
+        UUID jugador = iniciarSesion(perfilDePersona(persona(escenario.localPrimera()), "JUGADOR_TUTOR"));
+        esperarError(() -> servicio.consultar(escenario.partido()), "VAL-015", HttpStatus.FORBIDDEN);
+        asignarRolPropio(jugador, "ARBITRO");
+        assertThatThrownBy(() -> servicio.consultar(escenario.partido())).isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
+    @Test
+    @DisplayName("DEC-222: la liga ve todas las cédulas, el árbitro solo las suyas; plazoVencido filtra y cada quien ve sus acciones")
+    void bandeja() {
+        UUID propia = cedulaEnviada(false);
+        UUID capturista = capturistaDe(propia);
+        UUID central = designar(escenario.partido(), "CENTRAL");
+        Escenario otro = escenario();
+        UUID vencida = abrirCedula(otro);
+        servicio.guardarAlineaciones(vencida, new GuardarAlineacionesRequest(List.of(
+                new JugadorRequest(otro.localPrimera(), otro.equipoLocal(), 10, true),
+                new JugadorRequest(otro.visitantePrimera(), otro.equipoVisitante(), 9, true))));
+        servicio.guardarMarcador(vencida, new GuardarMarcadorRequest(0, 0, 4, 3, null));
+        servicio.enviar(vencida);
+        jdbc.sql("UPDATE siglim.cedulas SET plazo_vence_en = now() - interval '1 minute' WHERE id = :id")
+                .param("id", vencida).update();
+
+        iniciarSesion(perfilConRol("COMISION_ARBITRAJE"));
+        Pagina<CedulaBandejaDto> todas = servicio.listar(new FiltroCedulas(EstadoCedula.PENDIENTE_VALIDACION, null, 0, 100));
+        assertThat(acciones(todas, propia)).isEmpty();
+        assertThat(acciones(todas, vencida)).containsExactly(AccionCedula.APROBAR_VENCIDA);
+        assertThat(fila(todas, vencida)).satisfies(fila -> {
+            assertThat(fila.plazoVencido()).isTrue();
+            assertThat(fila.marcador().penalesLocal()).isEqualTo(4);
+            assertThat(fila.partido().equipoLocal().id()).isEqualTo(otro.equipoLocal());
+            assertThat(fila.partido().jornada().numero()).isEqualTo(1);
+        });
+        assertThat(ids(servicio.listar(new FiltroCedulas(null, true, 0, 100)))).contains(vencida).doesNotContain(propia);
+        assertThat(ids(servicio.listar(new FiltroCedulas(null, false, 0, 100)))).contains(propia).doesNotContain(vencida);
+
+        iniciarSesion(central);
+        Pagina<CedulaBandejaDto> delArbitro = servicio.listar(new FiltroCedulas(null, null, 0, 20));
+        assertThat(ids(delArbitro)).containsExactly(propia);
+        assertThat(delArbitro.totalElementos()).isEqualTo(1);
+        assertThat(acciones(delArbitro, propia)).containsExactly(AccionCedula.APROBAR, AccionCedula.DEVOLVER);
+        servicio.devolver(propia, new DevolverCedulaRequest("Corrige el número de playera del portero"));
+        assertThat(acciones(servicio.listar(new FiltroCedulas(null, null, 0, 20)), propia)).isEmpty();
+
+        iniciarSesion(capturista);
+        Pagina<CedulaBandejaDto> delCapturista = servicio.listar(new FiltroCedulas(EstadoCedula.DEVUELTA, null, 0, 100));
+        assertThat(acciones(delCapturista, propia)).containsExactly(AccionCedula.REABRIR);
+        assertThat(fila(delCapturista, propia).capturista().nombre()).isEqualTo("CAPTURISTA de prueba");
+    }
+
+    @Test
+    @DisplayName("DEC-224: una cédula devuelta con el plazo ya pasado no sale como vencida en la bandeja")
+    void devueltaNoSaleVencida() {
+        UUID cedula = cedulaEnviada(false);
+        iniciarSesion(designar(escenario.partido(), "CENTRAL"));
+        servicio.devolver(cedula, new DevolverCedulaRequest("Corrige el número de playera del portero"));
+        jdbc.sql("UPDATE siglim.cedulas SET plazo_vence_en = now() - interval '1 hour' WHERE id = :id")
+                .param("id", cedula).update();
+
+        iniciarSesion(perfilConRol("COMISION_ARBITRAJE"));
+        assertThat(fila(servicio.listar(new FiltroCedulas(EstadoCedula.DEVUELTA, null, 0, 100)), cedula).plazoVencido())
+                .isFalse();
+        assertThat(ids(servicio.listar(new FiltroCedulas(null, true, 0, 100)))).doesNotContain(cedula);
+    }
+
+    private static CedulaBandejaDto fila(Pagina<CedulaBandejaDto> pagina, UUID cedula) {
+        return pagina.contenido().stream().filter(fila -> fila.id().equals(cedula)).findFirst().orElseThrow();
+    }
+
+    private static List<AccionCedula> acciones(Pagina<CedulaBandejaDto> pagina, UUID cedula) {
+        return fila(pagina, cedula).acciones();
+    }
+
+    private static List<UUID> ids(Pagina<CedulaBandejaDto> pagina) {
+        return pagina.contenido().stream().map(CedulaBandejaDto::id).toList();
+    }
+
+    /**
+     * Cédula del escenario capturada y enviada a validación por un Capturista: 2-1 con los dos equipos o,
+     * con {@code noPresentacion}, el visitante no presentado (3-0 [DEMO]). Deja la sesión del Capturista.
+     */
+    private UUID cedulaEnviada(boolean noPresentacion) {
+        UUID cedula = abrirCedula(escenario);
+        if (noPresentacion) {
+            servicio.guardarAlineaciones(cedula, new GuardarAlineacionesRequest(List.of(
+                    new JugadorRequest(escenario.localPrimera(), escenario.equipoLocal(), 10, true))));
+            servicio.guardarMarcador(cedula, new GuardarMarcadorRequest(null, null, null, null, escenario.equipoVisitante()));
+        } else {
+            alinearAmbos(cedula);
+            servicio.guardarMarcador(cedula, new GuardarMarcadorRequest(2, 1, null, null, null));
+        }
+        servicio.enviar(cedula);
+        return cedula;
+    }
+
+    private UUID capturistaDe(UUID cedula) {
+        return jdbc.sql("SELECT capturista_id FROM siglim.cedulas WHERE id = :id").param("id", cedula)
+                .query(UUID.class).single();
+    }
+
+    private int resultados(UUID partido) {
+        return jdbc.sql("SELECT count(*) FROM siglim.resultados WHERE partido_id = :partido")
+                .param("partido", partido).query(Integer.class).single();
+    }
+
+    /** Historial de la cédula como «estado motivo», del más antiguo al más reciente. */
+    private List<String> historialCedula(UUID cedula) {
+        return jdbc.sql("""
+                        SELECT estado_nuevo || ' ' || coalesce(motivo, '') FROM siglim.cedula_estado_historial
+                         WHERE cedula_id = :id ORDER BY id
+                        """).param("id", cedula).query(String.class).list();
+    }
+
+    /** Perfil con un rol de ámbito propio para una persona que ya existe (un jugador del partido). */
+    private UUID perfilDePersona(UUID persona, String codigoRol) {
+        UUID perfil = jdbc.sql("""
+                        INSERT INTO siglim.perfiles (persona_id, nombre_mostrado) VALUES (:persona, 'Perfil de prueba')
+                        RETURNING id
+                        """).param("persona", persona).query(UUID.class).single();
+        asignarRolPropio(perfil, codigoRol);
+        return perfil;
+    }
+
+    private void asignarRolPropio(UUID perfil, String codigoRol) {
+        jdbc.sql("""
+                        INSERT INTO siglim.asignaciones_rol (perfil_id, rol_id, liga_id, ambito)
+                        SELECT :perfil, r.id, r.liga_id, 'PROPIO' FROM siglim.roles r WHERE r.codigo = :rol
+                        """).param("perfil", perfil).param("rol", codigoRol).update();
+    }
+
     /** Árbitro validado de un club ajeno, designado central, con perfil y rol ARBITRO (ámbito propio). */
     private UUID designarCentral(UUID partido) {
+        return designar(partido, "CENTRAL");
+    }
+
+    /** Árbitro validado de un club ajeno, designado con esa función; devuelve su perfil (rol ARBITRO propio). */
+    private UUID designar(UUID partido, String funcion) {
+        UUID perfil = arbitroSinDesignar();
+        jdbc.sql("""
+                        INSERT INTO siglim.designaciones (partido_id, arbitro_id, funcion)
+                        SELECT :partido, a.id, CAST(:funcion AS siglim.funcion_arbitral)
+                          FROM siglim.arbitros a JOIN siglim.perfiles p ON p.persona_id = a.persona_id
+                         WHERE p.id = :perfil
+                        """).param("partido", partido).param("funcion", funcion).param("perfil", perfil).update();
+        return perfil;
+    }
+
+    /**
+     * Árbitro validado de un club ajeno, sin designación, con perfil y rol ARBITRO (ámbito propio). Se
+     * borra al terminar la prueba ({@link #borrarArbitros()}).
+     */
+    private UUID arbitroSinDesignar() {
         UUID persona = jdbc.sql("""
                         INSERT INTO siglim.personas (curp, nombre, apellido_paterno, apellido_materno, fecha_nacimiento)
                         VALUES (:curp, 'Árbitro', 'Central', 'Prueba', DATE '1990-01-01') RETURNING id
@@ -386,12 +733,8 @@ class CedulasIT extends BaseDatosPrueba {
                 .query(UUID.class).single();
         UUID club = jdbc.sql("INSERT INTO siglim.clubes (liga_id, nombre) VALUES (:liga, :nombre) RETURNING id")
                 .param("liga", LIGA).param("nombre", "Club arbitral " + UUID.randomUUID()).query(UUID.class).single();
-        UUID arbitro = jdbc.sql("""
-                        INSERT INTO siglim.arbitros (persona_id, club_id, estado) VALUES (:persona, :club, 'VALIDADO')
-                        RETURNING id
-                        """).param("persona", persona).param("club", club).query(UUID.class).single();
-        jdbc.sql("INSERT INTO siglim.designaciones (partido_id, arbitro_id) VALUES (:partido, :arbitro)")
-                .param("partido", partido).param("arbitro", arbitro).update();
+        jdbc.sql("INSERT INTO siglim.arbitros (persona_id, club_id, estado) VALUES (:persona, :club, 'VALIDADO')")
+                .param("persona", persona).param("club", club).update();
         UUID perfil = jdbc.sql("""
                         INSERT INTO siglim.perfiles (persona_id, nombre_mostrado) VALUES (:persona, 'Árbitro central')
                         RETURNING id
@@ -400,6 +743,7 @@ class CedulasIT extends BaseDatosPrueba {
                         INSERT INTO siglim.asignaciones_rol (perfil_id, rol_id, liga_id, ambito)
                         SELECT :perfil, r.id, r.liga_id, 'PROPIO' FROM siglim.roles r WHERE r.codigo = 'ARBITRO'
                         """).param("perfil", perfil).update();
+        arbitrosCreados.add(perfil);
         return perfil;
     }
 
