@@ -22,28 +22,28 @@ de un equipo (VAL-019), el choque de horario (RF-039) y el árbitro no validado 
 los traduce a `422`, `409` y `409` respectivamente, y un árbitro `PROPUESTO` ni siquiera aparece en
 la lista de candidatos.
 
-La prueba se ejecutó con la suite automatizada: el backend contra **PostgreSQL 17 real**
-(Testcontainers, con la simulación de Supabase y las 16 migraciones) y las pantallas con
-**Testing Library**. El entorno de ejecución no dispone de Supabase Auth ni de navegador, así que no
-se hizo una sesión manual con capturas; el flujo visible de F-24 y «Mis designaciones» se comprobó
-con sus pruebas de componente y el contrato HTTP con la cadena de seguridad real. **No se alteró el
-proyecto compartido de Supabase** (DEC-52).
+La prueba tiene dos partes: una **corrida de punta a punta** con la Comisión y una árbitra reales
+(backend, frontend y PostgreSQL locales, con capturas de F-24 y de «Mis designaciones») y la **suite
+automatizada** de H-14 (backend contra PostgreSQL real con Testcontainers y pantallas con Testing
+Library). **No se alteró el proyecto compartido de Supabase** (DEC-52).
 
 ## 1. Entorno
 
 | Componente | Configuración |
 | --- | --- |
-| Base de datos | PostgreSQL 17 efímero de Testcontainers (`postgres:17-alpine`), con [`mock_supabase.sql`](../../../supabase/pruebas/mock_supabase.sql) y las 16 migraciones del repositorio |
-| Backend | Java 25.0.4, Spring Boot 4.1.1 y Maven 3.9.11; `./mvnw verify` filtrado a las clases de H-14 |
-| Autenticación | `DesignacionControllerTest` usa la cadena de seguridad real y tokens ES256 de `SeguridadPrueba`; `DesignacionesIT` usa el contexto de seguridad con los perfiles COMISION_ARBITRAJE, PROGRAMADOR y ARBITRO de la semilla |
-| Frontend | Node 24.22.1, React 19, Vite 8.3.5 y Vitest 5.0.5; pruebas de `PantallaDesignaciones` y `PantallaMisDesignaciones` |
-| Interfaz | Sin navegador: se validaron los componentes con Testing Library. F-24 es H-14.2 y «Mis designaciones» es DEC-212 |
-| Alcance | Base local efímera; no se consultó ni modificó el proyecto compartido de Supabase ni se usaron datos personales |
+| Base de datos de la corrida | PostgreSQL 17 local y efímero (Docker `postgres:17-alpine`), con [`mock_supabase.sql`](../../../supabase/pruebas/mock_supabase.sql) y las 16 migraciones del repositorio |
+| Autenticación de la corrida | Servidor local que simula Supabase Auth: publica el JWKS (ES256) y responde el inicio de sesión con contraseña |
+| Backend | `./mvnw spring-boot:run` en `http://localhost:8080`, Java 25 y Spring Boot 4.1, con la base y la autenticación locales |
+| Frontend | `npm run dev -- --port 5173` (Vite) con `VITE_SUPABASE_URL` apuntando a la autenticación local |
+| Navegador | Panel de navegador del entorno de pruebas, 1280 × 800 px |
+| Automatización | `./mvnw verify` filtrado a las clases de H-14 (PostgreSQL 17 de Testcontainers) y Vitest de `PantallaDesignaciones` y `PantallaMisDesignaciones` |
+| Alcance | Bases locales efímeras; no se consultó ni modificó el proyecto compartido de Supabase ni se usaron datos personales. El arnés y la semilla viven fuera del repositorio |
 
 ## 2. Datos de prueba
 
 | Escenario | Datos | Criterios |
 | --- | --- | --- |
+| **Corrida de punta a punta** | «Temporada prueba H-14» `ACTIVA`, Libre grupo A, jornada 1 **publicada** con Halcones vs Toros (Cancha 1) y Pumas vs Lobos (Cancha 2), los dos el domingo 10 de enero de 2027 a las 10:00. Árbitros: Marta López y Raúl Mora (club Águilas, `VALIDADO`), Luis Soto (club Halcones, `VALIDADO`) y Pedro Propuesto (`PROPUESTO`). Cuentas ficticias (dominio `.test`): Comisión de arbitraje, árbitra Marta López (ámbito propio), Programador y Presidente | CA-1 a CA-5 |
 | **DesignacionesIT** | Liga de la semilla (`a0000000-…-000000000001`), partidos creados con `PartidosPrueba`, clubes y personas ficticias con CURP válida y única, árbitros `VALIDADO` y `PROPUESTO`, una jornada publicada y otra en borrador, y disponibilidad arbitral de apoyo. | CA-1 a CA-5 |
 | **PantallaDesignaciones** | Halcones vs Toros, Pumas vs Lobos y Águilas vs Halcones; candidatos Marta López (elegible), Luis Soto (del club Halcones), Raúl Mora (ya designado) y Carlos Vega (advertencia RF-022); una jornada con avance «4 de 6». | CA-1, CA-2 y CA-4 |
 | **PantallaMisDesignaciones** | Dos designaciones del titular: una de asistente con cédula pendiente y otra de central en un partido cancelado. | CA-3 |
@@ -73,8 +73,16 @@ confirma el `422 VAL-019` del contrato HTTP. En la pantalla, `PantallaDesignacio
 «los no elegibles quedan deshabilitados con su causa accesible») comprueba que el radio de Luis Soto
 está deshabilitado y que su descripción accesible incluye la causa `VAL-019`.
 
+**Corrida de punta a punta.** Con la Comisión, los candidatos de Halcones vs Toros traen a Luis Soto
+con `elegible: false` y la causa `VAL-019` «Pertenece a Club Halcones, que juega este partido.»; en
+F-24 aparece deshabilitado con esa causa ([captura](evidencias/H-14/CA1-CA2-candidatos-con-causa.png)).
+Forzar el alta responde `422 VAL-019` «El árbitro pertenece al club de uno de los equipos.» y la base
+no tiene ninguna designación de Luis Soto
+([respuestas](evidencias/H-14/respuestas-api.txt), CA-1; [base](evidencias/H-14/consultas-bd.txt)).
+
 **Evidencia:** [`resultados-por-criterio.txt`](evidencias/H-14/resultados-por-criterio.txt),
-[`respuestas-api.txt`](evidencias/H-14/respuestas-api.txt)
+[`respuestas-api.txt`](evidencias/H-14/respuestas-api.txt),
+[`CA1-CA2-candidatos-con-causa.png`](evidencias/H-14/CA1-CA2-candidatos-con-causa.png)
 
 **Pruebas automáticas:** `DesignacionesIT#arbitroDelMismoClub`,
 `DesignacionControllerTest#designarMismoClub`, `PantallaDesignaciones.test.tsx` (VAL-019).
@@ -98,8 +106,16 @@ candidato con choque lleva la causa `RF-039` con el mensaje «Ya está designado
 a las 10:30 (Cancha …)». En el componente, el caso «un 409 del backend se muestra en el diálogo, que
 sigue abierto y refresca la lista» verifica la alerta y la nueva consulta de candidatos.
 
+**Corrida de punta a punta.** Raúl Mora se designó central de Pumas vs Lobos (`201`). En los
+candidatos de Halcones vs Toros, a la misma hora, lleva la causa `RF-039` «Ya está designado en Pumas
+vs Lobos a las 10:00 (Unidad Deportiva · Cancha 2).», y F-24 lo muestra deshabilitado con ese texto
+([captura](evidencias/H-14/CA1-CA2-candidatos-con-causa.png)). Forzar el alta responde `409 RF-039` y
+no se guarda nada (CA-2 en las respuestas y en la base). Ver la observación O-1 sobre el texto del
+`409`.
+
 **Evidencia:** [`resultados-por-criterio.txt`](evidencias/H-14/resultados-por-criterio.txt),
-[`respuestas-api.txt`](evidencias/H-14/respuestas-api.txt)
+[`respuestas-api.txt`](evidencias/H-14/respuestas-api.txt),
+[`CA1-CA2-candidatos-con-causa.png`](evidencias/H-14/CA1-CA2-candidatos-con-causa.png)
 
 **Pruebas automáticas:** `DesignacionesIT#choqueDeHorario`, `DesignacionesIT#candidatos`,
 `PantallaDesignaciones.test.tsx` (RF-039 y el `409` del backend).
@@ -125,8 +141,17 @@ comprueba que la lista muestra la fecha, la hora, la cancha, «Libre · Grupo A 
 función, el estado de la cédula y el enlace a F-25, además de «Cancelado: no se juega» en el partido
 cancelado.
 
+**Corrida de punta a punta.** La Comisión designó a Marta López central de Halcones vs Toros (`201`,
+`automatica: false`, `designado_por` = Comisión; F-24 muestra «2 de 2 partidos con árbitro central»,
+[captura](evidencias/H-14/CA3-F24-jornada-con-centrales.png)). Marta inicia sesión con su cuenta y
+«Mis designaciones» le muestra el partido: domingo 10 de enero, 10:00, Halcones vs Toros, Unidad
+Deportiva · Cancha 1, «Libre (prueba H-14) · A · Jornada 1», función «Central», estado «Programado»,
+«Sin cédula abierta» y «Ver partido» ([captura](evidencias/H-14/CA3-mis-designaciones-arbitra.png)).
+`GET /mis-designaciones` le devuelve 1 elemento; a la Comisión, que no es árbitra, 0 (CA-3b y CA-3c).
+
 **Evidencia:** [`resultados-por-criterio.txt`](evidencias/H-14/resultados-por-criterio.txt),
-[`consultas-bd.txt`](evidencias/H-14/consultas-bd.txt)
+[`consultas-bd.txt`](evidencias/H-14/consultas-bd.txt),
+[`CA3-mis-designaciones-arbitra.png`](evidencias/H-14/CA3-mis-designaciones-arbitra.png)
 
 **Pruebas automáticas:** `DesignacionesIT#misDesignaciones`, `DesignacionControllerTest#listarPropias`,
 `PantallaMisDesignaciones.test.tsx` (lista, filtro y estado vacío).
@@ -147,7 +172,11 @@ comprueba que la lista no incluye al `PROPUESTO`, que los no elegibles llevan su
 leyenda «N designaciones en la temporada», el orden de los candidatos y que la advertencia `RF-022`
 no deshabilita la opción.
 
-**Evidencia:** [`resultados-por-criterio.txt`](evidencias/H-14/resultados-por-criterio.txt)
+**Corrida de punta a punta.** El diálogo de F-24 dice «Árbitros validados (3 de 3)»: Pedro Propuesto
+no aparece, y forzar su alta responde `409 RF-113` «Solo se designan árbitros validados.» (C-4).
+
+**Evidencia:** [`resultados-por-criterio.txt`](evidencias/H-14/resultados-por-criterio.txt),
+[`CA1-CA2-candidatos-con-causa.png`](evidencias/H-14/CA1-CA2-candidatos-con-causa.png)
 
 **Pruebas automáticas:** `DesignacionesIT#arbitroPropuesto`, `DesignacionesIT#candidatos`,
 `PantallaDesignaciones.test.tsx` (RF-022, carga y orden).
@@ -167,6 +196,12 @@ comprueba `RETIRAR_DESIGNACION`, el `409 RF-023` al retirar dos veces y que la f
 `DesignacionesIT#tercerAsistente` comprueba el `409 RF-023` del tercer asistente y el avance de la
 jornada. En el componente, los casos de DEC-202, DEC-203 y DEC-201 comprueban el motivo obligatorio
 en el cliente, el retiro y la ausencia del tercer asistente.
+
+**Corrida de punta a punta.** Retirar con motivo la designación de Raúl Mora responde `200` con
+`vigente: false`; retirarla otra vez, `409 RF-023`. La fila se conserva con `motivo_cambio` y la
+auditoría de M-05 registra `DESIGNAR_ARBITRO` y `RETIRAR_DESIGNACION` con identificadores, función y
+motivo, sin nombres ni CURP (C-5 y [base](evidencias/H-14/consultas-bd.txt)). La sustitución del
+central se cubre con las pruebas automáticas.
 
 **Evidencia:** [`resultados-por-criterio.txt`](evidencias/H-14/resultados-por-criterio.txt),
 [`consultas-bd.txt`](evidencias/H-14/consultas-bd.txt)
@@ -211,17 +246,23 @@ npm.cmd test -- --reporter=verbose src/features/arbitraje/designaciones/Pantalla
 | `PantallaMisDesignaciones.test.tsx` | 3 | 0 |
 | **Total** | **89** | **0** |
 
-También pasaron `npm run lint` (oxlint, sin errores) y `npm run build` (TypeScript y Vite, sin
-errores). No se modificó código en esta subtarea: solo se agregan este documento y sus evidencias.
+La corrida de punta a punta usó `develop` en `341ac5a` el 28-nov-2026; las pruebas automáticas se
+repitieron ese día con los mismos resultados (71 de backend y 18 de frontend, 0 fallos). También
+pasaron `npm run lint` (oxlint, sin errores) y `npm run build` (TypeScript y Vite, sin errores). No se modificó código en esta subtarea: solo se agregan este documento y sus evidencias.
 El detalle está en [`pruebas-automaticas.txt`](evidencias/H-14/pruebas-automaticas.txt).
 
 ## 6. Defectos y observaciones
 
 No se encontraron defectos.
 
-- **La corrida no usó navegador.** El entorno no tiene Supabase Auth ni el proyecto compartido; F-24
-  y «Mis designaciones» se validaron con sus pruebas de componente y el backend con PostgreSQL real.
-  No se alteró el proyecto compartido (DEC-52).
+- **O-1 · El `409 RF-039` del alta no nombra el otro partido.** Su `detail` es el genérico del trigger
+  («El árbitro ya está designado en otro partido en ese horario.»). El conflicto sí queda explicado
+  antes de intentar: la lista de candidatos y F-24 dicen en qué partido, a qué hora y en qué cancha
+  está designado. Se anota por si se quiere el mismo texto en el `409`.
+- **O-2 · Después de cerrar sesión, la siguiente cuenta entra a la ruta anterior.** Al cerrar la
+  sesión de la Comisión e iniciar con la árbitra, la aplicación la llevó a
+  `/app/programacion/designaciones` (la última ruta de la otra cuenta) en lugar de su inicio. No expone
+  datos (la pantalla exige su permiso), pero se anota para revisar el regreso tras el inicio de sesión.
 - **Pendientes de validar con la Liga:** el estado designable (`PROGRAMADO` o `REPROGRAMADO`) y el
   tope de dos asistentes son **[PROPUESTA]** de DEC-201; no son defectos.
 - **H-11 CA-3 queda cerrado:** el catálogo solo ofrece `VALIDADO` y el trigger rechaza a los demás
