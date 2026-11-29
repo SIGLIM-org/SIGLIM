@@ -8,8 +8,8 @@
 | Pantallas | F-24 «Designaciones» (`/app/programacion/designaciones`) y «Mis designaciones» (`/app/mis-designaciones`) |
 | API | `GET /api/v1/designaciones?jornadaId=`, `GET /api/v1/partidos/{id}/arbitros-candidatos`, `POST /api/v1/partidos/{id}/designaciones`, `POST /api/v1/designaciones/{id}/retiro` y `GET /api/v1/mis-designaciones` |
 | Implementó | Leonardo (H-14.1 #201 y H-14.2 #204) |
-| Versión probada | `develop` en `341ac5a` (27-nov-2026) |
-| Fecha | 2026-11-27 |
+| Versión probada | `develop` en `341ac5a` (28-nov-2026) |
+| Fecha | 2026-11-28 |
 | Ejecutó | Israel (prueba cruzada, DEC-50) con un agente de IA en el entorno local |
 | Resultado global | **Aprobado** (3 de 3 criterios y 2 comprobaciones complementarias; 401/403/404 incluidos) |
 
@@ -94,7 +94,7 @@ no tiene ninguna designación de Luis Soto
 
 **Flujo verificado.** Raúl Mora ya pita Pumas vs Lobos a las 10:00. En el diálogo de designación de
 Halcones vs Toros aparece deshabilitado con «Ya está designado en Pumas vs Lobos a las 10:00 (Cancha
-1).» Si la designación concurrente llega al backend, `POST /partidos/{id}/designaciones` responde
+2).» Si la designación concurrente llega al backend, `POST /partidos/{id}/designaciones` responde
 `409 RF-039`; F-24 muestra el `detail` en una alerta dentro del diálogo, lo deja abierto y vuelve a
 pedir la lista de candidatos.
 
