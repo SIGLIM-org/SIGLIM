@@ -1,0 +1,368 @@
+Respuestas de la API · prueba de aceptación H-14.3 (base local efímera, develop en 341ac5a, 28-nov-2026)
+Cuentas ficticias: «Comisión de prueba» (COMISION_ARBITRAJE, LIGA), «Árbitra de prueba (Marta López)» (ARBITRO, PROPIO),
+«Programador de prueba» (PROGRAMADOR, LIGA) y «Presidente de prueba» (PRESIDENTE, LIGA). No se imprimen tokens.
+Partidos del domingo 10 de enero de 2027 a las 10:00: Halcones vs Toros (Cancha 1) y Pumas vs Lobos (Cancha 2), jornada 1 publicada.
+
+### S-1 · Sin sesión
+> GET /api/v1/mis-designaciones  (sin token)
+{"type":"https://siglim.mx/errores/no-autenticado","title":"No autenticado","status":401,"detail":"Inicia sesión para continuar.","instance":"/api/v1/mis-designaciones","codigo":"NO_AUTENTICADO"}
+< HTTP 401
+
+### S-2 · El Programador no designa a mano (sin arbitraje.designacion:EDITAR)
+> GET /api/v1/partidos/d14b0001-0000-4000-8000-000000000001/arbitros-candidatos  (cuenta: Programador de prueba)
+< HTTP 403
+{
+  "detail": "Tu cuenta no tiene el permiso necesario para esta operación.",
+  "instance": "/api/v1/partidos/d14b0001-0000-4000-8000-000000000001/arbitros-candidatos",
+  "status": 403,
+  "title": "Acción no permitida",
+  "type": "https://siglim.mx/errores/val-015",
+  "codigo": "VAL-015"
+}
+
+### S-3 · Partido inexistente
+> GET /api/v1/partidos/d14b0009-0000-4000-8000-000000000001/arbitros-candidatos  (cuenta: Comisión de prueba)
+< HTTP 404
+{
+  "detail": "El recurso no existe o no tienes acceso a él.",
+  "instance": "/api/v1/partidos/d14b0009-0000-4000-8000-000000000001/arbitros-candidatos",
+  "status": 404,
+  "title": "Recurso no encontrado",
+  "type": "https://siglim.mx/errores/no-encontrado",
+  "codigo": "NO_ENCONTRADO"
+}
+
+### Preparación · Raúl Mora es el central de Pumas vs Lobos (domingo 10 de enero, 10:00, Cancha 2)
+> POST /api/v1/partidos/d14b0002-0000-4000-8000-000000000001/designaciones  (cuenta: Comisión de prueba)
+> {"arbitroId":"d1480003-0000-4000-8000-000000000001","funcion":"CENTRAL"}
+< HTTP 201
+{
+  "id": "26d8773f-7e7c-446b-bf63-ad3089423a8a",
+  "partidoId": "d14b0002-0000-4000-8000-000000000001",
+  "arbitro": {
+    "id": "d1480003-0000-4000-8000-000000000001",
+    "nombre": "Raúl Mora Prueba",
+    "club": {
+      "id": "d1450005-0000-4000-8000-000000000001",
+      "nombre": "Club Águilas"
+    }
+  },
+  "funcion": "CENTRAL",
+  "vigente": true,
+  "automatica": false,
+  "designadoEn": "2026-11-28T18:51:31.759816-06:00"
+}
+
+### Candidatos de Halcones vs Toros (domingo 10 de enero, 10:00, Cancha 1)
+> GET /api/v1/partidos/d14b0001-0000-4000-8000-000000000001/arbitros-candidatos  (cuenta: Comisión de prueba)
+< HTTP 200
+[
+  {
+    "arbitro": {
+      "id": "d1480002-0000-4000-8000-000000000001",
+      "nombre": "Luis Soto Prueba",
+      "club": {
+        "id": "d1450001-0000-4000-8000-000000000001",
+        "nombre": "Club Halcones"
+      }
+    },
+    "elegible": false,
+    "causas": [
+      {
+        "codigo": "VAL-019",
+        "mensaje": "Pertenece a Club Halcones, que juega este partido."
+      }
+    ],
+    "advertencias": [],
+    "carga": 0
+  },
+  {
+    "arbitro": {
+      "id": "d1480001-0000-4000-8000-000000000001",
+      "nombre": "Marta López Prueba",
+      "club": {
+        "id": "d1450005-0000-4000-8000-000000000001",
+        "nombre": "Club Águilas"
+      }
+    },
+    "elegible": true,
+    "causas": [],
+    "advertencias": [],
+    "carga": 0
+  },
+  {
+    "arbitro": {
+      "id": "d1480003-0000-4000-8000-000000000001",
+      "nombre": "Raúl Mora Prueba",
+      "club": {
+        "id": "d1450005-0000-4000-8000-000000000001",
+        "nombre": "Club Águilas"
+      }
+    },
+    "elegible": false,
+    "causas": [
+      {
+        "codigo": "RF-039",
+        "mensaje": "Ya está designado en Pumas vs Lobos a las 10:00 (Unidad Deportiva · Cancha 2)."
+      }
+    ],
+    "advertencias": [],
+    "carga": 1
+  }
+]
+
+### CA-1 · Luis Soto, del club Halcones, como central de Halcones vs Toros
+> POST /api/v1/partidos/d14b0001-0000-4000-8000-000000000001/designaciones  (cuenta: Comisión de prueba)
+> {"arbitroId":"d1480002-0000-4000-8000-000000000001","funcion":"CENTRAL"}
+< HTTP 422
+{
+  "detail": "El árbitro pertenece al club de uno de los equipos.",
+  "instance": "/api/v1/partidos/d14b0001-0000-4000-8000-000000000001/designaciones",
+  "status": 422,
+  "title": "No se puede procesar",
+  "type": "https://siglim.mx/errores/val-019",
+  "codigo": "VAL-019"
+}
+
+### CA-2 · Raúl Mora, ya designado a la misma hora en Pumas vs Lobos
+> POST /api/v1/partidos/d14b0001-0000-4000-8000-000000000001/designaciones  (cuenta: Comisión de prueba)
+> {"arbitroId":"d1480003-0000-4000-8000-000000000001","funcion":"CENTRAL"}
+< HTTP 409
+{
+  "detail": "El árbitro ya está designado en otro partido en ese horario.",
+  "instance": "/api/v1/partidos/d14b0001-0000-4000-8000-000000000001/designaciones",
+  "status": 409,
+  "title": "Conflicto con el estado actual",
+  "type": "https://siglim.mx/errores/rf-039",
+  "codigo": "RF-039"
+}
+
+### C-4 · Pedro Propuesto, árbitro aún no validado
+> POST /api/v1/partidos/d14b0001-0000-4000-8000-000000000001/designaciones  (cuenta: Comisión de prueba)
+> {"arbitroId":"d1480004-0000-4000-8000-000000000001","funcion":"ASISTENTE"}
+< HTTP 409
+{
+  "detail": "Solo se designan árbitros validados.",
+  "instance": "/api/v1/partidos/d14b0001-0000-4000-8000-000000000001/designaciones",
+  "status": 409,
+  "title": "Conflicto con el estado actual",
+  "type": "https://siglim.mx/errores/rf-113",
+  "codigo": "RF-113"
+}
+
+### CA-3a · Marta López, elegible, como central de Halcones vs Toros
+> POST /api/v1/partidos/d14b0001-0000-4000-8000-000000000001/designaciones  (cuenta: Comisión de prueba)
+> {"arbitroId":"d1480001-0000-4000-8000-000000000001","funcion":"CENTRAL"}
+< HTTP 201
+{
+  "id": "fa01abad-18ed-42f2-8e4d-7762073aa47d",
+  "partidoId": "d14b0001-0000-4000-8000-000000000001",
+  "arbitro": {
+    "id": "d1480001-0000-4000-8000-000000000001",
+    "nombre": "Marta López Prueba",
+    "club": {
+      "id": "d1450005-0000-4000-8000-000000000001",
+      "nombre": "Club Águilas"
+    }
+  },
+  "funcion": "CENTRAL",
+  "vigente": true,
+  "automatica": false,
+  "designadoEn": "2026-11-28T18:51:34.49457-06:00"
+}
+
+### CA-3b · Marta López abre «Mis designaciones»
+> GET /api/v1/mis-designaciones?desde=2027-01-01T00:00:00-06:00  (cuenta: Árbitra de prueba (Marta López))
+< HTTP 200
+{
+  "contenido": [
+    {
+      "designacionId": "fa01abad-18ed-42f2-8e4d-7762073aa47d",
+      "funcion": "CENTRAL",
+      "partido": {
+        "id": "d14b0001-0000-4000-8000-000000000001",
+        "inicio": "2027-01-10T10:00:00-06:00",
+        "finBloque": "2027-01-10T12:00:00-06:00",
+        "estado": "PROGRAMADO",
+        "cancha": {
+          "id": "d1490001-0000-4000-8000-000000000001",
+          "nombre": "Unidad Deportiva · Cancha 1"
+        },
+        "equipoLocal": {
+          "id": "d1460001-0000-4000-8000-000000000001",
+          "nombre": "Halcones"
+        },
+        "equipoVisitante": {
+          "id": "d1460002-0000-4000-8000-000000000001",
+          "nombre": "Toros"
+        },
+        "categoria": {
+          "id": "d1420000-0000-4000-8000-000000000001",
+          "nombre": "Libre (prueba H-14)"
+        },
+        "grupo": {
+          "id": "d1440000-0000-4000-8000-000000000001",
+          "nombre": "A"
+        },
+        "jornada": {
+          "id": "d14a0000-0000-4000-8000-000000000001",
+          "numero": 1
+        }
+      },
+      "cedula": null
+    }
+  ],
+  "pagina": 0,
+  "tamano": 20,
+  "totalElementos": 1,
+  "totalPaginas": 1
+}
+
+### CA-3c · La Comisión no es árbitra: «Mis designaciones» no le muestra designaciones ajenas
+> GET /api/v1/mis-designaciones?desde=2027-01-01T00:00:00-06:00  (cuenta: Comisión de prueba)
+< HTTP 200
+{
+  "contenido": [],
+  "pagina": 0,
+  "tamano": 20,
+  "totalElementos": 0,
+  "totalPaginas": 0
+}
+
+### C-5a · Retirar con motivo la designación de Raúl Mora en Pumas vs Lobos
+> POST /api/v1/designaciones/26d8773f-7e7c-446b-bf63-ad3089423a8a/retiro  (cuenta: Comisión de prueba)
+> {"motivo":"El árbitro avisó que no podrá asistir"}
+< HTTP 200
+{
+  "id": "26d8773f-7e7c-446b-bf63-ad3089423a8a",
+  "partidoId": "d14b0002-0000-4000-8000-000000000001",
+  "arbitro": {
+    "id": "d1480003-0000-4000-8000-000000000001",
+    "nombre": "Raúl Mora Prueba",
+    "club": {
+      "id": "d1450005-0000-4000-8000-000000000001",
+      "nombre": "Club Águilas"
+    }
+  },
+  "funcion": "CENTRAL",
+  "vigente": false,
+  "automatica": false,
+  "designadoEn": "2026-11-28T18:51:31.759816-06:00",
+  "motivoCambio": "El árbitro avisó que no podrá asistir"
+}
+
+### C-5b · Retirarla otra vez
+> POST /api/v1/designaciones/26d8773f-7e7c-446b-bf63-ad3089423a8a/retiro  (cuenta: Comisión de prueba)
+> {"motivo":"El árbitro avisó que no podrá asistir"}
+< HTTP 409
+{
+  "detail": "La designación ya no está vigente: se retiró o se sustituyó antes. Actualiza la página.",
+  "instance": "/api/v1/designaciones/26d8773f-7e7c-446b-bf63-ad3089423a8a/retiro",
+  "status": 409,
+  "title": "Conflicto con el estado actual",
+  "type": "https://siglim.mx/errores/rf-023",
+  "codigo": "RF-023"
+}
+
+### C-5c · Avance de la jornada en F-24
+> GET /api/v1/designaciones?jornadaId=d14a0000-0000-4000-8000-000000000001  (cuenta: Comisión de prueba)
+< HTTP 200
+{
+  "jornada": {
+    "id": "d14a0000-0000-4000-8000-000000000001",
+    "numero": 1,
+    "estadoPublicacion": "PUBLICADO",
+    "grupo": {
+      "id": "d1440000-0000-4000-8000-000000000001",
+      "nombre": "A"
+    },
+    "categoria": {
+      "id": "d1420000-0000-4000-8000-000000000001",
+      "nombre": "Libre (prueba H-14)"
+    }
+  },
+  "avance": {
+    "partidos": 2,
+    "conCentral": 1,
+    "asistentesCompletos": 0
+  },
+  "partidos": [
+    {
+      "id": "d14b0001-0000-4000-8000-000000000001",
+      "inicio": "2027-01-10T10:00:00-06:00",
+      "finBloque": "2027-01-10T12:00:00-06:00",
+      "estado": "PROGRAMADO",
+      "cancha": {
+        "id": "d1490001-0000-4000-8000-000000000001",
+        "nombre": "Unidad Deportiva · Cancha 1"
+      },
+      "equipoLocal": {
+        "id": "d1460001-0000-4000-8000-000000000001",
+        "nombre": "Halcones"
+      },
+      "equipoVisitante": {
+        "id": "d1460002-0000-4000-8000-000000000001",
+        "nombre": "Toros"
+      },
+      "designable": true,
+      "central": {
+        "id": "fa01abad-18ed-42f2-8e4d-7762073aa47d",
+        "arbitro": {
+          "id": "d1480001-0000-4000-8000-000000000001",
+          "nombre": "Marta López Prueba",
+          "club": {
+            "id": "d1450005-0000-4000-8000-000000000001",
+            "nombre": "Club Águilas"
+          }
+        },
+        "funcion": "CENTRAL",
+        "automatica": false,
+        "designadoEn": "2026-11-28T18:51:34.49457-06:00"
+      },
+      "asistentes": []
+    },
+    {
+      "id": "d14b0002-0000-4000-8000-000000000001",
+      "inicio": "2027-01-10T10:00:00-06:00",
+      "finBloque": "2027-01-10T12:00:00-06:00",
+      "estado": "PROGRAMADO",
+      "cancha": {
+        "id": "d1490002-0000-4000-8000-000000000001",
+        "nombre": "Unidad Deportiva · Cancha 2"
+      },
+      "equipoLocal": {
+        "id": "d1460003-0000-4000-8000-000000000001",
+        "nombre": "Pumas"
+      },
+      "equipoVisitante": {
+        "id": "d1460004-0000-4000-8000-000000000001",
+        "nombre": "Lobos"
+      },
+      "designable": true,
+      "central": null,
+      "asistentes": []
+    }
+  ]
+}
+
+### C-6 · Para las capturas de F-24: Raúl Mora vuelve a ser central de Pumas vs Lobos (la designación retirada no cuenta)
+> POST /api/v1/partidos/d14b0002-0000-4000-8000-000000000001/designaciones  (cuenta: Comisión de prueba)
+> {"arbitroId":"d1480003-0000-4000-8000-000000000001","funcion":"CENTRAL"}
+< HTTP 201
+{
+  "id": "1d011a19-bc94-4794-bd78-cb35ebb128fe",
+  "partidoId": "d14b0002-0000-4000-8000-000000000001",
+  "arbitro": {
+    "id": "d1480003-0000-4000-8000-000000000001",
+    "nombre": "Raúl Mora Prueba",
+    "club": {
+      "id": "d1450005-0000-4000-8000-000000000001",
+      "nombre": "Club Águilas"
+    }
+  },
+  "funcion": "CENTRAL",
+  "vigente": true,
+  "automatica": false,
+  "designadoEn": "2026-11-28T18:52:07.200165-06:00"
+}
+
