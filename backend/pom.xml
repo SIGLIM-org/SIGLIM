@@ -88,6 +88,17 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!-- Exportación de reportes (B-28.1, RF-092, DEC-221): Excel por streaming y PDF con tablas. -->
+        <dependency>
+            <groupId>org.dhatim</groupId>
+            <artifactId>fastexcel</artifactId>
+            <version>0.18.4</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.librepdf</groupId>
+            <artifactId>openpdf</artifactId>
+            <version>2.0.3</version>
+        </dependency>
 
         <!-- Pruebas: JUnit 5, AssertJ, Mockito y MockMvcTester (@WebMvcTest). -->
         <dependency>

@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.35 · 27 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.36 · 27 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -84,6 +84,7 @@ Versión 5.35 · 27 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../
 | 5.33 | 27 de noviembre de 2026 | H-35.1 (corrección): §6.7 indica que `POST /jornadas/{id}/envio` y `/resolucion` responden `409 RF-090` **[PROPUESTA]** con una jornada que pertenece a una fecha de programación (`jornadas.fecha_id`, creada por la asignación de H-33, DEC-188): se envía y se dictamina con la fecha completa (DEC-175). Los endpoints por jornada quedan para fases finales y jornadas manuales. |
 | 5.34 | 27 de noviembre de 2026 | H-35.2: §6.7 agrega `numeroFecha` al detalle de `GET /jornadas/{id}` (y a las respuestas de su envío y dictamen) cuando la jornada pertenece a una fecha de programación, para que F-22 remita a la vista por fecha en lugar de ofrecer el envío por jornada (DEC-175). Se omite en el listado y en las jornadas manuales o de fase final. |
 | 5.35 | 27 de noviembre de 2026 | H-35.3: §6.11 `GET /publicaciones/pendientes` agrega el tipo `FECHA`: una fila por fecha de programación en `REVISION` (alguna jornada en revisión y ninguna en borrador), con `titulo` «Fecha N», `contexto` «temporada · N jornadas», `partidos` de todas sus jornadas y quien la envió al último; las jornadas de una fecha ya no se listan solas (DEC-175). |
+| 5.36 | 28 de noviembre de 2026 | B-28.1: §6.12 con el contrato de `GET /reportes/{rep}` para REP-001 a REP-014 (DEC-222): rutas, filtros por reporte, respuesta tabular común, exportación a Excel y PDF por `Accept` (DEC-221), ámbito de club por reporte y datos personales (DEC-223), límites de página y de exportación (DEC-224) y orden de errores. |
 
 ## Índice
 
@@ -2971,6 +2972,50 @@ que las jornadas (`programacion.jornada:APROBAR`). F-23 la abre en
 
 Las consultas de REP-001, REP-002, REP-003, REP-010 y REP-012 son N por medio de los listados de
 los módulos; los endpoints `/reportes` y la exportación son B.
+
+**Contrato (B-28.1, DEC-221 a DEC-224).** Un solo recurso por reporte. El encabezado `Accept` elige el
+formato: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` exporta a Excel y
+`application/pdf` a PDF, como adjunto (`Content-Disposition: attachment; filename="REP-001_AAAA-MM-DD.xlsx"`);
+cualquier otro valor, o ninguno, responde la vista JSON. Todas las respuestas llevan
+`Cache-Control: no-store`. REP-011 no es un reporte: es esta exportación.
+
+| `rep` | Reporte | Filtros (parámetros de la URL) | Ámbito de club |
+| --- | --- | --- | --- |
+| `programacion` | REP-001 Programación | `desde`, `hasta`, `categoriaId`, `canchaId` | Partidos de sus equipos |
+| `resultados` | REP-002 Resultados (vigentes) | `temporadaId`, `categoriaId`, `grupoId`, `jornadaId` | Partidos de sus equipos |
+| `tabla` | REP-003 Tabla de posiciones (`calcular_tabla()`) | `temporadaId`, `categoriaId`, `grupoId` | Grupos donde juega alguno de sus equipos |
+| `castigados` | REP-004 Castigados (suspensión o baja vigente de jugadores en `vigenteEn`, hoy por defecto) | `vigenteEn`, `categoriaId`, `clubId` | Club del registro del jugador en la temporada |
+| `sanciones` | REP-005 Sanciones | `estado` (`VIGENTE`, `CUMPLIDA`, `REVOCADA`), `vigenteEn`, `articuloId` | Club del jugador, del equipo o el sancionado |
+| `cedulas` | REP-006 Cédulas | `partidoId`, `arbitroId`, `desde`, `hasta`, `estado` | Partidos de sus equipos |
+| `historial` | REP-007 Historial de equipo o jugador | `temporadaId`, `clubId` | Club del registro o de origen de la operación |
+| `ascensos` | REP-008 Ascensos y descensos propuestos | `temporadaId` | Club del equipo |
+| `uso-canchas` | REP-009 Uso de canchas (por cancha y día) | `desde`, `hasta`, `canchaId` | Partidos de sus equipos |
+| `auditoria` | REP-010 Auditoría (sin `detalle`) | `perfilId`, `accion`, `modulo`, `desde`, `hasta` | Solo ámbito `LIGA` |
+| `adeudos` | REP-012 Adeudos y pagos | `clubId`, `equipoId`, `estado`, `desde`, `hasta` (periodo) | Club del cobro |
+| `arbitros` | REP-013 Árbitros y designaciones (vigentes) | `arbitroId`, `clubId`, `desde`, `hasta` | Club que presenta al árbitro |
+| `afiliaciones` | REP-014 Afiliaciones de la temporada | `temporadaId`, `estado`, `categoriaId` | Club afiliado |
+
+Las fechas van en `AAAA-MM-DD` y se comparan con el día de la zona de la liga; los identificadores son
+UUID; un filtro ausente no filtra. La vista acepta además `pagina` (desde 0) y `tamano` (de 1 a 100,
+20 por defecto); la exportación los ignora y saca todas las filas.
+
+```json
+{ "codigo": "REP-001", "titulo": "Programación", "filtros": { "canchaId": "…" },
+  "columnas": [ { "clave": "inicio", "titulo": "Fecha y hora" }, { "clave": "local", "titulo": "Local" } ],
+  "filas": [ { "inicio": "2035-01-07T10:00:00-06:00", "local": "Halcones" } ],
+  "totalElementos": 1, "pagina": 0, "tamano": 20, "generadoEn": "2035-01-07T12:00:00-06:00" }
+```
+
+- Orden de validación: reporte del catálogo (`404`) → permiso `reportes.reporte:CONSULTAR` para la vista
+  o `reportes.reporte:EXPORTAR` para exportar en algún ámbito (`403 VAL-015`); REP-010 exige además
+  `auditoria.registro:CONSULTAR` en `LIGA` → filtro que el reporte no acepta, identificador o fecha mal
+  formados, valor fuera de su lista, `desde` posterior a `hasta` o paginación fuera de rango
+  (`400 VALIDACION`) → exportación de más de 10,000 filas (`422 VALIDACION`, **[PROPUESTA]**, DEC-224).
+- El ámbito va en el `WHERE` y en `totalElementos` (ADR-0007): con `LIGA`, toda la liga; con `CLUB`, solo
+  lo de sus clubes según la tabla; con solo ámbito propio, ninguna fila **[PROPUESTA]**.
+- Ningún reporte lleva CURP, fecha de nacimiento, correo ni teléfono. Los nombres de personas
+  (castigados, sanciones, historial, cédulas y árbitros) se leen con la RLS de `personas`: si la persona
+  no es visible, el nombre va vacío (RNF-012, DEC-223).
 
 ### 6.13 M-13 Tesorería y cobros
 
