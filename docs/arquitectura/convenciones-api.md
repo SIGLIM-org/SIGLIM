@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.38 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.39 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -87,6 +87,7 @@ Versión 5.38 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../
 | 5.36 | 28 de noviembre de 2026 | H-17.1: §6.8 «Validación de la cédula y resultado oficial»: `POST /cedulas/{id}/aprobacion` (una sola ruta: el árbitro central vigente con `partidos.cedula:APROBAR`, o la Comisión con `:APROBAR_VENCIDA` y el plazo vencido `409 RF-124`; quien capturó `403 VAL-021`; otro árbitro `409 RF-123`; partido que ya no está en curso `409 RF-127`; oficialización atómica: cédula `APROBADA`, partido `FINALIZADO`, resultado con `origen = CEDULA`, auditoría y evento `CedulaAprobada`), `POST /cedulas/{id}/devolucion` (observaciones de 10 a 1000 caracteres, `400 RF-123`), `POST /cedulas/{id}/reapertura` y la bandeja `GET /cedulas?estado=&plazoVencido=` con `acciones`; plazo vencido efectivo; la consulta de la cédula acepta el ámbito `PROPIO` del árbitro designado; la cédula agrega `devueltaObservaciones`, `plazoVencido`, `aprobadaPor`, `aprobadaEn` y `aprobadaPorComision` (DEC-221 a DEC-226). |
 | 5.37 | 29 de noviembre de 2026 | H-17.2: §6.8 la tarea programada del plazo vencido: cada 5 min **[PROPUESTA]** y al arrancar, como el perfil Sistema, marca `plazo_vencido` de las cédulas `PENDIENTE_VALIDACION` cuyo plazo llegó con un solo `UPDATE` condicional (idempotente), audita `MARCAR_PLAZO_VENCIDO` y publica `CedulaPlazoVencido` (DEC-227 a DEC-229); la devolución limpia la marca (DEC-228) y publica `CedulaDevuelta`. §6.14: avisos `CEDULA_VENCIDA` (Comisión y árbitro central, DEC-230) y `CEDULA_DEVUELTA` (capturista, DEC-231); `CEDULA_PENDIENTE` enlaza a `/app/partidos/{partidoId}/validacion` (DEC-232); destinatarios fuera del ámbito de la sesión con `perfil_activo` (DEC-233). Sin endpoints nuevos. |
 | 5.38 | 30 de noviembre de 2026 | H-27.1: §6.8 el evento `CedulaAprobada` ya tiene oyente: `disciplina.AperturaExpedientes`, en la misma transacción. §6.9 «Apertura automática por incidencia» (sin endpoint): al aprobarse la cédula se abre un expediente `ABIERTO` con `origen = 'INCIDENCIA'` por cada incidencia cuyo tipo tiene `abreExpediente`, con los involucrados de la incidencia, `abiertoPor` = quien aprobó, folio **[PROPUESTA]** `EXP-<año de inicio de la temporada>-<consecutivo de 4 dígitos>` por liga (`siguiente_consecutivo_expediente`) y auditoría `ABRIR_EXPEDIENTE` sin la descripción; si falla, la aprobación se revierte (RF-057, RF-058, RN-046). |
+| 5.39 | 30 de noviembre de 2026 | B-18.1: §6.9 evidencias del expediente: `POST /expedientes/{id}/evidencias` (`multipart/form-data`: `archivo`; `201` sin `Location`; `disciplina.expediente:RESOLVER`), `GET /expedientes/{id}/evidencias` y `GET /expedientes/{id}/evidencias/{evidenciaId}/enlace` (URL prefirmada de 60 s; `disciplina.expediente:CONSULTAR`), con `Cache-Control: no-store`. **[PROPUESTA]** solo el ámbito `LIGA` carga y consulta (`CLUB` o `PROPIO` responde `404`) y solo admiten evidencias los expedientes `ABIERTO`, `EN_REVISION` y `EN_RECURSO` (`409 RF-059`); temporada cerrada `409 RF-003`; `400`, `413` y `415` del almacenamiento. Auditoría `CARGAR_EVIDENCIA` y `CONSULTAR_EVIDENCIA` en `M-09` sin URL ni datos de S3 (RF-059, RNF-018). |
 
 ## Índice
 
@@ -3020,7 +3021,8 @@ que lista RF-142 sigue pendiente, como indica §6.14 (avisar al capturista queda
 | `POST /expedientes/{id}/revision` | Iniciar revisión | `disciplina.expediente:RESOLVER` | RF-062 | N |
 | `GET /expedientes/{id}/propuesta-sancion?articuloId=` | Sanción sugerida por el artículo (no se guarda) | `disciplina.expediente:RESOLVER` | RF-061 | B |
 | `POST /expedientes/{id}/resoluciones` | `{ articuloId, fundamentos, sinSancion, sanciones: [ { tipo, sujeto, personaId\|equipoId\|clubId, partidos, puntos, monto, vigenteDesde, vigenteHasta } ] }` | `disciplina.expediente:RESOLVER` | RF-062 a RF-065 | N |
-| `POST /expedientes/{id}/evidencias` | Evidencia (§7) | `disciplina.expediente:RESOLVER` | RF-059 | B |
+| `POST /expedientes/{id}/evidencias` | Adjuntar evidencia (`multipart/form-data`: `archivo`); `201` sin `Location` (§7, B-18.1) | `disciplina.expediente:RESOLVER` | RF-059 | B |
+| `GET /expedientes/{id}/evidencias` · `GET /expedientes/{id}/evidencias/{evidenciaId}/enlace` | Evidencias del expediente y URL prefirmada de lectura (§7, B-18.1) | `disciplina.expediente:CONSULTAR` | RF-059 | B |
 | `GET /sanciones?vigente=true&sujeto=` | Lista de castigados | `disciplina.expediente:CONSULTAR` | RF-066 | B |
 | `POST /sanciones/{id}/publicacion` | Autorizar difusión | `disciplina.sancion:PUBLICAR` | RF-068 | B |
 | `POST /expedientes/{id}/recursos` · `POST /recursos/{id}/resolucion` | Recurso de inconformidad | `disciplina.recurso:*` | RF-067 | B |
@@ -3051,6 +3053,22 @@ guarda el motivo «Expediente abierto por una incidencia de la cédula aprobada�
 `ABRIR_EXPEDIENTE` (entidad `expedientes`) con `{ folio, origen, incidenciaId, cedulaId, partidoId,
 tipoIncidencia, involucrados }`, sin la descripción. Si la apertura falla, la aprobación completa se
 revierte (RNF-004).
+
+**Evidencias (B-18.1, RF-059).** Filas de `documentos` con `expediente_id`, tipo `EVIDENCIA` y carpeta
+`evidencias` en S3. Las tres rutas exigen su permiso sobre la liga (`ObjetivoAutorizacion.deLiga()`):
+**[PROPUESTA]** solo el ámbito `LIGA` (Comisión Disciplinaria, Presidente) carga y consulta evidencias,
+porque pueden mostrar a terceros y el ERS no dice que el club o el jugador las vean; con el permiso en
+ámbito `CLUB` o `PROPIO` la respuesta es `404` (VAL-024). Orden de errores de la carga: `403 VAL-015`
+o `404` de ámbito → falta `archivo` (`400 VALIDACION`) → expediente inexistente en la liga (`404`) →
+temporada `CERRADA` (`409 RF-003`) → expediente `RESUELTO` o `CERRADO` (`409 RF-059`,
+**[PROPUESTA]**: admiten evidencias `ABIERTO`, `EN_REVISION` y `EN_RECURSO`) → archivo (`400` vacío,
+`413 ARCHIVO_DEMASIADO_GRANDE`, `415 TIPO_ARCHIVO_NO_PERMITIDO`). La carga bloquea el expediente
+(`FOR UPDATE`). La respuesta es `{ id, expedienteId, tipoMime, tamanoBytes, cargadoPor: { id, nombre },
+cargadoEn }`; el listado va de la más antigua a la más reciente, sin paginar. El enlace responde
+`{ url, expiraEn }` (60 s) y `404` si la evidencia no es de ese expediente. Auditoría en `M-09`, entidad
+`documentos`: `CARGAR_EVIDENCIA` con `{ expedienteId, tipoMime, tamanoBytes }` y `CONSULTAR_EVIDENCIA`
+con `{ expedienteId }`, nunca la URL, el bucket, la clave ni el SHA-256. Todas las respuestas llevan
+`Cache-Control: no-store`.
 
 ### 6.10 M-10 Competencias y fases finales (B)
 
