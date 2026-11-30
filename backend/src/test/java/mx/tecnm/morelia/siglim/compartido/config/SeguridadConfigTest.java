@@ -202,9 +202,14 @@ class SeguridadConfigTest {
         }
 
         @Test
-        @DisplayName("VAL-015: el portal es de solo lectura; un POST sin token se rechaza")
-        void escrituraEnPortalExigeToken() {
-            assertThat(mvc.post().uri("/api/v1/publico/prueba")).hasStatus(HttpStatus.UNAUTHORIZED);
+        @DisplayName("VAL-015, DEC-246: el portal es de solo lectura; un POST se rechaza con 405 aunque traiga token")
+        void escrituraEnPortalSeRechaza() {
+            assertThat(mvc.post().uri("/api/v1/publico/prueba"))
+                    .hasStatus(HttpStatus.METHOD_NOT_ALLOWED)
+                    .hasHeader(HttpHeaders.ALLOW, "GET");
+            assertThat(mvc.post().uri("/api/v1/publico/prueba")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + SeguridadPrueba.tokenValido()))
+                    .hasStatus(HttpStatus.METHOD_NOT_ALLOWED);
         }
 
         @Test
