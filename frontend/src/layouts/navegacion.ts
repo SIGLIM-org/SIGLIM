@@ -233,6 +233,13 @@ export const seccionesApp: SeccionApp[] = [
     modulos: ['M-09'],
     subsecciones: [
       {
+        // F-30 y F-31 (H-27.3): bandeja, expediente y resolución cuelgan de esta ruta.
+        nombre: 'Expedientes',
+        ruta: '/app/disciplina/expedientes',
+        permiso: 'disciplina.expediente:CONSULTAR',
+        descripcion: 'Expedientes abiertos por las incidencias: revisión y resolución con sanción.',
+      },
+      {
         nombre: 'Catálogos',
         ruta: '/app/disciplina/catalogos',
         permiso: 'disciplina.catalogo:EDITAR',
