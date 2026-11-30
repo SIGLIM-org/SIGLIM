@@ -1,7 +1,7 @@
 # Diccionario de datos
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 2.15 · 26 de noviembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
+Versión 2.16 · 29 de noviembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 
 > [!NOTE]
 > Este diccionario describe la migración
@@ -32,6 +32,7 @@ Versión 2.15 · 26 de noviembre de 2026 · PostgreSQL 15+ en Supabase · Alinea
 | 2.13 | 17 de noviembre de 2026 | Migración `20261117220000_alta_normal_cambio_club.sql` (B-06, RF-111, DEC-154): `tg_registros_validar` conserva sus reglas y, en un alta sin `registro_anterior_id`, rechaza con `RF-111` el cambio de club entre temporadas si el registro anterior más reciente de la persona es de otro club y la versión vigente de parámetros de la temporada destino no lo permite. Sin cambios en columnas. |
 | 2.14 | 25 de noviembre de 2026 | Migración `20261125100000_programacion_automatica.sql` (T-06, DEC-173 a DEC-182, ADR-0015): `parametros_temporada` agrega `vueltas` (`smallint`, no nulo, default 1) con `ck_parametros_vueltas` (1 a 4) y `hora_inicio_juego` y `hora_fin_juego` (`time`, no nulos, default 08:00 y 18:00 **[DEMO]**) con `ck_parametros_horario_juego` (fin > inicio); las versiones existentes reciben los valores por default. `categorias_temporada` agrega `dias_juego` (`smallint[]`, no nulo, ISO 8601) con `ck_categorias_temporada_dias` (1 a 7 elementos, valores 1 a 7); las filas existentes se llenan por tipo de categoría (LIBRE → {7}; INFANTIL y VETERANOS → {6} **[DEMO]**) y el trigger `tg_categorias_temporada_dias_juego` aplica la misma regla al insertar con nulo. Tablas nuevas `fechas_programacion` (la fecha agrupa las jornadas de todos los grupos de una semana, DEC-175) y `emparejamientos` (calendario por grupo y fecha con descansos y causa de lo no asignado, DEC-174, DEC-180; el trigger `tg_emparejamientos_equipo_unico` rechaza con `RN-012` un equipo que ya tiene emparejamiento en la misma fecha del grupo, como local, visitante o descanso), con RLS `app_sin_restriccion` y `SELECT`, `INSERT` y `UPDATE` a `siglim_app` (sin `DELETE`). `jornadas` agrega `fecha_id` con el índice único parcial `ux_jornadas_fecha_grupo`; `partidos` agrega `asignado_automaticamente` y `designaciones` agrega `automatica` (`boolean`, no nulos, default false). Permiso nuevo `arbitraje.designacion:AUTOMATICA` (M-05) asignado a `PROGRAMADOR` (DEC-182), fuera de los pares incompatibles. Pruebas nuevas en `supabase/pruebas/prueba_programacion_automatica.sql`. |
 | 2.15 | 26 de noviembre de 2026 | Migración `20261126090000_emparejamientos_vigentes.sql` (H-32.2, DEC-189): `emparejamientos` agrega el reemplazo lógico del calendario: `vigente` (`boolean`, no nulo, default true), `reemplazado_por` (FK → perfiles, con el índice parcial `ix_emparejamientos_reemplazado_por`), `reemplazado_en` (`timestamptz`) y `motivo_reemplazo` (`text`), con `ck_emparejamientos_reemplazo` (una fila no vigente lleva `reemplazado_en` y `motivo_reemplazo`) y `ck_emparejamientos_reemplazo_sin_partido` (una fila no vigente no tiene partido). `ux_emparejamientos_local` y `ux_emparejamientos_visitante` se recrean con `WHERE vigente`, e `ix_emparejamientos_grupo (grupo_id, numero_fecha)` cubre la FK `grupo_id` ahora que los únicos son parciales. `tg_emparejamientos_equipo_unico` (RN-012) solo compara filas vigentes, se dispara también con `UPDATE OF vigente` y no evalúa una fila que ya era historial. Trigger nuevo `tg_emparejamientos_reemplazo` (`BEFORE UPDATE`): una fila no vigente no se modifica y una fila con partido no se reemplaza (`RN-020`, ahora en `TablaCodigosHttp` como `409`). Las filas existentes quedan vigentes. Pruebas nuevas en `supabase/pruebas/prueba_programacion_automatica.sql`. |
+| 2.16 | 29 de noviembre de 2026 | Migración `20261129120000_perfil_activo_avisos.sql` (H-17.2, DEC-231, DEC-233): función `SECURITY DEFINER` de lectura mínima `perfil_activo(uuid)` (si el perfil está activo; `NULL` si no existe), ejecutable solo por `siglim_app`, para que los avisos de M-14 encuentren a sus destinatarios aunque la sesión que publica el evento no los vea por RLS (el árbitro que devuelve la cédula no ve el perfil del capturista). Sin cambios en tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_funciones.sql`. |
 
 ## 1. Propósito y alcance
 
@@ -1944,6 +1945,7 @@ Restricciones, índices y triggers:
 | `expediente_visible(p_expediente uuid)` | `boolean` | SECURITY DEFINER | Verdadero si el expediente involucra al ámbito del usuario (liga, club o propio). |
 | `motivo_actual()` | `text` | invocador | Motivo de la operación en curso (siglim.motivo), exigido en las transiciones de estado (RN-021). |
 | `parametros_vigentes(p_temporada uuid)` | `parametros_temporada` | invocador | Versión vigente (la mayor) de los parámetros de la temporada (RF-006, DP-002). |
+| `perfil_activo(p_perfil uuid)` | `boolean` | SECURITY DEFINER | Verdadero si el perfil está activo; `NULL` si no existe, aunque RLS no lo muestre. Solo el booleano, sin datos personales; dirige los avisos de M-14 cuando la sesión que publica el evento no ve a los destinatarios (DEC-231, DEC-233). |
 | `persona_por_curp(p_curp text)` | `TABLE(id uuid, curp text, nombre text, apellido_paterno text, apellido_materno text)` | SECURITY DEFINER | Identidad mínima de la persona con esa CURP, sin datos de contacto y sin importar el club (RF-010, DEC-78). |
 | `persona_usuario()` | `uuid` | SECURITY DEFINER | Persona asociada al perfil del usuario actual. |
 | `persona_visible(p_persona uuid)` | `boolean` | SECURITY DEFINER | Ámbito de datos personales: liga, club (jugadores, tutores, directivos y árbitros del club) o propio (RN-054, RNF-012). |
@@ -2249,7 +2251,9 @@ recorren P-01, P-02, P-03, P-05, P-06 y P-11 con el rol `siglim_app` y verifican
 separación de funciones, RLS por ámbito, inmutabilidad, desempates). Desde la versión 2.2 también
 comprueban que las tablas inmutables no se vacían con `TRUNCATE`, directo ni por cascada, y desde la 2.14
 `prueba_programacion_automatica.sql` verifica las restricciones, los índices únicos, el trigger de
-`dias_juego`, la regla RN-012 de `emparejamientos`, su reemplazo lógico (`vigente`, RN-020, DEC-189), los privilegios y el permiso de la programación automática. Se ejecutan con
+`dias_juego`, la regla RN-012 de `emparejamientos`, su reemplazo lógico (`vigente`, RN-020, DEC-189), los privilegios y el permiso de la programación automática. Desde la 2.16 `prueba_funciones.sql` también
+comprueba que `perfil_activo` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que distingue un
+perfil activo, uno desactivado y uno inexistente aunque RLS no los muestre. Se ejecutan con
 `supabase/pruebas/ejecutar.sh` contra un PostgreSQL local.
 
 ## 13. Cambios respecto a la versión 1.0
