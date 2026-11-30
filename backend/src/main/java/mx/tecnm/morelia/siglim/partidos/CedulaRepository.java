@@ -37,8 +37,8 @@ import org.springframework.stereotype.Repository;
  * usuario y RLS (ADR-0014). Los triggers {@code tg_cedulas_validar}, {@code tg_alineaciones_validar}
  * y {@code tg_cedula_en_captura} repiten las reglas como última garantía.
  *
- * <p>Refs: H-16.1, H-17.1, RF-019, RF-020, RF-025, RF-047, RF-048, RF-110, RF-123, RF-124, RF-126, VAL-009,
- * DEC-222, DEC-224, DEC-226, ADR-0014
+ * <p>Refs: H-16.1, H-17.1, H-17.2, RF-019, RF-020, RF-025, RF-047, RF-048, RF-110, RF-123, RF-124, RF-126, VAL-009,
+ * DEC-222, DEC-224, DEC-226, DEC-227, DEC-228, ADR-0014
  */
 @Repository
 class CedulaRepository {
@@ -717,7 +717,7 @@ class CedulaRepository {
     }
 
     /**
-     * Adelanta la marca de plazo vencido que pondría la tarea programada (DEC-224), para que
+     * Adelanta la marca de plazo vencido que pondría la tarea programada ({@link #marcarVencidas}, DEC-224), para que
      * {@code ck_cedulas_comision} y el trigger acepten la aprobación de la Comisión.
      */
     void marcarPlazoVencido(UUID cedulaId) {
@@ -744,13 +744,66 @@ class CedulaRepository {
     }
 
     /**
+     * Marca {@code plazo_vencido} en las cédulas de la liga {@code PENDIENTE_VALIDACION}, sin marca y cuyo
+     * plazo ya llegó ({@code plazo_vence_en <= :ahora}); la usa la tarea programada (DEC-227).
+     *
+     * <p>Un solo {@code UPDATE} condicional con {@code RETURNING}: solo las filas que cambiaron vuelven, así
+     * que repetirla no devuelve nada. La condición se repite en el {@code WHERE} del {@code UPDATE} para que
+     * una aprobación o una devolución concurrentes ganen: Postgres vuelve a evaluar la fila bloqueada y, si
+     * ya no está pendiente o ya tiene la marca, la salta. El estado no cambia, así que
+     * {@code tg_cedulas_historial} no escribe nada (DEC-229). El índice parcial {@code ix_cedulas_pendientes}
+     * ({@code plazo_vence_en} con {@code WHERE estado = 'PENDIENTE_VALIDACION'}) cubre el estado y el rango
+     * del plazo, así que cada ejecución solo lee las cédulas en espera cuyo plazo ya llegó; la marca y la
+     * liga se filtran sobre esas pocas filas.
+     *
+     * @return las cédulas marcadas en esta ejecución
+     */
+    List<CedulaPlazoVencidoFila> marcarVencidas(UUID ligaId, OffsetDateTime ahora) {
+        return jdbc.sql("""
+                        WITH vencidas AS (
+                            SELECT c.id
+                              FROM cedulas c
+                              JOIN partidos p ON p.id = c.partido_id
+                              JOIN jornadas j ON j.id = p.jornada_id
+                              JOIN grupos g ON g.id = j.grupo_id
+                              JOIN categorias_temporada ct ON ct.id = g.categoria_temporada_id
+                              JOIN temporadas t ON t.id = ct.temporada_id
+                             WHERE t.liga_id = :liga
+                               AND c.estado = 'PENDIENTE_VALIDACION'
+                               AND NOT c.plazo_vencido
+                               AND c.plazo_vence_en <= :ahora
+                        )
+                        UPDATE cedulas c
+                           SET plazo_vencido = true, actualizado_en = now()
+                          FROM vencidas v
+                         WHERE c.id = v.id AND c.estado = 'PENDIENTE_VALIDACION' AND NOT c.plazo_vencido
+                        RETURNING c.id, c.partido_id, c.plazo_vence_en
+                        """)
+                .param("liga", ligaId)
+                .param("ahora", ahora, Types.TIMESTAMP_WITH_TIMEZONE)
+                .query((fila, numero) -> new CedulaPlazoVencidoFila(
+                        fila.getObject("id", UUID.class),
+                        fila.getObject("partido_id", UUID.class),
+                        fila.getObject("plazo_vence_en", OffsetDateTime.class)))
+                .list();
+    }
+
+    /** Cédula que la tarea del plazo marcó como vencida (DEC-227). */
+    record CedulaPlazoVencidoFila(UUID id, UUID partidoId, OffsetDateTime plazoVenceEn) {
+    }
+
+    /**
      * {@code PENDIENTE_VALIDACION → DEVUELTA} con las observaciones del árbitro. Sin motivo fijado, el
-     * trigger del historial guarda esas observaciones como motivo (DEC-225).
+     * trigger del historial guarda esas observaciones como motivo (DEC-225). Limpia {@code plazo_vencido}:
+     * la marca es de la ronda de validación (DEC-228).
      */
     void devolver(UUID cedulaId, String observaciones) {
+        // El plazo es de la ronda de validación: sin esto, una cédula devuelta después de marcada saldría
+        // como vencida en la bandeja (plazo_vencido OR ...), contra DEC-224.
         jdbc.sql("""
                         UPDATE cedulas
-                           SET estado = 'DEVUELTA', devuelta_observaciones = :observaciones, actualizado_en = now()
+                           SET estado = 'DEVUELTA', devuelta_observaciones = :observaciones, plazo_vencido = false,
+                               actualizado_en = now()
                          WHERE id = :id
                         """)
                 .param("id", cedulaId)
