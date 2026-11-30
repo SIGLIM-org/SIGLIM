@@ -201,6 +201,19 @@ describe('subsecciones', () => {
     expect(seccionDeRuta('/app/partidos/p1/validacion')?.nombre).toBe('Partidos')
     expect(seccionDeRuta('/app/cedulasx')).toBeUndefined()
   })
+
+  it('H-27.3: Disciplina ofrece «Expedientes» con CONSULTAR y sus pantallas quedan en la sección', () => {
+    const disciplina = seccionesApp.find(({ nombre }) => nombre === 'Disciplina')
+
+    expect(disciplina?.subsecciones).toContainEqual(
+      expect.objectContaining({
+        nombre: 'Expedientes',
+        ruta: '/app/disciplina/expedientes',
+        permiso: 'disciplina.expediente:CONSULTAR',
+      }),
+    )
+    expect(seccionDeRuta('/app/disciplina/expedientes/x1/resolucion')?.nombre).toBe('Disciplina')
+  })
 })
 
 const permiso = (codigo: string, modulo: string, ambito: Ambito = 'LIGA') => ({
