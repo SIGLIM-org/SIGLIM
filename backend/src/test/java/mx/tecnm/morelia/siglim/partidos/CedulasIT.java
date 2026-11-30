@@ -16,6 +16,11 @@ import mx.tecnm.morelia.siglim.compartido.contexto.AutenticacionSiglim;
 import mx.tecnm.morelia.siglim.compartido.contexto.MotivoOperacion;
 import mx.tecnm.morelia.siglim.compartido.error.RecursoNoEncontradoException;
 import mx.tecnm.morelia.siglim.compartido.error.ReglaNegocioException;
+import mx.tecnm.morelia.siglim.disciplina.EstadoExpediente;
+import mx.tecnm.morelia.siglim.disciplina.ExpedienteDto;
+import mx.tecnm.morelia.siglim.disciplina.ExpedientesService;
+import mx.tecnm.morelia.siglim.disciplina.FiltroExpedientes;
+import mx.tecnm.morelia.siglim.disciplina.ResolverExpedienteRequest;
 import mx.tecnm.morelia.siglim.partidos.GuardarAlineacionesRequest.JugadorRequest;
 import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
 import org.junit.jupiter.api.AfterEach;
@@ -47,6 +52,9 @@ class CedulasIT extends BaseDatosPrueba {
 
     @Autowired
     private CedulaService servicio;
+
+    @Autowired
+    private ExpedientesService expedientes;
 
     @Autowired
     private MotivoOperacion motivoOperacion;
@@ -503,6 +511,48 @@ class CedulasIT extends BaseDatosPrueba {
                         """).param("id", expediente.toString()).query(String.class).list())
                 .containsExactly("ABRIR_EXPEDIENTE M-09 " + cedula + " EXPULSION 2 false");
         assertThat(accionesAuditadas(cedula)).last().isEqualTo("APROBAR_CEDULA");
+    }
+
+    @Test
+    @DisplayName("H-27.2 · RF-058 · RF-062: la Comisión sanciona a un involucrado de la incidencia; a otro no, y el club del alineado ve el expediente")
+    void resolverExpedienteDeIncidencia() {
+        UUID cedula = abrirCedula(escenario);
+        alinearAmbos(cedula);
+        UUID jugador = persona(escenario.visitantePrimera());
+        registrarIncidencia(cedula, "EXPULSION", 75, "Agresión a un rival después de la jugada",
+                new RegistrarIncidenciaRequest.InvolucradoRequest(jugador, null));
+        servicio.guardarMarcador(cedula, new GuardarMarcadorRequest(2, 1, null, null, null));
+        servicio.enviar(cedula);
+        iniciarSesion(designar(escenario.partido(), "CENTRAL"));
+        servicio.aprobar(cedula);
+        UUID expediente = (UUID) expedientesDe(cedula).getFirst().get("id");
+        UUID articulo = jdbc.sql("""
+                        INSERT INTO siglim.articulos (liga_id, numero, descripcion, tipo_sancion, sujeto, partidos_suspension)
+                        VALUES (:liga, :numero, 'Juego brusco grave', 'SUSPENSION_PARTIDOS', 'JUGADOR', 2) RETURNING id
+                        """).param("liga", LIGA).param("numero", "P-" + ThreadLocalRandom.current().nextInt(1_000_000))
+                .query(UUID.class).single();
+        iniciarSesion(perfilConRol("COMISION_DISCIPLINARIA"));
+        ExpedienteDto enRevision = expedientes.iniciarRevision(expediente);
+        assertThat(enRevision.involucrados()).extracting(ExpedienteDto.InvolucradoDto::personaId).containsExactly(jugador);
+        assertThat(enRevision.incidencia().tipo().codigo()).isEqualTo("EXPULSION");
+        assertThat(enRevision.partido().id()).isEqualTo(escenario.partido());
+
+        esperarError(() -> expedientes.resolver(expediente, new ResolverExpedienteRequest(articulo,
+                "Entrada con fuerza excesiva acreditada.", false, List.of(new ResolverExpedienteRequest.SancionRequest(
+                        null, null, persona(escenario.localPrimera()), null, null, null, null, null, null, null)))),
+                "RF-058", HttpStatus.UNPROCESSABLE_CONTENT);
+        ExpedienteDto resuelto = expedientes.resolver(expediente, new ResolverExpedienteRequest(articulo,
+                "Entrada con fuerza excesiva acreditada.", false, List.of(new ResolverExpedienteRequest.SancionRequest(
+                        null, null, jugador, null, null, null, null, null, null, null))));
+        assertThat(resuelto.estado()).isEqualTo(EstadoExpediente.RESUELTO);
+        assertThat(resuelto.resoluciones().getFirst().sanciones().getFirst().partidos()).isEqualTo(2);
+
+        UUID clubVisitante = jdbc.sql("SELECT club_id FROM siglim.equipos WHERE id = :id")
+                .param("id", escenario.equipoVisitante()).query(UUID.class).single();
+        iniciarSesion(directivaDe(clubVisitante));
+        assertThat(expedientes.listar(new FiltroExpedientes(null, escenario.temporada(), 0, 20)).contenido())
+                .as("ADR-0007: el club del jugador alineado e involucrado ve el expediente").hasSize(1);
+        assertThat(expedientes.consultar(expediente).acciones()).isEmpty();
     }
 
     @Test
@@ -1063,6 +1113,16 @@ class CedulasIT extends BaseDatosPrueba {
     }
 
     private UUID perfilConRol(String codigoRol) {
+        UUID perfil = perfilSinRol(codigoRol);
+        jdbc.sql("""
+                        INSERT INTO siglim.asignaciones_rol (perfil_id, rol_id, liga_id, ambito)
+                        SELECT :perfil, r.id, r.liga_id, 'LIGA' FROM siglim.roles r WHERE r.codigo = :rol
+                        """).param("perfil", perfil).param("rol", codigoRol).update();
+        return perfil;
+    }
+
+    /** Perfil con cuenta de Supabase y sin asignaciones; {@code codigoRol} solo nombra el perfil. */
+    private UUID perfilSinRol(String codigoRol) {
         UUID usuarioAuth = UUID.randomUUID();
         jdbc.sql("INSERT INTO auth.users (id, email, aud, role) VALUES (:id, :correo, 'authenticated', 'authenticated')")
                 .param("id", usuarioAuth).param("correo", usuarioAuth + "@prueba.mx").update();
@@ -1072,10 +1132,16 @@ class CedulasIT extends BaseDatosPrueba {
                         """)
                 .param("usuario", usuarioAuth).param("nombre", codigoRol + " de prueba")
                 .param("correo", usuarioAuth + "@prueba.mx").query(UUID.class).single();
+        return perfil;
+    }
+
+    /** Perfil con el rol DIRECTIVA_CLUB en ámbito CLUB de ese club. */
+    private UUID directivaDe(UUID club) {
+        UUID perfil = perfilSinRol("DIRECTIVA_CLUB");
         jdbc.sql("""
-                        INSERT INTO siglim.asignaciones_rol (perfil_id, rol_id, liga_id, ambito)
-                        SELECT :perfil, r.id, r.liga_id, 'LIGA' FROM siglim.roles r WHERE r.codigo = :rol
-                        """).param("perfil", perfil).param("rol", codigoRol).update();
+                        INSERT INTO siglim.asignaciones_rol (perfil_id, rol_id, liga_id, ambito, club_id)
+                        SELECT :perfil, r.id, r.liga_id, 'CLUB', :club FROM siglim.roles r WHERE r.codigo = 'DIRECTIVA_CLUB'
+                        """).param("perfil", perfil).param("club", club).update();
         return perfil;
     }
 

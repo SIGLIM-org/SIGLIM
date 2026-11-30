@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.39 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.40 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -88,6 +88,7 @@ Versión 5.39 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../
 | 5.37 | 29 de noviembre de 2026 | H-17.2: §6.8 la tarea programada del plazo vencido: cada 5 min **[PROPUESTA]** y al arrancar, como el perfil Sistema, marca `plazo_vencido` de las cédulas `PENDIENTE_VALIDACION` cuyo plazo llegó con un solo `UPDATE` condicional (idempotente), audita `MARCAR_PLAZO_VENCIDO` y publica `CedulaPlazoVencido` (DEC-227 a DEC-229); la devolución limpia la marca (DEC-228) y publica `CedulaDevuelta`. §6.14: avisos `CEDULA_VENCIDA` (Comisión y árbitro central, DEC-230) y `CEDULA_DEVUELTA` (capturista, DEC-231); `CEDULA_PENDIENTE` enlaza a `/app/partidos/{partidoId}/validacion` (DEC-232); destinatarios fuera del ámbito de la sesión con `perfil_activo` (DEC-233). Sin endpoints nuevos. |
 | 5.38 | 30 de noviembre de 2026 | H-27.1: §6.8 el evento `CedulaAprobada` ya tiene oyente: `disciplina.AperturaExpedientes`, en la misma transacción. §6.9 «Apertura automática por incidencia» (sin endpoint): al aprobarse la cédula se abre un expediente `ABIERTO` con `origen = 'INCIDENCIA'` por cada incidencia cuyo tipo tiene `abreExpediente`, con los involucrados de la incidencia, `abiertoPor` = quien aprobó, folio **[PROPUESTA]** `EXP-<año de inicio de la temporada>-<consecutivo de 4 dígitos>` por liga (`siguiente_consecutivo_expediente`) y auditoría `ABRIR_EXPEDIENTE` sin la descripción; si falla, la aprobación se revierte (RF-057, RF-058, RN-046). |
 | 5.39 | 30 de noviembre de 2026 | B-18.1: §6.9 evidencias del expediente: `POST /expedientes/{id}/evidencias` (`multipart/form-data`: `archivo`; `201` sin `Location`; `disciplina.expediente:RESOLVER`), `GET /expedientes/{id}/evidencias` y `GET /expedientes/{id}/evidencias/{evidenciaId}/enlace` (URL prefirmada de 60 s; `disciplina.expediente:CONSULTAR`), con `Cache-Control: no-store`. **[PROPUESTA]** solo el ámbito `LIGA` carga y consulta (`CLUB` o `PROPIO` responde `404`) y solo admiten evidencias los expedientes `ABIERTO`, `EN_REVISION` y `EN_RECURSO` (`409 RF-059`); temporada cerrada `409 RF-003`; `400`, `413` y `415` del almacenamiento. Auditoría `CARGAR_EVIDENCIA` y `CONSULTAR_EVIDENCIA` en `M-09` sin URL ni datos de S3 (RF-059, RNF-018). |
+| 5.40 | 30 de noviembre de 2026 | H-27.2: §6.9 «Revisión y resolución de expedientes»: `GET /expedientes` y `GET /expedientes/{id}` (ámbito por las partes del expediente: involucrados, club de alineación y sujetos sancionados), `POST /expedientes` (manual, folio `EXP-<año>-<consecutivo>`), `POST /expedientes/{id}/revision`, `POST /expedientes/{id}/resoluciones` (orden de errores; `422 VAL-012` sin artículo, `422 VAL-013` fuera del catálogo, `422 RF-058` sujeto no involucrado, `422 RF-063` vigencia; vigencia por omisión desde la fecha de la resolución) y `GET /sanciones?vigente=&sujeto=&temporadaId=` con su ámbito. Auditoría `ABRIR_EXPEDIENTE`, `INICIAR_REVISION_EXPEDIENTE` y `RESOLVER_EXPEDIENTE`. |
 
 ## Índice
 
@@ -3023,7 +3024,7 @@ que lista RF-142 sigue pendiente, como indica §6.14 (avisar al capturista queda
 | `POST /expedientes/{id}/resoluciones` | `{ articuloId, fundamentos, sinSancion, sanciones: [ { tipo, sujeto, personaId\|equipoId\|clubId, partidos, puntos, monto, vigenteDesde, vigenteHasta } ] }` | `disciplina.expediente:RESOLVER` | RF-062 a RF-065 | N |
 | `POST /expedientes/{id}/evidencias` | Adjuntar evidencia (`multipart/form-data`: `archivo`); `201` sin `Location` (§7, B-18.1) | `disciplina.expediente:RESOLVER` | RF-059 | B |
 | `GET /expedientes/{id}/evidencias` · `GET /expedientes/{id}/evidencias/{evidenciaId}/enlace` | Evidencias del expediente y URL prefirmada de lectura (§7, B-18.1) | `disciplina.expediente:CONSULTAR` | RF-059 | B |
-| `GET /sanciones?vigente=true&sujeto=` | Lista de castigados | `disciplina.expediente:CONSULTAR` | RF-066 | B |
+| `GET /sanciones?vigente=&sujeto=&temporadaId=` | Sanciones con su vigencia; `vigente=true` es la lista de castigados (RF-066 completo, con su difusión, sigue en backlog) | `disciplina.expediente:CONSULTAR` | RF-063, RF-064, RF-066 | N |
 | `POST /sanciones/{id}/publicacion` | Autorizar difusión | `disciplina.sancion:PUBLICAR` | RF-068 | B |
 | `POST /expedientes/{id}/recursos` · `POST /recursos/{id}/resolucion` | Recurso de inconformidad | `disciplina.recurso:*` | RF-067 | B |
 
@@ -3040,6 +3041,59 @@ columnas: `partidosSuspension` y `puntos` admiten de `1` a `32767` (`smallint`) 
 
 Las resoluciones son inmutables: no hay `PATCH` ni `PUT` sobre `resoluciones` ni `sanciones`
 (RF-065). Una corrección es una resolución nueva en instancia de recurso.
+
+**Revisión y resolución de expedientes (H-27.2, F-30, F-31).** Todas las respuestas llevan
+`Cache-Control: no-store`.
+
+- **Ámbito (ADR-0007, VAL-024).** Las *partes* de un expediente son los clubes de los equipos involucrados,
+  el club del equipo en que se alineó cada persona involucrada, las personas involucradas y los sujetos de
+  sus sanciones (con el club del registro del jugador sancionado en la temporada). `GET /expedientes` filtra
+  con `alcance(disciplina.expediente:CONSULTAR)` sobre esas partes (misma condición en el total) y
+  `GET /expedientes/{id}` exige el permiso sobre ellas: fuera de ámbito responde `404` igual que inexistente.
+  Un expediente manual sin resolver solo lo ve la liga. RLS (`expediente_visible`) es la última garantía.
+- **`GET /expedientes?estado=&temporadaId=&pagina=&tamano=`.** Página (tamaño de 1 a 100) ordenada por
+  apertura y folio (los más antiguos primero, **[PROPUESTA]**). Cada fila: `id`, `folio`, `origen`, `estado`,
+  `abiertoEn`, `temporada`, `incidencia { tipo { id, codigo, nombre }, minuto }`, `partido { id, inicio,
+  local, visitante }` (ambos `null` en un manual) e `involucrados [ { personaId, equipoId, nombre } ]`. El
+  nombre de una persona que RLS no muestra a la sesión llega `null` (RNF-012); nunca CURP ni contacto.
+- **`GET /expedientes/{id}`.** Lo anterior más `descripcion`, la incidencia completa (`id`, `cedulaId`,
+  `descripcion`), `resoluciones [ { id, instancia, articulo { id, numero, descripcion }, fundamentos,
+  sinSancion, resueltaEn, sanciones } ]` y `acciones`: `INICIAR_REVISION` (`ABIERTO`) o `RESOLVER`
+  (`EN_REVISION`), solo con `disciplina.expediente:RESOLVER`.
+- **`POST /expedientes`** con `{ temporadaId, descripcion }`: `403 VAL-015` → `400 VALIDACION` (temporada
+  obligatoria; descripción de 10 a 2000 caracteres) → temporada de otra liga `422 REFERENCIA_INVALIDA`.
+  Nace `ABIERTO`, `origen = 'MANUAL'`, con el folio de H-27.1; `201` con `Location`.
+- **`POST /expedientes/{id}/revision`** sin cuerpo: `403 VAL-015` → `404` → no `ABIERTO` `409 RF-062`.
+  Responde `200` con el detalle.
+- **`POST /expedientes/{id}/resoluciones`**: `403 VAL-015` → forma `400 VALIDACION` con `errores`
+  (`fundamentos` de 10 a 4000 caracteres; con `sinSancion` no van sanciones; hasta 20 sanciones; cada una con
+  un solo `personaId`, `equipoId` o `clubId`; `partidos` y `puntos` de 1 a 32767; `monto` de 0.01 a
+  9999999999.99 con dos decimales; `vigenteHasta` no antes de `vigenteDesde`) → `404` → `ABIERTO`
+  («inicia la revisión») o ya resuelto `409 RF-062` → sin `articuloId` y sin `sinSancion` `422 VAL-012`
+  (el expediente sigue `EN_REVISION`) → artículo inexistente o inactivo `422 REFERENCIA_INVALIDA` → sin
+  sanciones `422 RF-062` → tipo o sujeto distintos de los del artículo, identificador que no corresponde al
+  sujeto, valor que el tipo no usa o que ni la petición ni el artículo fijan `422 VAL-013` → en un expediente
+  por incidencia, sujeto que no es involucrado (persona, equipo o club de un equipo involucrado)
+  `422 RF-058`; en uno manual, sujeto inexistente en la liga `422 REFERENCIA_INVALIDA` → `vigenteHasta` en
+  una suspensión por partidos `422 RF-063`. Los errores de sanción llevan `errores` con `sanciones[i]`.
+  **Vigencia (RF-063) [PROPUESTA]:** `vigenteDesde` por omisión es la fecha de la resolución en
+  `America/Mexico_City`; la suspensión es por partidos (los del artículo si no se envían) y sin fecha de fin;
+  los demás tipos aceptan `vigenteHasta` opcional. Tipo, sujeto y `efecto` se copian del artículo. En una
+  transacción: resolución `PRIMERA` (inmutable, RF-065), sanciones `VIGENTE` de la temporada del expediente y
+  `EN_REVISION → RESUELTO`; `201` con `Location` hacia el expediente. Una sanción vigente de suspensión o baja
+  de un jugador bloquea su alineación (RF-064, `422 VAL-002` con causa `RF-020`). No se aplican aún el cobro de
+  la multa (RF-133), la baja del equipo (RF-130, RF-132), el efecto retroactivo (RF-131) ni la pérdida del
+  partido (RF-052, H-28).
+- **`GET /sanciones?vigente=&sujeto=&temporadaId=&pagina=&tamano=`.** Ámbito: liga; club de la sanción o del
+  equipo sancionado; jugador con registro en un equipo del club en la temporada de la sanción; o titular
+  (`es_titular`). Orden: `vigenteDesde` descendente. Cada sanción: `id`, `tipo`, `sujeto`, `efecto`,
+  `persona`/`equipo`/`club` (`{ id, nombre }`), `partidos`, `partidosCumplidos`, `puntos`, `monto`,
+  `vigenteDesde`, `vigenteHasta`, `estado`, `expediente { id, folio }` y `articulo { id, numero, descripcion }`.
+- **Auditoría (M-09, entidad `expedientes`).** `ABRIR_EXPEDIENTE` (manual) con `{ folio, origen,
+  temporadaId }`; `INICIAR_REVISION_EXPEDIENTE` con `{ folio }`; `RESOLVER_EXPEDIENTE` con `{ folio,
+  resolucionId, articuloId, articuloNumero, sinSancion, sanciones: [ { id, tipo, sujeto, partidos, puntos,
+  monto, vigenteDesde, vigenteHasta } ] }`. Sin descripciones, fundamentos ni datos personales. El historial
+  guarda los motivos fijos de apertura manual, revisión y resolución.
 
 **Apertura automática por incidencia (H-27.1, RF-057, RF-058, RN-046).** No tiene endpoint: el oyente
 `AperturaExpedientes` escucha `CedulaAprobada` dentro de la transacción de la aprobación
