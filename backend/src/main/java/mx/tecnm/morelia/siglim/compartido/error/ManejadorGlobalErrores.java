@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -43,12 +44,19 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * <p>El 401 lo responde la cadena de seguridad antes de llegar aquí
  * ({@code PuntoEntradaNoAutenticado}), con el mismo formato.
  *
- * <p>Refs: T-02.4, VAL-015, VAL-024, RNF-011, convenciones de API §3
+ * <p>Los errores del portal público ({@code /api/v1/publico/**}) llevan además
+ * {@code Cache-Control: no-store}, para que un error no quede guardado donde las respuestas
+ * correctas sí se guardan 60 s (DEC-251). El resto de rutas no cambia.
+ *
+ * <p>Refs: T-02.4, H-19.1, VAL-015, VAL-024, RNF-011, DEC-251, convenciones de API §3
  */
 @RestControllerAdvice
 public class ManejadorGlobalErrores extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ManejadorGlobalErrores.class);
+
+    /** Prefijo de las rutas del portal público (convenciones de API §8). */
+    private static final String PREFIJO_PORTAL = "/api/v1/publico/";
 
     private final TraductorErroresBd traductor;
 
@@ -142,7 +150,12 @@ public class ManejadorGlobalErrores extends ResponseEntityExceptionHandler {
             cuerpo = ProblemaHttp.crear(estado, ErroresTecnicos.codigoPara(estado),
                     ErroresTecnicos.tituloPara(estado), ErroresTecnicos.detallePara(estado), ruta(peticion));
         }
-        return super.handleExceptionInternal(error, cuerpo, cabeceras, estadoCodigo, peticion);
+        HttpHeaders respuesta = cabeceras;
+        if (esPortal(ruta(peticion))) {
+            respuesta = HttpHeaders.copyOf(cabeceras);
+            respuesta.setCacheControl(CacheControl.noStore());
+        }
+        return super.handleExceptionInternal(error, cuerpo, respuesta, estadoCodigo, peticion);
     }
 
     // ── Apoyo ─────────────────────────────────────────────────────────────────────────────────
@@ -150,7 +163,7 @@ public class ManejadorGlobalErrores extends ResponseEntityExceptionHandler {
     private static ResponseEntity<ProblemDetail> responder(ErrorTraducido error, HttpServletRequest peticion) {
         ProblemDetail problema = ProblemaHttp.crear(error.estado(), error.codigo(),
                 ErroresTecnicos.tituloPara(error.estado()), error.detalle(), peticion.getRequestURI());
-        return ResponseEntity.status(error.estado()).body(problema);
+        return ResponseEntity.status(error.estado()).headers(cabecerasDeError(peticion)).body(problema);
     }
 
     /**
@@ -163,7 +176,20 @@ public class ManejadorGlobalErrores extends ResponseEntityExceptionHandler {
         ProblemDetail problema = ProblemaHttp.crear(HttpStatus.INTERNAL_SERVER_ERROR, ErroresTecnicos.ERROR_INTERNO,
                 ErroresTecnicos.tituloPara(HttpStatus.INTERNAL_SERVER_ERROR), ErroresTecnicos.DETALLE_INTERNO,
                 "urn:siglim:error:" + identificador);
-        return ResponseEntity.internalServerError().body(problema);
+        return ResponseEntity.internalServerError().headers(cabecerasDeError(peticion)).body(problema);
+    }
+
+    /** {@code Cache-Control: no-store} en los errores del portal público (DEC-251); nada en el resto. */
+    private static HttpHeaders cabecerasDeError(HttpServletRequest peticion) {
+        HttpHeaders cabeceras = new HttpHeaders();
+        if (esPortal(peticion.getRequestURI())) {
+            cabeceras.setCacheControl(CacheControl.noStore());
+        }
+        return cabeceras;
+    }
+
+    private static boolean esPortal(String ruta) {
+        return ruta != null && ruta.startsWith(PREFIJO_PORTAL);
     }
 
     /** GET y HEAD solo leen: un 42501 en ellos se responde como 404 para no revelar qué existe. */

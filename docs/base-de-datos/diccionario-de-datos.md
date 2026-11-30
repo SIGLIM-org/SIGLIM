@@ -1,7 +1,7 @@
 # Diccionario de datos
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 2.17 · 30 de noviembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
+Versión 2.18 · 30 de noviembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 
 > [!NOTE]
 > Este diccionario describe la migración
@@ -34,6 +34,7 @@ Versión 2.17 · 30 de noviembre de 2026 · PostgreSQL 15+ en Supabase · Alinea
 | 2.15 | 26 de noviembre de 2026 | Migración `20261126090000_emparejamientos_vigentes.sql` (H-32.2, DEC-189): `emparejamientos` agrega el reemplazo lógico del calendario: `vigente` (`boolean`, no nulo, default true), `reemplazado_por` (FK → perfiles, con el índice parcial `ix_emparejamientos_reemplazado_por`), `reemplazado_en` (`timestamptz`) y `motivo_reemplazo` (`text`), con `ck_emparejamientos_reemplazo` (una fila no vigente lleva `reemplazado_en` y `motivo_reemplazo`) y `ck_emparejamientos_reemplazo_sin_partido` (una fila no vigente no tiene partido). `ux_emparejamientos_local` y `ux_emparejamientos_visitante` se recrean con `WHERE vigente`, e `ix_emparejamientos_grupo (grupo_id, numero_fecha)` cubre la FK `grupo_id` ahora que los únicos son parciales. `tg_emparejamientos_equipo_unico` (RN-012) solo compara filas vigentes, se dispara también con `UPDATE OF vigente` y no evalúa una fila que ya era historial. Trigger nuevo `tg_emparejamientos_reemplazo` (`BEFORE UPDATE`): una fila no vigente no se modifica y una fila con partido no se reemplaza (`RN-020`, ahora en `TablaCodigosHttp` como `409`). Las filas existentes quedan vigentes. Pruebas nuevas en `supabase/pruebas/prueba_programacion_automatica.sql`. |
 | 2.16 | 29 de noviembre de 2026 | Migración `20261129120000_perfil_activo_avisos.sql` (H-17.2, DEC-231, DEC-233): función `SECURITY DEFINER` de lectura mínima `perfil_activo(uuid)` (si el perfil está activo; `NULL` si no existe), ejecutable solo por `siglim_app`, para que los avisos de M-14 encuentren a sus destinatarios aunque la sesión que publica el evento no los vea por RLS (el árbitro que devuelve la cédula no ve el perfil del capturista). Sin cambios en tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_funciones.sql`. |
 | 2.17 | 30 de noviembre de 2026 | Migración `20261130100000_folio_expedientes.sql` (H-27.1, RF-057): función `SECURITY DEFINER` `siguiente_consecutivo_expediente(uuid, text)`, ejecutable solo por `siglim_app`, que toma un candado de transacción por liga y prefijo y devuelve el siguiente consecutivo numérico de los folios de expediente de la liga, para que la apertura automática al aprobar la cédula numere el folio (`UNIQUE (liga_id, folio)`) aunque la sesión que aprueba (el árbitro, ámbito `PROPIO`) no vea los expedientes por RLS. Solo devuelve el número, sin datos (RNF-012). Sin cambios en tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_funciones.sql`. |
+| 2.18 | 30 de noviembre de 2026 | Migración `20261130150000_vista_publica_estructura.sql` (H-19.1, RF-089, DEC-247): vista `v_publica_estructura`, una fila por grupo de cada temporada que no está en `CONFIGURACION` (las categorías sin grupos, con grupo `NULL`), con el orden y el tipo de la categoría y `parametros_demo` (`es_demo` de la versión vigente de `parametros_temporada`, la mayor; `true` sin versión). Sin `security_invoker`, como las demás vistas públicas; `SELECT` para `siglim_publico` y `siglim_app`, sin `INSERT` ni `UPDATE`. Sin datos personales (RNF-012). Sin cambios en tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_portal.sql`. |
 
 ## 1. Propósito y alcance
 
@@ -1986,6 +1987,7 @@ abrir el resto del historial del club de origen. El servicio decide si el movimi
 | --- | --- | --- |
 | `v_publica_comunicados` | Comunicados aprobados por el Presidente (RF-086, P-09). | comunicado_id, liga_id, titulo, cuerpo, publicado_en |
 | `v_publica_equipos` | Equipos de temporadas activas o cerradas (RF-088). | equipo_id, liga_id, temporada_id, temporada, categoria_id, categoria, grupo_id, grupo, equipo, club, estado |
+| `v_publica_estructura` | Estructura publicada de la temporada: temporadas `ACTIVA` o `CERRADA`, sus categorías con su orden, sus grupos y si los parámetros vigentes son de demostración (RF-089, DEC-247). Una fila por grupo; una categoría sin grupos aparece con grupo `NULL`. `parametros_demo` replica la regla de `parametros_vigentes()` en línea porque `siglim_publico` no ejecuta esa función. Versión 2.18. | temporada_id, liga_id, temporada, fecha_inicio, fecha_fin, temporada_estado, categoria_id, categoria, categoria_orden, categoria_tipo, grupo_id, grupo, parametros_demo |
 | `v_publica_programacion` | Programación de jornadas PUBLICADAS (RF-082, RF-085, RF-089). | partido_id, liga_id, temporada_id, temporada, categoria_id, categoria, grupo_id, grupo, jornada_id, jornada, es_fase_final, inicio, equipo_local_id, equipo_local, equipo_visitante_id, equipo_visitante, cancha, sede, estado |
 | `v_publica_resultados` | Resultados oficiales vigentes; se publican al aprobarse la cédula (RF-083, RF-125, DEC-21). | partido_id, liga_id, temporada_id, categoria_id, categoria, grupo_id, grupo, jornada, es_fase_final, inicio, equipo_local_id, equipo_local, equipo_visitante_id, equipo_visitante, goles_local, goles_visitante, penales_local, penales_visitante, por_default, version_resultado, origen, oficial_desde |
 | `v_publica_sanciones` | Sanciones vigentes autorizadas para difusión; el nombre del jugador solo con consentimiento de la finalidad DIFUSION (RF-068, RF-087, RF-145). | sancion_id, liga_id, temporada_id, tipo, sujeto, partidos, vigente_desde, vigente_hasta, sancionado, articulo, publicada_en |
@@ -2058,6 +2060,7 @@ Tablas con la política `app_sin_restriccion` (el rol `siglim_app` opera sin fil
 | Privilegios | Tablas |
 | --- | --- |
 | INSERT, SELECT, UPDATE | `afiliaciones`, `arbitros`, `articulos`, `asignaciones_rol`, `avisos_privacidad`, `canchas`, `cargos_directiva`, `categorias`, `categorias_temporada`, `cedulas`, `clubes`, `cobros`, `comunicados`, `consentimientos`, `convocatorias`, `correos_salientes`, `designaciones`, `documentos`, `emparejamientos`, `equipos`, `expedientes`, `fases`, `fechas_programacion`, `grupos`, `intentos_pago`, `interpretaciones_regla`, `jornadas`, `ligas`, `llaves`, `notificaciones`, `operaciones_equipo`, `pagos`, `partidos`, `perfiles`, `permisos`, `personas`, `propuesta_movimiento_detalle`, `propuestas_movimiento`, `recursos`, `registros_jugador`, `roles`, `sanciones`, `sedes`, `solicitudes_arco`, `solicitudes_cambio_permisos`, `solicitudes_cancha`, `tarifas`, `temporadas`, `tipos_documento`, `tipos_incidencia`, `tutelas`, `v_publica_comunicados`, `v_publica_equipos`, `v_publica_programacion`, `v_publica_resultados`, `v_publica_sanciones` |
+| SELECT | `v_publica_estructura` (versión 2.18) |
 | DELETE, INSERT, SELECT, UPDATE | `afiliacion_categorias`, `alineaciones`, `disponibilidad_arbitral`, `disponibilidad_canchas`, `eventos_cedula`, `horarios_cancha_club`, `incidencia_involucrados`, `incidencias`, `parametros_categoria`, `pares_incompatibles`, `requisitos_documento`, `rol_permisos`, `sorteos_desempate` |
 | INSERT, SELECT | `auditoria`, `cedula_estado_historial`, `expediente_estado_historial`, `historial_publicacion`, `parametros_temporada`, `partido_estado_historial`, `registro_estado_historial`, `resoluciones`, `resultados`, `tabla_historial` |
 
@@ -2257,7 +2260,10 @@ comprueban que las tablas inmutables no se vacían con `TRUNCATE`, directo ni po
 comprueba que `perfil_activo` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que distingue un
 perfil activo, uno desactivado y uno inexistente aunque RLS no los muestre, y desde la 2.17 que
 `siguiente_consecutivo_expediente` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que da el
-consecutivo por liga y prefijo aunque RLS oculte los expedientes. Se ejecutan con
+consecutivo por liga y prefijo aunque RLS oculte los expedientes. Desde la 2.18 `prueba_portal.sql`
+comprueba que `siglim_publico` lee `v_publica_estructura`, que una temporada en `CONFIGURACION` no
+aparece, que `parametros_demo` sigue a la versión vigente y que ese rol sigue sin leer `temporadas`,
+`grupos`, `categorias_temporada` ni `parametros_temporada`. Se ejecutan con
 `supabase/pruebas/ejecutar.sh` contra un PostgreSQL local.
 
 ## 13. Cambios respecto a la versión 1.0
