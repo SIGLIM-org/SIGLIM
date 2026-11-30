@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   ajustarATemporada,
   cambiosDeFiltro,
@@ -16,6 +16,10 @@ import {
   nombreTemporada,
 } from '@/features/portal/formato'
 import type { TemporadaPublica } from '@/features/portal/tipos'
+
+// Este archivo importa `rutaPortal` de api.ts, que carga el cliente y la configuración;
+// sin la simulación, falla al importarse en una máquina sin .env.local.
+vi.mock('@/lib/api/cliente', () => ({ api: { get: vi.fn() } }))
 
 const CATEGORIA = '11111111-1111-4111-8111-111111111111'
 const GRUPO = '22222222-2222-4222-8222-222222222222'
