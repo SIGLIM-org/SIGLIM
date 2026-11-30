@@ -153,4 +153,38 @@ SELECT prueba.verifica(siglim.perfil_activo('30000000-0000-4000-8000-00000000000
 SELECT prueba.verifica(siglim.perfil_activo(gen_random_uuid()) IS NULL,
   'DEC-233: perfil_activo devuelve NULL si el perfil no existe');
 ROLLBACK;
+
+-- Folio de expedientes (H-27.1, RF-057): siguiente_consecutivo_expediente da el consecutivo de la liga
+-- aunque RLS oculte los expedientes a la sesión que aprueba la cédula, sin devolver datos.
+SELECT prueba.verifica(
+  (SELECT bool_and(p.prosecdef) AND count(*) = 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'siglim' AND p.proname = 'siguiente_consecutivo_expediente'),
+  'H-27.1: siguiente_consecutivo_expediente es SECURITY DEFINER');
+SELECT prueba.verifica(
+  has_function_privilege('siglim_app', 'siglim.siguiente_consecutivo_expediente(uuid, text)', 'EXECUTE')
+  AND NOT has_function_privilege('siglim_publico', 'siglim.siguiente_consecutivo_expediente(uuid, text)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'siglim.siguiente_consecutivo_expediente(uuid, text)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'siglim.siguiente_consecutivo_expediente(uuid, text)', 'EXECUTE'),
+  'H-27.1: solo siglim_app ejecuta siguiente_consecutivo_expediente');
+
+BEGIN;
+INSERT INTO siglim.expedientes (liga_id, temporada_id, folio, origen) VALUES
+  ('a0000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'EXP-2026-0007', 'MANUAL'),
+  ('a0000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'EXP-2026-0012', 'MANUAL'),
+  ('a0000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'EXP-2026-B', 'MANUAL'),
+  ('a0000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'EXP-2025-0099', 'MANUAL');
+SET LOCAL ROLE siglim_app;
+SELECT prueba.como('30000000-0000-4000-8000-000000000006');   -- Directiva B (ámbito CLUB)
+SELECT prueba.verifica((SELECT count(*) FROM siglim.expedientes) = 0,
+  'RLS: la directiva B no ve los expedientes manuales de la liga');
+SELECT prueba.verifica(
+  siglim.siguiente_consecutivo_expediente('a0000000-0000-4000-8000-000000000001', 'EXP-2026-') = 13,
+  'H-27.1: el consecutivo sigue al mayor folio numérico del prefijo aunque RLS no muestre los expedientes');
+SELECT prueba.verifica(
+  siglim.siguiente_consecutivo_expediente('a0000000-0000-4000-8000-000000000001', 'EXP-2027-') = 1,
+  'H-27.1: un prefijo sin folios empieza en 1');
+SELECT prueba.verifica(
+  siglim.siguiente_consecutivo_expediente(gen_random_uuid(), 'EXP-2026-') = 1,
+  'H-27.1: el consecutivo es por liga');
+ROLLBACK;
 \o
