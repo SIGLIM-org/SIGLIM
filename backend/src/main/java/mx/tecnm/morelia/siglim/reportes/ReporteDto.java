@@ -6,9 +6,9 @@ import java.util.Map;
 
 /**
  * Respuesta de {@code GET /reportes/{rep}} (B-28.1): la misma forma tabular para los trece reportes,
- * para que la vista y la exportación sirvan para cualquiera (DEC-222).
+ * para que la vista y la exportación sirvan para cualquiera (DEC-243).
  *
- * <p>Refs: B-28.1, RF-091, DEC-222
+ * <p>Refs: B-28.1, RF-091, DEC-243
  *
  * @param codigo         {@code REP-xxx}
  * @param titulo         nombre del reporte en el ERS

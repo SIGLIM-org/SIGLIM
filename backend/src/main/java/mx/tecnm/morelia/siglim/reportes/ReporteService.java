@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Reportes REP-001 a REP-014 con sus filtros y su exportación (B-28.1, RF-091, RF-092).
  *
- * <p><b>Orden de validación</b> de {@code GET /reportes/{rep}} (DEC-222, DEC-223):
+ * <p><b>Orden de validación</b> de {@code GET /reportes/{rep}} (DEC-243, DEC-244):
  * <ol>
  *   <li>{@code 404} si {@code rep} no es un reporte del catálogo.</li>
  *   <li>{@code 403 VAL-015} sin {@code reportes.reporte:CONSULTAR} (vista) o
@@ -31,14 +31,14 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>{@code 400 VALIDACION} por un filtro que el reporte no acepta, un identificador o fecha mal
  *       formados, un valor fuera de su lista, {@code desde} posterior a {@code hasta} o una paginación
  *       fuera de rango (página desde 0, de 1 a 100 filas).</li>
- *   <li>{@code 422 VALIDACION} [PROPUESTA] (DEC-224) si la exportación pasa de {@value #MAXIMO_EXPORTACION}
+ *   <li>{@code 422 VALIDACION} [PROPUESTA] (DEC-245) si la exportación pasa de {@value #MAXIMO_EXPORTACION}
  *       filas: hay que acotar los filtros (RNF-016).</li>
  * </ol>
  *
  * <p>El ámbito viene de {@link Autorizacion#alcance} del permiso usado y va en el {@code WHERE} y en el
  * total ({@link ReporteRepository}). Un usuario con solo ámbito propio no obtiene filas.
  *
- * <p>Refs: B-28.1, RF-091, RF-092, RNF-012, RNF-016, VAL-015, DEC-222, DEC-223, DEC-224, ADR-0007
+ * <p>Refs: B-28.1, RF-091, RF-092, RNF-012, RNF-016, VAL-015, DEC-243, DEC-244, DEC-245, ADR-0007
  */
 @Service
 public class ReporteService {
@@ -114,7 +114,7 @@ public class ReporteService {
         return Reporte.deRuta(ruta).orElseThrow(() -> new RecursoNoEncontradoException("Reporte " + ruta));
     }
 
-    /** DEC-223: REP-010 exige además ver la auditoría de toda la liga. */
+    /** DEC-244: REP-010 exige además ver la auditoría de toda la liga. */
     private AlcanceAutorizacion alcance(Reporte reporte, String permiso) {
         AlcanceAutorizacion alcance = autorizacion.alcance(permiso);
         if (reporte == Reporte.AUDITORIA) {

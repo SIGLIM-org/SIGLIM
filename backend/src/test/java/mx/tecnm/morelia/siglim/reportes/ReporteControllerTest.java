@@ -36,7 +36,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * de seguridad real: vista JSON, exportación a Excel y PDF según {@code Accept}, y 400, 401, 403, 404 y
  * 422.
  *
- * <p>Refs: B-28.1, RF-091, RF-092, DEC-222
+ * <p>Refs: B-28.1, RF-091, RF-092, DEC-243
  */
 @WebMvcTest(controllers = ReporteController.class, properties = {
         "SUPABASE_URL=" + SeguridadPrueba.URL_SUPABASE,
@@ -131,7 +131,7 @@ class ReporteControllerTest {
     }
 
     @Test
-    @DisplayName("DEC-222: un filtro inválido responde 400 con su código")
+    @DisplayName("DEC-243: un filtro inválido responde 400 con su código")
     void filtroInvalido() {
         given(servicio.consultar(eq("programacion"), anyMap())).willThrow(
                 ReglaNegocioException.invalida(ErroresTecnicos.VALIDACION, "El reporte REP-001 no acepta el filtro «x»."));
@@ -143,7 +143,7 @@ class ReporteControllerTest {
     }
 
     @Test
-    @DisplayName("DEC-222: un reporte que no existe responde 404")
+    @DisplayName("DEC-243: un reporte que no existe responde 404")
     void reporteInexistente() {
         given(servicio.consultar(eq("programacion"), anyMap()))
                 .willThrow(new RecursoNoEncontradoException("Reporte programacion"));
@@ -152,7 +152,7 @@ class ReporteControllerTest {
     }
 
     @Test
-    @DisplayName("DEC-224: una exportación de más de 10,000 filas responde 422 aunque se pida PDF")
+    @DisplayName("DEC-245: una exportación de más de 10,000 filas responde 422 aunque se pida PDF")
     void exportacionDemasiadoGrande() {
         given(servicio.exportar(eq("programacion"), anyMap())).willThrow(ReglaNegocioException.noProcesable(
                 ErroresTecnicos.VALIDACION, "El reporte pasa de 10000 filas; acota los filtros para exportarlo."));

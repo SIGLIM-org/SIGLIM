@@ -88,7 +88,7 @@
                 </exclusion>
             </exclusions>
         </dependency>
-        <!-- Exportación de reportes (B-28.1, RF-092, DEC-221): Excel por streaming y PDF con tablas. -->
+        <!-- Exportación de reportes (B-28.1, RF-092, DEC-242): Excel por streaming y PDF con tablas. -->
         <dependency>
             <groupId>org.dhatim</groupId>
             <artifactId>fastexcel</artifactId>

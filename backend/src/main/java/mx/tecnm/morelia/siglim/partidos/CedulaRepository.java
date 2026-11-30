@@ -2,6 +2,7 @@ package mx.tecnm.morelia.siglim.partidos;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -22,18 +23,22 @@ import mx.tecnm.morelia.siglim.partidos.CedulaDto.MarcadorDto;
 import mx.tecnm.morelia.siglim.partidos.CedulaDto.PartidoDto;
 import mx.tecnm.morelia.siglim.partidos.CedulaDto.ReferenciaDto;
 import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
+import mx.tecnm.morelia.siglim.seguridad.Autorizacion.AlcanceAutorizacion;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
 import org.springframework.stereotype.Repository;
 
 /**
- * Lecturas y escrituras de la captura de la cédula (M-08.2): cédula, alineación y marcador.
+ * Lecturas y escrituras de la cédula (M-08.2): captura (H-16), validación, resultado oficial y bandeja
+ * (H-17.1).
  *
  * <p>Todo se acota a la liga por la cadena {@code partido → jornada → grupo → categoría de la
  * temporada → temporada}. Las consultas corren en la transacción del servicio con su contexto de
  * usuario y RLS (ADR-0014). Los triggers {@code tg_cedulas_validar}, {@code tg_alineaciones_validar}
  * y {@code tg_cedula_en_captura} repiten las reglas como última garantía.
  *
- * <p>Refs: H-16.1, RF-019, RF-020, RF-025, RF-047, RF-110, RF-126, ADR-0014
+ * <p>Refs: H-16.1, H-17.1, H-17.2, RF-019, RF-020, RF-025, RF-047, RF-048, RF-110, RF-123, RF-124, RF-126, VAL-009,
+ * DEC-222, DEC-224, DEC-226, DEC-227, DEC-228, ADR-0014
  */
 @Repository
 class CedulaRepository {
@@ -48,6 +53,23 @@ class CedulaRepository {
               JOIN grupos g ON g.id = j.grupo_id
               JOIN categorias_temporada ct ON ct.id = g.categoria_temporada_id
               JOIN temporadas t ON t.id = ct.temporada_id
+            """;
+
+    /**
+     * Plazo vencido efectivo (DEC-224): la marca guardada, o el fin del plazo ya pasado con la cédula
+     * todavía pendiente de validación. Así la bandeja y la aprobación de la Comisión no dependen de la hora
+     * del cron, una cédula devuelta o aprobada después de su plazo no sale como vencida y la aprobada por
+     * la Comisión la conserva por la marca.
+     */
+    static final String PLAZO_VENCIDO = "(c.plazo_vencido OR (c.estado = 'PENDIENTE_VALIDACION'"
+            + " AND coalesce(c.plazo_vence_en <= now(), false)))";
+
+    /** El árbitro central vigente del partido es la persona del perfil {@code :perfil} (como el trigger). */
+    private static final String ES_CENTRAL = """
+            EXISTS (SELECT 1 FROM designaciones d
+                      JOIN arbitros a ON a.id = d.arbitro_id
+                      JOIN perfiles pf ON pf.persona_id = a.persona_id
+                     WHERE d.partido_id = p.id AND d.vigente AND d.funcion = 'CENTRAL' AND pf.id = :perfil)
             """;
 
     private final JdbcClient jdbc;
@@ -181,7 +203,10 @@ class CedulaRepository {
         Optional<CedulaDto> cedula = jdbc.sql("""
                         SELECT c.id, c.estado, c.goles_local, c.goles_visitante, c.penales_local, c.penales_visitante,
                                c.observaciones, c.enviada_en, c.plazo_vence_en, c.creado_en, c.actualizado_en,
-                               cap.id AS capturista_id, cap.nombre_mostrado AS capturista_nombre,
+                               c.devuelta_observaciones, c.aprobada_en, c.aprobada_por_comision,
+                        """ + PLAZO_VENCIDO + " AS plazo_vencido_efectivo," + """
+                               c.capturista_id, cap.nombre_mostrado AS capturista_nombre,
+                               c.aprobada_por, apr.nombre_mostrado AS aprobada_por_nombre,
                                p.id AS partido_id, p.inicio, p.estado AS partido_estado,
                                el.id AS local_id, el.nombre AS local_nombre,
                                ev.id AS visitante_id, ev.nombre AS visitante_nombre,
@@ -196,6 +221,7 @@ class CedulaRepository {
                           JOIN equipos ev ON ev.id = p.equipo_visitante_id
                           LEFT JOIN equipos np ON np.id = c.no_presentado_equipo_id
                           LEFT JOIN perfiles cap ON cap.id = c.capturista_id
+                          LEFT JOIN perfiles apr ON apr.id = c.aprobada_por
                          WHERE c.id = :cedula
                         """)
                 .param("cedula", cedulaId)
@@ -203,8 +229,9 @@ class CedulaRepository {
                 .optional();
         return cedula.map(datos -> new CedulaDto(datos.id(), datos.partido(), datos.estado(), datos.capturista(),
                 datos.marcador(), alineaciones(cedulaId), eventos(cedulaId), incidencias(cedulaId),
-                datos.observaciones(), datos.enviadaEn(), datos.plazoVenceEn(), datos.creadoEn(),
-                datos.actualizadoEn()));
+                datos.observaciones(), datos.enviadaEn(), datos.plazoVenceEn(), datos.devueltaObservaciones(),
+                datos.plazoVencido(), datos.aprobadaPor(), datos.aprobadaEn(), datos.aprobadaPorComision(),
+                datos.creadoEn(), datos.actualizadoEn()));
     }
 
     /** Eventos de la cédula por minuto; los que no lo tienen, al final. */
@@ -621,6 +648,325 @@ class CedulaRepository {
                 .update();
     }
 
+    // ── Validación de la cédula (H-17.1) ──────────────────────────────────────────────────────
+
+    /**
+     * Personas de los árbitros con designación vigente en el partido, de cualquier función: el objetivo
+     * de la cédula para el ámbito {@code PROPIO}, sin clubes ni jugadores (DEC-221).
+     */
+    List<UUID> personasArbitrosVigentes(UUID partidoId) {
+        return jdbc.sql("""
+                        SELECT DISTINCT a.persona_id
+                          FROM designaciones d
+                          JOIN arbitros a ON a.id = d.arbitro_id
+                         WHERE d.partido_id = :partido AND d.vigente
+                        """)
+                .param("partido", partidoId)
+                .query(UUID.class)
+                .list();
+    }
+
+    /**
+     * Si la persona del perfil es el árbitro central vigente del partido. Es la misma condición con la
+     * que {@code tg_cedulas_validar} acepta la aprobación del árbitro (RF-123).
+     */
+    boolean esCentralVigente(UUID partidoId, UUID perfilId) {
+        return jdbc.sql("SELECT " + ES_CENTRAL + " FROM partidos p WHERE p.id = :partido")
+                .param("partido", partidoId)
+                .param("perfil", perfilId)
+                .query(Boolean.class)
+                .optional()
+                .orElse(false);
+    }
+
+    /**
+     * Cédula de la liga bloqueada ({@code FOR UPDATE}) con lo que deciden la aprobación, la devolución y
+     * la reapertura: estado, capturista, marcador y plazo. Se bloquea antes que el partido, igual que el
+     * resto de la captura, para no cruzar bloqueos (DEC-226).
+     */
+    Optional<CedulaEnValidacion> bloquearParaValidar(UUID ligaId, UUID cedulaId) {
+        return jdbc.sql("SELECT c.id, c.estado, c.partido_id, c.capturista_id, c.goles_local, c.goles_visitante,"
+                        + " c.penales_local, c.penales_visitante, c.no_presentado_equipo_id, c.plazo_vence_en,"
+                        + " c.plazo_vencido, " + PLAZO_VENCIDO + " AS plazo_vencido_efectivo"
+                        + """
+                           FROM cedulas c
+                           JOIN partidos p ON p.id = c.partido_id
+                           JOIN jornadas j ON j.id = p.jornada_id
+                           JOIN grupos g ON g.id = j.grupo_id
+                           JOIN categorias_temporada ct ON ct.id = g.categoria_temporada_id
+                           JOIN temporadas t ON t.id = ct.temporada_id
+                          WHERE c.id = :cedula AND t.liga_id = :liga
+                            FOR UPDATE OF c
+                         """)
+                .param("cedula", cedulaId)
+                .param("liga", ligaId)
+                .query((fila, numero) -> new CedulaEnValidacion(
+                        fila.getObject("id", UUID.class),
+                        EstadoCedula.valueOf(fila.getString("estado")),
+                        fila.getObject("partido_id", UUID.class),
+                        fila.getObject("capturista_id", UUID.class),
+                        fila.getObject("goles_local", Integer.class),
+                        fila.getObject("goles_visitante", Integer.class),
+                        fila.getObject("penales_local", Integer.class),
+                        fila.getObject("penales_visitante", Integer.class),
+                        fila.getObject("no_presentado_equipo_id", UUID.class),
+                        enZonaDeNegocio(fila.getObject("plazo_vence_en", OffsetDateTime.class)),
+                        fila.getBoolean("plazo_vencido"),
+                        fila.getBoolean("plazo_vencido_efectivo")))
+                .optional();
+    }
+
+    /**
+     * Adelanta la marca de plazo vencido que pondría la tarea programada ({@link #marcarVencidas}, DEC-224), para que
+     * {@code ck_cedulas_comision} y el trigger acepten la aprobación de la Comisión.
+     */
+    void marcarPlazoVencido(UUID cedulaId) {
+        jdbc.sql("UPDATE cedulas SET plazo_vencido = true, actualizado_en = now() WHERE id = :id")
+                .param("id", cedulaId)
+                .update();
+    }
+
+    /**
+     * {@code PENDIENTE_VALIDACION → APROBADA}. El trigger fija {@code aprobada_en} y repite VAL-021, RF-123 y
+     * RF-124; el motivo del historial es el que el servicio fijó antes.
+     */
+    void aprobar(UUID cedulaId, UUID perfilId, boolean porComision) {
+        jdbc.sql("""
+                        UPDATE cedulas
+                           SET estado = 'APROBADA', aprobada_por = :perfil, aprobada_por_comision = :comision,
+                               actualizado_en = now()
+                         WHERE id = :id
+                        """)
+                .param("id", cedulaId)
+                .param("perfil", perfilId)
+                .param("comision", porComision)
+                .update();
+    }
+
+    /**
+     * Marca {@code plazo_vencido} en las cédulas de la liga {@code PENDIENTE_VALIDACION}, sin marca y cuyo
+     * plazo ya llegó ({@code plazo_vence_en <= :ahora}); la usa la tarea programada (DEC-227).
+     *
+     * <p>Un solo {@code UPDATE} condicional con {@code RETURNING}: solo las filas que cambiaron vuelven, así
+     * que repetirla no devuelve nada. La condición se repite en el {@code WHERE} del {@code UPDATE} para que
+     * una aprobación o una devolución concurrentes ganen: Postgres vuelve a evaluar la fila bloqueada y, si
+     * ya no está pendiente o ya tiene la marca, la salta. El estado no cambia, así que
+     * {@code tg_cedulas_historial} no escribe nada (DEC-229). El índice parcial {@code ix_cedulas_pendientes}
+     * ({@code plazo_vence_en} con {@code WHERE estado = 'PENDIENTE_VALIDACION'}) cubre el estado y el rango
+     * del plazo, así que cada ejecución solo lee las cédulas en espera cuyo plazo ya llegó; la marca y la
+     * liga se filtran sobre esas pocas filas.
+     *
+     * @return las cédulas marcadas en esta ejecución
+     */
+    List<CedulaPlazoVencidoFila> marcarVencidas(UUID ligaId, OffsetDateTime ahora) {
+        return jdbc.sql("""
+                        WITH vencidas AS (
+                            SELECT c.id
+                              FROM cedulas c
+                              JOIN partidos p ON p.id = c.partido_id
+                              JOIN jornadas j ON j.id = p.jornada_id
+                              JOIN grupos g ON g.id = j.grupo_id
+                              JOIN categorias_temporada ct ON ct.id = g.categoria_temporada_id
+                              JOIN temporadas t ON t.id = ct.temporada_id
+                             WHERE t.liga_id = :liga
+                               AND c.estado = 'PENDIENTE_VALIDACION'
+                               AND NOT c.plazo_vencido
+                               AND c.plazo_vence_en <= :ahora
+                        )
+                        UPDATE cedulas c
+                           SET plazo_vencido = true, actualizado_en = now()
+                          FROM vencidas v
+                         WHERE c.id = v.id AND c.estado = 'PENDIENTE_VALIDACION' AND NOT c.plazo_vencido
+                        RETURNING c.id, c.partido_id, c.plazo_vence_en
+                        """)
+                .param("liga", ligaId)
+                .param("ahora", ahora, Types.TIMESTAMP_WITH_TIMEZONE)
+                .query((fila, numero) -> new CedulaPlazoVencidoFila(
+                        fila.getObject("id", UUID.class),
+                        fila.getObject("partido_id", UUID.class),
+                        fila.getObject("plazo_vence_en", OffsetDateTime.class)))
+                .list();
+    }
+
+    /** Cédula que la tarea del plazo marcó como vencida (DEC-227). */
+    record CedulaPlazoVencidoFila(UUID id, UUID partidoId, OffsetDateTime plazoVenceEn) {
+    }
+
+    /**
+     * {@code PENDIENTE_VALIDACION → DEVUELTA} con las observaciones del árbitro. Sin motivo fijado, el
+     * trigger del historial guarda esas observaciones como motivo (DEC-225). Limpia {@code plazo_vencido}:
+     * la marca es de la ronda de validación (DEC-228).
+     */
+    void devolver(UUID cedulaId, String observaciones) {
+        // El plazo es de la ronda de validación: sin esto, una cédula devuelta después de marcada saldría
+        // como vencida en la bandeja (plazo_vencido OR ...), contra DEC-224.
+        jdbc.sql("""
+                        UPDATE cedulas
+                           SET estado = 'DEVUELTA', devuelta_observaciones = :observaciones, plazo_vencido = false,
+                               actualizado_en = now()
+                         WHERE id = :id
+                        """)
+                .param("id", cedulaId)
+                .param("observaciones", observaciones)
+                .update();
+    }
+
+    /** {@code DEVUELTA → EN_CAPTURA}; {@code capturista_id} no cambia (DEC-225). */
+    void reabrir(UUID cedulaId) {
+        jdbc.sql("UPDATE cedulas SET estado = 'EN_CAPTURA', actualizado_en = now() WHERE id = :id")
+                .param("id", cedulaId)
+                .update();
+    }
+
+    /**
+     * {@code EN_CURSO → FINALIZADO} al aprobarse la cédula (RF-127). Solo cambia {@code estado}, así que no
+     * corre {@code tg_partidos_programacion}; {@code tg_partidos_estado} exige la cédula aprobada y el
+     * motivo que el servicio fijó antes.
+     */
+    void finalizarPartido(UUID partidoId) {
+        jdbc.sql("UPDATE partidos SET estado = 'FINALIZADO', actualizado_en = now() WHERE id = :id")
+                .param("id", partidoId)
+                .update();
+    }
+
+    /**
+     * Resultado oficial por cédula (RF-048, VAL-009). Es el <b>único</b> {@code INSERT} en {@code resultados}
+     * del backend: solo lo llama la aprobación de la cédula, en su transacción (DEC-226, criterio 5 de
+     * H-17). {@code tg_resultados_version} exige la cédula aprobada, numera la versión y deja vigente esta.
+     *
+     * @return el identificador del resultado creado
+     */
+    UUID insertarResultadoDeCedula(UUID partidoId, UUID cedulaId, int golesLocal, int golesVisitante,
+            Integer penalesLocal, Integer penalesVisitante, boolean porDefault, String motivo, UUID perfilId) {
+        return jdbc.sql("""
+                        INSERT INTO resultados (partido_id, goles_local, goles_visitante, penales_local, penales_visitante,
+                                                origen, cedula_id, por_default, motivo, registrado_por)
+                        VALUES (:partido, :golesLocal, :golesVisitante, :penalesLocal, :penalesVisitante,
+                                'CEDULA', :cedula, :porDefault, :motivo, :perfil)
+                        RETURNING id
+                        """)
+                .param("partido", partidoId)
+                .param("golesLocal", golesLocal)
+                .param("golesVisitante", golesVisitante)
+                .param("penalesLocal", penalesLocal)
+                .param("penalesVisitante", penalesVisitante)
+                .param("cedula", cedulaId)
+                .param("porDefault", porDefault)
+                .param("motivo", motivo)
+                .param("perfil", perfilId)
+                .query(UUID.class)
+                .single();
+    }
+
+    // ── Bandeja (DEC-222) ─────────────────────────────────────────────────────────────────────
+
+    private static final String DESDE_BANDEJA = """
+              FROM cedulas c
+              JOIN partidos p ON p.id = c.partido_id
+              JOIN jornadas j ON j.id = p.jornada_id
+              JOIN grupos g ON g.id = j.grupo_id
+              JOIN categorias_temporada ct ON ct.id = g.categoria_temporada_id
+              JOIN categorias cat ON cat.id = ct.categoria_id
+              JOIN temporadas t ON t.id = ct.temporada_id
+              JOIN equipos el ON el.id = p.equipo_local_id
+              JOIN equipos ev ON ev.id = p.equipo_visitante_id
+              JOIN canchas ca ON ca.id = p.cancha_id
+              LEFT JOIN perfiles cap ON cap.id = c.capturista_id
+            """;
+
+    /**
+     * Visibilidad de la bandeja (DEC-222): {@code LIGA} ve todas las cédulas de la liga; {@code PROPIO},
+     * las de los partidos donde la sesión (o el menor bajo su tutela) es el árbitro central vigente. El
+     * ámbito de club no ve ninguna: el objetivo de la cédula no lleva clubes (DEC-221).
+     */
+    private static final String VISIBLE_BANDEJA = """
+             t.liga_id = :liga
+             AND (:todaLaLiga
+                  OR (:propio AND EXISTS (SELECT 1 FROM designaciones d JOIN arbitros a ON a.id = d.arbitro_id
+                                           WHERE d.partido_id = p.id AND d.vigente AND d.funcion = 'CENTRAL'
+                                             AND siglim.es_titular(a.persona_id))))
+             AND (CAST(:estadoFiltro AS text) IS NULL OR c.estado = CAST(:estadoFiltro AS siglim.estado_cedula))
+             AND (CAST(:plazoVencido AS boolean) IS NULL OR\s""" + PLAZO_VENCIDO + " = :plazoVencido)\n";
+
+    /**
+     * Página de la bandeja en una sola consulta, sin N+1: partido, marcador, plazo, capturista y si la
+     * sesión es el central vigente (para las acciones). Orden: fin del plazo ascendente (sin plazo al
+     * final) y luego {@code id}.
+     */
+    List<FilaBandeja> listarBandeja(UUID ligaId, FiltroCedulas filtro, AlcanceAutorizacion alcance, UUID perfilId) {
+        return conFiltrosBandeja(jdbc.sql("""
+                        SELECT c.id, c.estado, c.capturista_id, cap.nombre_mostrado AS capturista_nombre,
+                               c.goles_local, c.goles_visitante, c.penales_local, c.penales_visitante,
+                               c.no_presentado_equipo_id IS NOT NULL AS por_default, c.enviada_en, c.plazo_vence_en,
+                        """ + PLAZO_VENCIDO + " AS plazo_vencido_efectivo, " + ES_CENTRAL + " AS es_central," + """
+                               p.id AS partido_id, p.inicio, p.estado AS partido_estado,
+                               ca.id AS cancha_id, ca.nombre AS cancha_nombre,
+                               cat.id AS categoria_id, cat.nombre AS categoria_nombre,
+                               g.id AS grupo_id, g.nombre AS grupo_nombre,
+                               j.id AS jornada_id, j.numero AS jornada_numero,
+                               el.id AS local_id, el.nombre AS local_nombre,
+                               ev.id AS visitante_id, ev.nombre AS visitante_nombre
+                        """ + DESDE_BANDEJA + " WHERE " + VISIBLE_BANDEJA
+                        + " ORDER BY c.plazo_vence_en ASC NULLS LAST, c.id LIMIT :limite OFFSET :desplazamiento"),
+                ligaId, filtro, alcance)
+                .param("perfil", perfilId)
+                .param("limite", filtro.tamano())
+                .param("desplazamiento", (long) filtro.pagina() * filtro.tamano())
+                .query(CedulaRepository::aFilaBandeja)
+                .list();
+    }
+
+    /** Total de la bandeja con la misma condición que la página. */
+    long contarBandeja(UUID ligaId, FiltroCedulas filtro, AlcanceAutorizacion alcance) {
+        return conFiltrosBandeja(jdbc.sql("SELECT count(*)" + DESDE_BANDEJA + " WHERE " + VISIBLE_BANDEJA),
+                ligaId, filtro, alcance)
+                .query(Long.class)
+                .single();
+    }
+
+    private static StatementSpec conFiltrosBandeja(StatementSpec sentencia, UUID ligaId, FiltroCedulas filtro,
+            AlcanceAutorizacion alcance) {
+        return sentencia
+                .param("liga", ligaId)
+                .param("todaLaLiga", alcance.todaLaLiga())
+                .param("propio", alcance.propio())
+                .param("estadoFiltro", filtro.estado() == null ? null : filtro.estado().name(), Types.VARCHAR)
+                .param("plazoVencido", filtro.plazoVencido(), Types.BOOLEAN);
+    }
+
+    private static FilaBandeja aFilaBandeja(ResultSet fila, int numero) throws SQLException {
+        String capturistaNombre = fila.getString("capturista_nombre");
+        return new FilaBandeja(
+                fila.getObject("id", UUID.class),
+                EstadoCedula.valueOf(fila.getString("estado")),
+                new CedulaBandejaDto.PartidoResumen(
+                        fila.getObject("partido_id", UUID.class),
+                        enZonaDeNegocio(fila.getObject("inicio", OffsetDateTime.class)),
+                        EstadoPartido.valueOf(fila.getString("partido_estado")),
+                        referencia(fila, "cancha"),
+                        referencia(fila, "categoria"),
+                        referencia(fila, "grupo"),
+                        new CedulaBandejaDto.Jornada(fila.getObject("jornada_id", UUID.class),
+                                fila.getInt("jornada_numero")),
+                        referencia(fila, "local"),
+                        referencia(fila, "visitante")),
+                new CedulaBandejaDto.Marcador(
+                        fila.getObject("goles_local", Integer.class),
+                        fila.getObject("goles_visitante", Integer.class),
+                        fila.getObject("penales_local", Integer.class),
+                        fila.getObject("penales_visitante", Integer.class),
+                        fila.getBoolean("por_default")),
+                enZonaDeNegocio(fila.getObject("enviada_en", OffsetDateTime.class)),
+                enZonaDeNegocio(fila.getObject("plazo_vence_en", OffsetDateTime.class)),
+                fila.getBoolean("plazo_vencido_efectivo"),
+                new ReferenciaDto(fila.getObject("capturista_id", UUID.class), capturistaNombre),
+                fila.getBoolean("es_central"));
+    }
+
+    private static ReferenciaDto referencia(ResultSet fila, String prefijo) throws SQLException {
+        return new ReferenciaDto(fila.getObject(prefijo + "_id", UUID.class), fila.getString(prefijo + "_nombre"));
+    }
+
     private static CedulaDto aCedula(ResultSet fila) throws SQLException {
         UUID noPresentadoId = fila.getObject("no_presentado_id", UUID.class);
         boolean porDefault = noPresentadoId != null;
@@ -633,6 +979,7 @@ class CedulaRepository {
                 porDefault,
                 porDefault && fila.getBoolean("parametros_demo"));
         UUID capturistaId = fila.getObject("capturista_id", UUID.class);
+        UUID aprobadaPor = fila.getObject("aprobada_por", UUID.class);
         return new CedulaDto(
                 fila.getObject("id", UUID.class),
                 new PartidoDto(
@@ -651,6 +998,11 @@ class CedulaRepository {
                 fila.getString("observaciones"),
                 enZonaDeNegocio(fila.getObject("enviada_en", OffsetDateTime.class)),
                 enZonaDeNegocio(fila.getObject("plazo_vence_en", OffsetDateTime.class)),
+                fila.getString("devuelta_observaciones"),
+                fila.getBoolean("plazo_vencido_efectivo"),
+                aprobadaPor == null ? null : new ReferenciaDto(aprobadaPor, fila.getString("aprobada_por_nombre")),
+                enZonaDeNegocio(fila.getObject("aprobada_en", OffsetDateTime.class)),
+                fila.getBoolean("aprobada_por_comision"),
                 enZonaDeNegocio(fila.getObject("creado_en", OffsetDateTime.class)),
                 enZonaDeNegocio(fila.getObject("actualizado_en", OffsetDateTime.class)));
     }
@@ -688,6 +1040,24 @@ class CedulaRepository {
 
     /** Registro que se puede proponer para la alineación, con el equipo del partido con el que jugaría. */
     record Candidato(UUID registroId, UUID equipoPartidoId, ReferenciaDto equipoRegistro) {
+    }
+
+    /**
+     * Cédula bloqueada con lo que deciden la aprobación, la devolución y la reapertura (H-17.1).
+     *
+     * @param plazoVencido         la marca guardada en la fila
+     * @param plazoVencidoEfectivo la marca o el plazo ya pasado (DEC-224)
+     */
+    record CedulaEnValidacion(UUID id, EstadoCedula estado, UUID partidoId, UUID capturistaId, Integer golesLocal,
+                              Integer golesVisitante, Integer penalesLocal, Integer penalesVisitante,
+                              UUID noPresentadoEquipoId, OffsetDateTime plazoVenceEn, boolean plazoVencido,
+                              boolean plazoVencidoEfectivo) {
+    }
+
+    /** Fila de la bandeja antes de calcular las acciones; {@code esCentral} si la sesión es el central vigente. */
+    record FilaBandeja(UUID id, EstadoCedula estado, CedulaBandejaDto.PartidoResumen partido,
+                       CedulaBandejaDto.Marcador marcador, OffsetDateTime enviadaEn, OffsetDateTime plazoVenceEn,
+                       boolean plazoVencido, ReferenciaDto capturista, boolean esCentral) {
     }
 
     /** Estado de la captura que decide si la cédula se puede enviar (VAL-020). */

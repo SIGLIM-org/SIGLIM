@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
  * exporta (RF-092); con cualquier otro valor, o sin él, responde la vista JSON paginada (RF-091). Sin
  * reglas de negocio: el permiso, el ámbito y los filtros los valida {@link ReporteService}.
  *
- * <p>Refs: B-28.1, RF-091, RF-092, DEC-222
+ * <p>Refs: B-28.1, RF-091, RF-092, DEC-243
  */
 @RestController
 @RequestMapping("/api/v1/reportes")

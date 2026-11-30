@@ -22,16 +22,16 @@ import org.springframework.stereotype.Repository;
  *   <li><b>Ámbito en el SQL (ADR-0007).</b> Cada consulta lleva {@code (:todaLaLiga OR <club> =
  *       ANY(:clubes))} en el {@code WHERE} y el total usa la misma consulta: una fila fuera del ámbito
  *       no aparece ni se cuenta. El club es el de los equipos del partido, el del equipo o el registro
- *       del jugador, el del cobro, el del árbitro o el de la afiliación, según el reporte (DEC-223).</li>
+ *       del jugador, el del cobro, el del árbitro o el de la afiliación, según el reporte (DEC-244).</li>
  *   <li><b>Filtros.</b> Todos los del reporte se envían siempre como parámetros; un {@code NULL} no
  *       filtra. Nunca se concatena un valor del usuario.</li>
- *   <li><b>Datos personales (RNF-012, DEC-223).</b> Ningún reporte selecciona CURP, fecha de
+ *   <li><b>Datos personales (RNF-012, DEC-244).</b> Ningún reporte selecciona CURP, fecha de
  *       nacimiento, correo ni teléfono; los nombres de personas salen de {@code personas} con su RLS
  *       ({@code LEFT JOIN}: si la persona no es visible, el nombre va vacío).</li>
  *   <li><b>Orden estable.</b> Cada consulta termina con un desempate por {@code id}.</li>
  * </ul>
  *
- * <p>Refs: B-28.1, RF-091, RNF-012, RNF-016, DEC-222, DEC-223, ADR-0007
+ * <p>Refs: B-28.1, RF-091, RNF-012, RNF-016, DEC-243, DEC-244, ADR-0007
  */
 @Repository
 class ReporteRepository {

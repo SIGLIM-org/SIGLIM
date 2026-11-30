@@ -1,6 +1,7 @@
 package mx.tecnm.morelia.siglim.partidos;
 
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -12,37 +13,47 @@ import java.util.Set;
 import java.util.UUID;
 import mx.tecnm.morelia.siglim.auditoria.AuditoriaService;
 import mx.tecnm.morelia.siglim.auditoria.EventoAuditoria;
+import mx.tecnm.morelia.siglim.compartido.api.Pagina;
 import mx.tecnm.morelia.siglim.compartido.config.SiglimPropiedades;
+import mx.tecnm.morelia.siglim.compartido.contexto.MotivoOperacion;
 import mx.tecnm.morelia.siglim.compartido.contexto.UsuarioActual;
 import mx.tecnm.morelia.siglim.compartido.error.ErroresTecnicos;
 import mx.tecnm.morelia.siglim.compartido.error.RecursoNoEncontradoException;
 import mx.tecnm.morelia.siglim.compartido.error.ReglaNegocioException;
 import mx.tecnm.morelia.siglim.partidos.CedulaRepository.Candidato;
 import mx.tecnm.morelia.siglim.partidos.CedulaRepository.CedulaBloqueada;
+import mx.tecnm.morelia.siglim.partidos.CedulaRepository.CedulaEnValidacion;
 import mx.tecnm.morelia.siglim.partidos.CedulaRepository.DatosEnvio;
+import mx.tecnm.morelia.siglim.partidos.CedulaRepository.FilaBandeja;
 import mx.tecnm.morelia.siglim.partidos.CedulaRepository.EquipoAlineacion;
 import mx.tecnm.morelia.siglim.partidos.CedulaRepository.MarcadorDefault;
 import mx.tecnm.morelia.siglim.partidos.CedulaRepository.PartidoCedula;
 import mx.tecnm.morelia.siglim.partidos.CedulaRepository.RegistroAlineable;
 import mx.tecnm.morelia.siglim.partidos.GuardarAlineacionesRequest.JugadorRequest;
 import mx.tecnm.morelia.siglim.partidos.RegistrarIncidenciaRequest.InvolucradoRequest;
+import mx.tecnm.morelia.siglim.partidos.eventos.CedulaAprobada;
+import mx.tecnm.morelia.siglim.partidos.eventos.CedulaDevuelta;
 import mx.tecnm.morelia.siglim.partidos.eventos.CedulaEnviada;
 import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion;
+import mx.tecnm.morelia.siglim.seguridad.Autorizacion.AlcanceAutorizacion;
 import mx.tecnm.morelia.siglim.seguridad.ObjetivoAutorizacion;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Captura de la cédula del partido: abrirla, la alineación con elegibilidad y el marcador (M-08.2,
- * H-16.1); los eventos, las incidencias, las observaciones y el envío a validación (H-16.2).
+ * Cédula del partido: captura (M-08.2, H-16.1 y H-16.2) y validación con la oficialización del
+ * resultado (M-08.3, H-17.1).
  *
  * <ul>
- *   <li><b>Permiso.</b> Consultar exige {@code partidos.cedula:CONSULTAR} y capturar,
- *       {@code partidos.cedula:CAPTURAR}, los dos con ámbito {@code LIGA}: la cédula es de la liga y
- *       en la matriz inicial los tiene el Capturista. La vista del árbitro designado ({@code PROPIO})
- *       llega con su bandeja (H-17) <b>[PROPUESTA]</b> (DEC-164).</li>
+ *   <li><b>Permiso de la captura.</b> Capturar exige {@code partidos.cedula:CAPTURAR} con ámbito
+ *       {@code LIGA}: la cédula es de la liga y en la matriz inicial lo tiene el Capturista.</li>
+ *   <li><b>Consulta (DEC-221).</b> {@code partidos.cedula:CONSULTAR} con ámbito {@code LIGA} ve todas;
+ *       con ámbito {@code PROPIO}, solo la de los partidos donde la persona de la sesión es árbitro con
+ *       designación vigente. El objetivo de la cédula lleva las personas de esos árbitros, sin clubes ni
+ *       jugadores <b>[PROPUESTA]</b>: los jugadores y sus clubes no la ven antes de oficializarse. Fuera
+ *       de alcance, {@code 404} (VAL-024). Cierra la [PROPUESTA] de DEC-164.</li>
  *   <li><b>Abrir (RF-025, RF-046).</b> Solo con el partido {@code EN_CURSO}; un partido tiene una sola
  *       cédula ({@code 409 DUPLICADO}). Quien la abre queda como capturista y nunca podrá aprobarla
  *       (VAL-021).</li>
@@ -65,20 +76,66 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li><b>Envío (RF-122, VAL-020, H-16.2).</b> Exige el marcador y la alineación de cada equipo que se
  *       presentó; si falta algo responde {@code 422 VAL-020} con la lista {@code faltantes}. Después ya
  *       nada se edita ({@code 409 RF-122}) hasta que el árbitro la devuelva (DEC-170).</li>
+ *   <li><b>Bandeja (DEC-222).</b> {@code GET /cedulas} con {@code partidos.cedula:CONSULTAR}:
+ *       {@code LIGA} ve todas; {@code PROPIO}, solo donde la sesión es el árbitro central vigente. Cada
+ *       fila trae las {@link AccionCedula acciones} que la sesión puede hacer ahora, con las mismas
+ *       reglas de abajo.</li>
+ *   <li><b>Aprobación (RF-123, RF-124, VAL-021, DEC-223).</b> Orden: cédula de la liga ({@code 404}, y
+ *       también si la sesión consulta con ámbito {@code PROPIO} y no es árbitro vigente del partido) → sin
+ *       ningún permiso para la acción ({@code 403 VAL-015}, salvo quien capturó, que sigue al
+ *       {@code VAL-021}) → {@code PENDIENTE_VALIDACION} ({@code 409 RF-123}) → quien capturó nunca aprueba
+ *       ({@code 403 VAL-021}, aunque tenga el permiso) → camino: el central vigente con
+ *       {@code partidos.cedula:APROBAR} aprueba como árbitro, aunque el plazo haya vencido; si no, con
+ *       {@code partidos.cedula:APROBAR_VENCIDA} ({@code LIGA}) aprueba la Comisión solo con el plazo
+ *       vencido ({@code 409 RF-124}); con {@code APROBAR} sin ser el central, {@code 409 RF-123}; sin
+ *       ninguno, {@code 403 VAL-015} <b>[PROPUESTA]</b> → partido {@code EN_CURSO}
+ *       ({@code 409 RF-127}).</li>
+ *   <li><b>Plazo vencido efectivo (DEC-224).</b> {@code plazo_vencido OR (estado = 'PENDIENTE_VALIDACION' AND plazo_vence_en <= now())}. Al
+ *       aprobar la Comisión con el plazo efectivamente vencido, el servicio marca
+ *       {@code plazo_vencido} en la misma transacción y no publica {@link
+ *       mx.tecnm.morelia.siglim.partidos.eventos.CedulaPlazoVencido}: la cédula se oficializa ahí y no hay
+ *       nada que avisar. La tarea programada {@link PlazoCedulasService} solo adelanta la marca (DEC-227).</li>
+ *   <li><b>Oficialización atómica (RF-048, RF-125, RNF-004, DEC-226).</b> En una transacción: cédula
+ *       {@code APROBADA} → partido {@code EN_CURSO → FINALIZADO} con motivo fijo → resultado oficial con
+ *       {@code origen = 'CEDULA'} (el único {@code INSERT} en {@code resultados} del backend, VAL-009) →
+ *       auditoría → evento {@link CedulaAprobada}. Si un paso falla, nada se guarda.</li>
+ *   <li><b>Devolución y reapertura (RF-123, DEC-225).</b> Devuelve solo el central vigente con
+ *       {@code APROBAR}, con observaciones de 10 a 1000 caracteres ({@code 400 RF-123})
+ *       <b>[PROPUESTA]</b>; la Comisión no devuelve. Reabre {@code partidos.cedula:CAPTURAR}
+ *       ({@code LIGA}) desde {@code DEVUELTA}; {@code capturista_id} no cambia, así que quien capturó
+ *       sigue sin poder aprobar. La devolución limpia {@code plazo_vencido} porque la marca es de la ronda de
+ *       validación (DEC-228); el reenvío recalcula el plazo (trigger).</li>
+ *   <li><b>Eventos (ADR-0006).</b> {@link CedulaEnviada} al enviar, {@link CedulaAprobada} al aprobar y
+ *       {@link CedulaDevuelta} al devolver, con el capturista y sin las observaciones (DEC-231); los escucha
+ *       notificaciones en la misma transacción.</li>
  *   <li><b>Auditoría (RF-093).</b> {@code ABRIR_CEDULA}, {@code CAPTURAR_ALINEACION},
  *       {@code CAPTURAR_MARCADOR}, {@code REGISTRAR_EVENTO_CEDULA}, {@code ELIMINAR_EVENTO_CEDULA},
- *       {@code REGISTRAR_INCIDENCIA_CEDULA}, {@code CAPTURAR_OBSERVACIONES} y {@code ENVIAR_CEDULA} en
- *       M-08, sin nombres de jugadores ni textos libres.</li>
+ *       {@code REGISTRAR_INCIDENCIA_CEDULA}, {@code CAPTURAR_OBSERVACIONES}, {@code ENVIAR_CEDULA},
+ *       {@code APROBAR_CEDULA}, {@code DEVOLVER_CEDULA} y {@code REABRIR_CEDULA} en M-08, sin nombres de
+ *       jugadores ni textos libres: las observaciones de la devolución van al historial de la cédula.</li>
  * </ul>
  *
- * <p>Refs: H-16.1, H-16.2, RF-019, RF-020, RF-025, RF-026, RF-046, RF-047, RF-110, RF-122, RF-126,
- * VAL-002, VAL-018, VAL-020, DEC-12, DEC-19, DEC-24, DEC-28, DEC-164, DEC-165, DEC-166, DEC-170, DEC-171
+ * <p>Refs: H-16.1, H-16.2, H-17.1, H-17.2, RF-019, RF-020, RF-025, RF-026, RF-046, RF-047, RF-048, RF-093, RF-110,
+ * RF-122, RF-123, RF-124, RF-125, RF-126, RF-127, RF-142, RN-021, RNF-004, VAL-002, VAL-009, VAL-018, VAL-020,
+ * VAL-021, VAL-024, DEC-12, DEC-19, DEC-24, DEC-28, DEC-164, DEC-165, DEC-166, DEC-170, DEC-171, DEC-221,
+ * DEC-222, DEC-223, DEC-224, DEC-225, DEC-226, DEC-227, DEC-228, DEC-231
  */
 @Service
 public class CedulaService {
 
     static final String CONSULTAR = "partidos.cedula:CONSULTAR";
     static final String CAPTURAR = "partidos.cedula:CAPTURAR";
+    static final String APROBAR = "partidos.cedula:APROBAR";
+    static final String APROBAR_VENCIDA = "partidos.cedula:APROBAR_VENCIDA";
+    /** Motivos fijos del historial del partido, de la cédula y del resultado (DEC-226). */
+    static final String MOTIVO_ARBITRO = "Cédula aprobada por el árbitro central";
+    static final String MOTIVO_COMISION = "Cédula aprobada por la Comisión de Arbitraje (plazo vencido)";
+    /** Motivo del historial al reabrir; sin él, el trigger repetiría las observaciones de la devolución. */
+    static final String MOTIVO_REAPERTURA = "Cédula reabierta para corregir lo que pidió el árbitro";
+    /** [PROPUESTA] Largo de las observaciones de la devolución (DEC-225). */
+    static final int MINIMO_OBSERVACIONES_DEVOLUCION = 10;
+    static final int MAXIMO_OBSERVACIONES_DEVOLUCION = 1000;
+    private static final DateTimeFormatter FORMATO_PLAZO = DateTimeFormatter.ofPattern("dd/MM/yyyy 'a las' HH:mm");
     private static final String MODULO = "M-08";
     private static final String ENTIDAD = "cedulas";
     private static final int GOLES_MAXIMOS = 99;
@@ -96,23 +153,27 @@ public class CedulaService {
     private final Autorizacion autorizacion;
     private final AuditoriaService auditoria;
     private final ApplicationEventPublisher eventos;
+    private final MotivoOperacion motivoOperacion;
     private final UUID ligaId;
 
     CedulaService(CedulaRepository cedulas, Autorizacion autorizacion, AuditoriaService auditoria,
-            ApplicationEventPublisher eventos, SiglimPropiedades propiedades) {
+            ApplicationEventPublisher eventos, MotivoOperacion motivoOperacion, SiglimPropiedades propiedades) {
         this.cedulas = cedulas;
         this.autorizacion = autorizacion;
         this.auditoria = auditoria;
         this.eventos = eventos;
+        this.motivoOperacion = motivoOperacion;
         this.ligaId = propiedades.ligaId();
     }
 
     /**
-     * Cédula del partido. {@code 404} si el partido no es de la liga o si todavía no tiene cédula.
+     * Cédula del partido. {@code CONSULTAR} con ámbito {@code LIGA}, o {@code PROPIO} si la sesión es
+     * árbitro con designación vigente en el partido (DEC-221). {@code 404} si el partido no es de la liga,
+     * si todavía no tiene cédula o si el ámbito no la alcanza (VAL-024).
      */
     @Transactional(readOnly = true)
     public CedulaDto consultar(UUID partidoId) {
-        autorizacion.exigir(CONSULTAR, ObjetivoAutorizacion.deLiga());
+        autorizacion.exigir(CONSULTAR, objetivoDeCedula(partidoId));
         if (!cedulas.existePartido(ligaId, partidoId)) {
             throw new RecursoNoEncontradoException("Partido " + partidoId);
         }
@@ -520,6 +581,168 @@ public class CedulaService {
         return cedulas.buscar(cedulaId).orElseThrow();
     }
 
+    // ── Validación de la cédula (H-17.1) ──────────────────────────────────────────────────────
+
+    /**
+     * Bandeja de cédulas (DEC-222): {@code LIGA} ve todas las de la liga; {@code PROPIO}, solo donde la
+     * sesión es el árbitro central vigente. Cada fila trae las acciones que la sesión puede hacer ahora.
+     * {@code 403 VAL-015} si ninguna asignación da {@code partidos.cedula:CONSULTAR}.
+     */
+    @Transactional(readOnly = true)
+    public Pagina<CedulaBandejaDto> listar(FiltroCedulas filtro) {
+        AlcanceAutorizacion alcance = autorizacion.alcance(CONSULTAR);
+        filtro.validar();
+        UUID perfil = UsuarioActual.idRequerido();
+        AlcanceAutorizacion aprobar = alcanceSiTiene(APROBAR);
+        // El central vigente aprueba con APROBAR de liga o propio: es titular de su propia persona.
+        boolean aprobarComoCentral = aprobar != null && (aprobar.todaLaLiga() || aprobar.propio());
+        boolean aprobarComoComision = autorizacion.permite(APROBAR_VENCIDA, ObjetivoAutorizacion.deLiga());
+        boolean reabrir = autorizacion.permite(CAPTURAR, ObjetivoAutorizacion.deLiga());
+        List<CedulaBandejaDto> contenido = cedulas.listarBandeja(ligaId, filtro, alcance, perfil).stream()
+                .map(fila -> new CedulaBandejaDto(fila.id(), fila.estado(), fila.partido(), fila.marcador(),
+                        fila.enviadaEn(), fila.plazoVenceEn(), fila.plazoVencido(), fila.capturista(),
+                        acciones(fila, perfil, aprobarComoCentral, aprobarComoComision, reabrir)))
+                .toList();
+        return Pagina.de(contenido, filtro.pagina(), filtro.tamano(), cedulas.contarBandeja(ligaId, filtro, alcance));
+    }
+
+    /**
+     * Aprueba la cédula y oficializa el resultado (RF-048, RF-123, RF-124, RF-125): cédula
+     * {@code APROBADA}, partido {@code FINALIZADO}, resultado vigente con {@code origen = 'CEDULA'},
+     * auditoría {@code APROBAR_CEDULA} y evento {@link CedulaAprobada}, todo en una transacción (DEC-226).
+     *
+     * <p>Orden: cédula de la liga ({@code 404}; también un {@code PROPIO} que no es árbitro vigente del
+     * partido, VAL-024) → sin {@code APROBAR} ni {@code APROBAR_VENCIDA} ({@code 403 VAL-015}, antes del
+     * estado para no revelarlo; quien capturó sigue al {@code VAL-021}) → {@code PENDIENTE_VALIDACION}
+     * ({@code 409 RF-123}) → quien capturó
+     * ({@code 403 VAL-021}) → camino de DEC-223 (árbitro central; Comisión con plazo vencido o
+     * {@code 409 RF-124}; {@code APROBAR} sin ser el central {@code 409 RF-123}; sin permiso
+     * {@code 403 VAL-015}) → partido {@code EN_CURSO} ({@code 409 RF-127}).
+     */
+    @Transactional
+    public CedulaDto aprobar(UUID cedulaId) {
+        UUID perfil = UsuarioActual.idRequerido();
+        CedulaVisible visible = bloquearVisible(cedulaId);
+        CedulaEnValidacion cedula = visible.cedula();
+        if (!perfil.equals(cedula.capturistaId()) && alcanceSiTiene(APROBAR) == null
+                && !autorizacion.permite(APROBAR_VENCIDA, ObjetivoAutorizacion.deLiga())) {
+            autorizacion.exigir(APROBAR, visible.objetivo());
+        }
+        if (cedula.estado() != EstadoCedula.PENDIENTE_VALIDACION) {
+            throw ReglaNegocioException.conflicto("RF-123", "Solo se aprueba una cédula pendiente de validación; esta está "
+                    + estadoCedula(cedula.estado()) + ".");
+        }
+        if (perfil.equals(cedula.capturistaId())) {
+            throw ReglaNegocioException.prohibida("VAL-021", "Quien capturó la cédula no puede aprobarla.");
+        }
+        boolean porComision;
+        if (esCentralConPermiso(cedula, perfil, visible.objetivo())) {
+            porComision = false;
+        } else if (autorizacion.permite(APROBAR_VENCIDA, ObjetivoAutorizacion.deLiga())) {
+            if (!cedula.plazoVencidoEfectivo()) {
+                throw ReglaNegocioException.conflicto("RF-124", "La Comisión puede aprobar a partir del "
+                                + plazoLegible(cedula.plazoVenceEn()) + ".")
+                        .con("plazoVenceEn", cedula.plazoVenceEn() == null ? null : cedula.plazoVenceEn().toString());
+            }
+            if (!cedula.plazoVencido()) {
+                cedulas.marcarPlazoVencido(cedulaId);
+            }
+            porComision = true;
+        } else {
+            throw soloElCentral(visible.objetivo(), "Solo el árbitro central designado aprueba la cédula.");
+        }
+        PartidoCedula partido = cedulas.bloquearPartido(ligaId, cedula.partidoId())
+                .orElseThrow(() -> new RecursoNoEncontradoException("Partido " + cedula.partidoId()));
+        if (partido.estado() != EstadoPartido.EN_CURSO) {
+            throw ReglaNegocioException.conflicto("RF-127", "La cédula se aprueba con el partido en curso; este partido está "
+                    + estadoLegible(partido.estado()) + ".");
+        }
+        String motivo = porComision ? MOTIVO_COMISION : MOTIVO_ARBITRO;
+        // El motivo va antes de los cambios: lo guardan los historiales de la cédula y del partido (RN-021).
+        motivoOperacion.fijar(motivo);
+        cedulas.aprobar(cedulaId, perfil, porComision);
+        cedulas.finalizarPartido(cedula.partidoId());
+        boolean porDefault = cedula.noPresentadoEquipoId() != null;
+        // RF-048 · VAL-009: el único INSERT en resultados del backend; ninguna otra ruta crea un resultado
+        // por cédula (criterio 5 de H-17). Corregirlo será una versión nueva por resolución (RF-052).
+        UUID resultadoId = cedulas.insertarResultadoDeCedula(cedula.partidoId(), cedulaId, cedula.golesLocal(),
+                cedula.golesVisitante(), cedula.penalesLocal(), cedula.penalesVisitante(), porDefault, motivo, perfil);
+        Map<String, Object> detalle = new LinkedHashMap<>();
+        detalle.put("partidoId", cedula.partidoId().toString());
+        detalle.put("resultadoId", resultadoId.toString());
+        detalle.put("porComision", porComision);
+        detalle.put("golesLocal", cedula.golesLocal());
+        detalle.put("golesVisitante", cedula.golesVisitante());
+        detalle.put("porDefault", porDefault);
+        auditar("APROBAR_CEDULA", cedulaId, motivo, detalle);
+        eventos.publishEvent(new CedulaAprobada(ligaId, cedulaId, cedula.partidoId(), resultadoId, porComision));
+        return cedulas.buscar(cedulaId).orElseThrow();
+    }
+
+    /**
+     * Devuelve la cédula al Capturista con observaciones: {@code PENDIENTE_VALIDACION → DEVUELTA}
+     * (RF-123, DEC-225). Las observaciones quedan en el historial de la cédula, no en la auditoría ni en el
+     * evento {@link CedulaDevuelta}; la marca de plazo vencido se limpia (DEC-228, DEC-231).
+     *
+     * <p>Orden: cédula de la liga ({@code 404}, como la aprobación) → observaciones de 10 a 1000 caracteres
+     * ({@code 400 RF-123}) → sin {@code APROBAR} ({@code 403 VAL-015}, antes del estado para no revelarlo;
+     * quien capturó sigue al {@code VAL-021}) → {@code PENDIENTE_VALIDACION} ({@code 409 RF-123}) → quien
+     * capturó
+     * ({@code 403 VAL-021}) → solo el central vigente con {@code APROBAR} ({@code APROBAR} sin ser el
+     * central {@code 409 RF-123}; sin {@code APROBAR} {@code 403 VAL-015}).
+     */
+    @Transactional
+    public CedulaDto devolver(UUID cedulaId, DevolverCedulaRequest peticion) {
+        UUID perfil = UsuarioActual.idRequerido();
+        CedulaVisible visible = bloquearVisible(cedulaId);
+        CedulaEnValidacion cedula = visible.cedula();
+        String observaciones = observacionesDevolucion(peticion);
+        if (!perfil.equals(cedula.capturistaId()) && alcanceSiTiene(APROBAR) == null) {
+            autorizacion.exigir(APROBAR, visible.objetivo());
+        }
+        if (cedula.estado() != EstadoCedula.PENDIENTE_VALIDACION) {
+            throw ReglaNegocioException.conflicto("RF-123", "Solo se devuelve una cédula pendiente de validación; esta está "
+                    + estadoCedula(cedula.estado()) + ".");
+        }
+        if (perfil.equals(cedula.capturistaId())) {
+            throw ReglaNegocioException.prohibida("VAL-021", "Quien capturó la cédula no puede devolverla.");
+        }
+        if (!esCentralConPermiso(cedula, perfil, visible.objetivo())) {
+            throw soloElCentral(visible.objetivo(), "Solo el árbitro central designado devuelve la cédula.");
+        }
+        // Sin motivo fijado: el trigger guarda las observaciones como motivo del historial.
+        cedulas.devolver(cedulaId, observaciones);
+        Map<String, Object> detalle = new LinkedHashMap<>();
+        detalle.put("partidoId", cedula.partidoId().toString());
+        auditar("DEVOLVER_CEDULA", cedulaId, detalle);
+        eventos.publishEvent(new CedulaDevuelta(ligaId, cedulaId, cedula.partidoId(), cedula.capturistaId()));
+        return cedulas.buscar(cedulaId).orElseThrow();
+    }
+
+    /**
+     * Reabre la cédula devuelta para corregirla: {@code DEVUELTA → EN_CAPTURA} (ERS §4.3.2, DEC-225). El
+     * capturista no cambia, así que quien capturó al principio sigue sin poder aprobarla (VAL-021).
+     *
+     * <p>Orden: permiso {@code partidos.cedula:CAPTURAR} ({@code 403 VAL-015}) → cédula de la liga
+     * ({@code 404}) → {@code DEVUELTA} ({@code 409 RF-123}).
+     */
+    @Transactional
+    public CedulaDto reabrir(UUID cedulaId) {
+        autorizacion.exigir(CAPTURAR, ObjetivoAutorizacion.deLiga());
+        CedulaEnValidacion cedula = cedulas.bloquearParaValidar(ligaId, cedulaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Cédula " + cedulaId));
+        if (cedula.estado() != EstadoCedula.DEVUELTA) {
+            throw ReglaNegocioException.conflicto("RF-123", "Solo se reabre una cédula devuelta; esta está "
+                    + estadoCedula(cedula.estado()) + ".");
+        }
+        motivoOperacion.fijar(MOTIVO_REAPERTURA);
+        cedulas.reabrir(cedulaId);
+        Map<String, Object> detalle = new LinkedHashMap<>();
+        detalle.put("partidoId", cedula.partidoId().toString());
+        auditar("REABRIR_CEDULA", cedulaId, detalle);
+        return cedulas.buscar(cedulaId).orElseThrow();
+    }
+
     // ── Apoyo ─────────────────────────────────────────────────────────────────────────────────
 
     /** Forma de los involucrados: al menos uno, persona o equipo (no ambos) y sin repetir. */
@@ -711,6 +934,112 @@ public class CedulaService {
     }
 
     private void auditar(String accion, UUID cedulaId, Map<String, Object> detalle) {
-        auditoria.registrar(new EventoAuditoria(ligaId, MODULO, accion, ENTIDAD, cedulaId.toString(), null, detalle));
+        auditar(accion, cedulaId, null, detalle);
+    }
+
+    private void auditar(String accion, UUID cedulaId, String motivo, Map<String, Object> detalle) {
+        auditoria.registrar(new EventoAuditoria(ligaId, MODULO, accion, ENTIDAD, cedulaId.toString(), motivo, detalle));
+    }
+
+    // ── Apoyo de la validación (H-17.1) ───────────────────────────────────────────────────────
+
+    /**
+     * Objetivo de la cédula para {@code PROPIO} (DEC-221): las personas de los árbitros con designación
+     * vigente, sin clubes ni jugadores. Sin árbitros es el objetivo de la liga, que solo alcanza
+     * {@code LIGA}.
+     */
+    private ObjetivoAutorizacion objetivoDeCedula(UUID partidoId) {
+        return new ObjetivoAutorizacion(Set.of(), Set.copyOf(cedulas.personasArbitrosVigentes(partidoId)));
+    }
+
+    /**
+     * Bloquea la cédula de la liga ({@code 404}) y, si la sesión tiene {@code CONSULTAR} pero su ámbito no
+     * la alcanza (un árbitro que no está designado en el partido), responde {@code 404} igual que si no
+     * existiera (VAL-024). Sin {@code CONSULTAR} sigue: decide el permiso de la acción.
+     */
+    private CedulaVisible bloquearVisible(UUID cedulaId) {
+        CedulaEnValidacion cedula = cedulas.bloquearParaValidar(ligaId, cedulaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Cédula " + cedulaId));
+        ObjetivoAutorizacion objetivo = objetivoDeCedula(cedula.partidoId());
+        if (!autorizacion.permite(CONSULTAR, objetivo) && alcanceSiTiene(CONSULTAR) != null) {
+            throw Autorizacion.fueraDeAmbito(CONSULTAR);
+        }
+        return new CedulaVisible(cedula, objetivo);
+    }
+
+    /** La cédula bloqueada y su objetivo de autorización. */
+    private record CedulaVisible(CedulaEnValidacion cedula, ObjetivoAutorizacion objetivo) {
+    }
+
+    /** La sesión es el árbitro central vigente y {@code APROBAR} alcanza la cédula (DEC-223 a). */
+    private boolean esCentralConPermiso(CedulaEnValidacion cedula, UUID perfil, ObjetivoAutorizacion objetivo) {
+        return cedulas.esCentralVigente(cedula.partidoId(), perfil) && autorizacion.permite(APROBAR, objetivo);
+    }
+
+    /**
+     * Error de quien no es el central: {@code 409 RF-123} si tiene {@code APROBAR} con algún ámbito (es
+     * árbitro, pero no el central vigente); si no, {@code 403 VAL-015} de {@code exigir} (DEC-223 c y d).
+     */
+    private ReglaNegocioException soloElCentral(ObjetivoAutorizacion objetivo, String mensaje) {
+        if (alcanceSiTiene(APROBAR) == null) {
+            autorizacion.exigir(APROBAR, objetivo);
+        }
+        return ReglaNegocioException.conflicto("RF-123", mensaje);
+    }
+
+    /** Alcance del permiso, o {@code null} si ninguna asignación lo da (sin lanzar el {@code 403}). */
+    private AlcanceAutorizacion alcanceSiTiene(String permiso) {
+        try {
+            return autorizacion.alcance(permiso);
+        } catch (ReglaNegocioException error) {
+            if (ErroresTecnicos.SIN_PERMISO.equals(error.codigo())) {
+                return null;
+            }
+            throw error;
+        }
+    }
+
+    /** Acciones de la fila con las mismas reglas de la aprobación, la devolución y la reapertura. */
+    private static List<AccionCedula> acciones(FilaBandeja fila, UUID perfil, boolean aprobarComoCentral,
+            boolean aprobarComoComision, boolean reabrir) {
+        List<AccionCedula> acciones = new ArrayList<>();
+        if (fila.estado() == EstadoCedula.PENDIENTE_VALIDACION && !perfil.equals(fila.capturista().id())) {
+            if (fila.esCentral() && aprobarComoCentral) {
+                acciones.add(AccionCedula.APROBAR);
+                acciones.add(AccionCedula.DEVOLVER);
+            } else if (aprobarComoComision && fila.plazoVencido()) {
+                acciones.add(AccionCedula.APROBAR_VENCIDA);
+            }
+        }
+        if (fila.estado() == EstadoCedula.DEVUELTA && reabrir) {
+            acciones.add(AccionCedula.REABRIR);
+        }
+        return List.copyOf(acciones);
+    }
+
+    /** Observaciones de la devolución recortadas, de 10 a 1000 caracteres ({@code 400 RF-123}, DEC-225). */
+    private static String observacionesDevolucion(DevolverCedulaRequest peticion) {
+        String texto = peticion == null || peticion.observaciones() == null ? "" : peticion.observaciones().strip();
+        if (texto.length() < MINIMO_OBSERVACIONES_DEVOLUCION || texto.length() > MAXIMO_OBSERVACIONES_DEVOLUCION) {
+            throw ReglaNegocioException.invalida("RF-123", "Explica qué debe corregirse con "
+                            + MINIMO_OBSERVACIONES_DEVOLUCION + " a " + MAXIMO_OBSERVACIONES_DEVOLUCION
+                            + " caracteres: el Capturista las verá al reabrir la cédula.")
+                    .con("errores", List.of(errorDeCampo("observaciones", texto.isEmpty() ? "Son obligatorias."
+                            : texto.length() < MINIMO_OBSERVACIONES_DEVOLUCION ? "Demasiado cortas." : "Demasiado largas.")));
+        }
+        return texto;
+    }
+
+    private static String estadoCedula(EstadoCedula estado) {
+        return switch (estado) {
+            case EN_CAPTURA -> "en captura";
+            case PENDIENTE_VALIDACION -> "pendiente de validación";
+            case DEVUELTA -> "devuelta";
+            case APROBADA -> "aprobada";
+        };
+    }
+
+    private static String plazoLegible(OffsetDateTime plazo) {
+        return plazo == null ? "fin de su plazo" : plazo.format(FORMATO_PLAZO);
     }
 }

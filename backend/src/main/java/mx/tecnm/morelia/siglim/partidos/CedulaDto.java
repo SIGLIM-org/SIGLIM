@@ -12,13 +12,23 @@ import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
  * <p>Las fechas van en {@code America/Mexico_City}. Los jugadores se identifican por su nombre y su
  * registro; nunca se responde la CURP.
  *
- * <p>Refs: H-16.1, H-16.2, RF-025, RF-026, RF-047, RF-122, RF-126, DEC-19, DEC-24
+ * <p>Refs: H-16.1, H-16.2, H-17.1, RF-025, RF-026, RF-047, RF-122, RF-123, RF-124, RF-126, DEC-19, DEC-24,
+ * DEC-224, DEC-225
  *
- * @param capturista   perfil que abrió la cédula; nunca podrá aprobarla (VAL-021)
- * @param eventos      goles, tarjetas y sustituciones, por minuto (H-16.2)
- * @param incidencias  incidencias con su tipo e involucrados (H-16.2)
- * @param enviadaEn    último envío a validación; {@code null} mientras no se envía
- * @param plazoVenceEn fin del plazo del árbitro para validarla (RF-124); {@code null} sin envío
+ * @param capturista            perfil que abrió la cédula; nunca podrá aprobarla (VAL-021). El nombre va
+ *                              {@code null} si la sesión no puede ver ese perfil
+ * @param eventos               goles, tarjetas y sustituciones, por minuto (H-16.2)
+ * @param incidencias           incidencias con su tipo e involucrados (H-16.2)
+ * @param enviadaEn             último envío a validación; {@code null} mientras no se envía
+ * @param plazoVenceEn          fin del plazo del árbitro para validarla (RF-124); {@code null} sin envío
+ * @param devueltaObservaciones lo que el árbitro pidió corregir en la última devolución (DEC-225); el
+ *                              reenvío lo borra
+ * @param plazoVencido          {@code true} si el plazo ya venció, aunque la tarea programada no lo haya
+ *                              marcado todavía (DEC-224)
+ * @param aprobadaPor           perfil que la aprobó; {@code null} sin aprobar (el nombre, {@code null} si
+ *                              la sesión no puede ver ese perfil)
+ * @param aprobadaEn            momento de la aprobación; {@code null} sin aprobar
+ * @param aprobadaPorComision   {@code true} si la aprobó la Comisión de Arbitraje con el plazo vencido
  */
 public record CedulaDto(
         UUID id,
@@ -32,6 +42,11 @@ public record CedulaDto(
         String observaciones,
         OffsetDateTime enviadaEn,
         OffsetDateTime plazoVenceEn,
+        String devueltaObservaciones,
+        boolean plazoVencido,
+        ReferenciaDto aprobadaPor,
+        OffsetDateTime aprobadaEn,
+        boolean aprobadaPorComision,
         OffsetDateTime creadoEn,
         OffsetDateTime actualizadoEn) {
 

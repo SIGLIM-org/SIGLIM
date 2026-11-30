@@ -10,13 +10,13 @@ import java.util.Set;
 
 /**
  * Catálogo de reportes del ERS §3.2.16 (REP-001 a REP-014, RF-091). REP-011 «Exportación PDF/Excel»
- * no es un reporte: es la exportación de cualquiera de estos (RF-092, DEC-222).
+ * no es un reporte: es la exportación de cualquiera de estos (RF-092, DEC-243).
  *
  * <p>Cada reporte fija su ruta en {@code GET /reportes/{ruta}}, sus columnas en el orden en que se
  * muestran y exportan, y los filtros del ERS que acepta, con su tipo. Un filtro que no está aquí
  * responde {@code 400 VALIDACION}.
  *
- * <p>Refs: B-28.1, RF-091, RF-092, DEC-222
+ * <p>Refs: B-28.1, RF-091, RF-092, DEC-243
  */
 enum Reporte {
 

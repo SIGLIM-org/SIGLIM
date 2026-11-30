@@ -5,10 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willDoNothing;
+import static org.mockito.BDDMockito.willReturn;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
@@ -22,20 +28,27 @@ import mx.tecnm.morelia.siglim.auditoria.AuditoriaService;
 import mx.tecnm.morelia.siglim.auditoria.EventoAuditoria;
 import mx.tecnm.morelia.siglim.compartido.config.SiglimPropiedades;
 import mx.tecnm.morelia.siglim.compartido.contexto.AutenticacionSiglim;
+import mx.tecnm.morelia.siglim.compartido.contexto.MotivoOperacion;
 import mx.tecnm.morelia.siglim.compartido.error.RecursoNoEncontradoException;
 import mx.tecnm.morelia.siglim.compartido.error.ReglaNegocioException;
 import mx.tecnm.morelia.siglim.partidos.CedulaDto.MarcadorDto;
 import mx.tecnm.morelia.siglim.partidos.CedulaDto.PartidoDto;
 import mx.tecnm.morelia.siglim.partidos.CedulaDto.ReferenciaDto;
 import mx.tecnm.morelia.siglim.partidos.CedulaRepository.CedulaBloqueada;
+import mx.tecnm.morelia.siglim.partidos.CedulaRepository.CedulaEnValidacion;
 import mx.tecnm.morelia.siglim.partidos.CedulaRepository.EquipoAlineacion;
+import mx.tecnm.morelia.siglim.partidos.CedulaRepository.FilaBandeja;
 import mx.tecnm.morelia.siglim.partidos.CedulaRepository.MarcadorDefault;
 import mx.tecnm.morelia.siglim.partidos.CedulaRepository.PartidoCedula;
 import mx.tecnm.morelia.siglim.partidos.CedulaRepository.RegistroAlineable;
 import mx.tecnm.morelia.siglim.partidos.GuardarAlineacionesRequest.JugadorRequest;
+import mx.tecnm.morelia.siglim.partidos.eventos.CedulaAprobada;
+import mx.tecnm.morelia.siglim.partidos.eventos.CedulaDevuelta;
 import mx.tecnm.morelia.siglim.partidos.eventos.CedulaEnviada;
+import mx.tecnm.morelia.siglim.partidos.eventos.CedulaPlazoVencido;
 import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion;
+import mx.tecnm.morelia.siglim.seguridad.Autorizacion.AlcanceAutorizacion;
 import mx.tecnm.morelia.siglim.seguridad.ObjetivoAutorizacion;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
@@ -43,14 +56,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /**
- * Captura de la cédula sin Spring ni base: abrirla, alineación con elegibilidad y marcador (H-16.1);
- * eventos, incidencias, observaciones y envío a validación (H-16.2).
+ * Cédula sin Spring ni base: abrirla, alineación con elegibilidad y marcador (H-16.1); eventos,
+ * incidencias, observaciones y envío a validación (H-16.2); bandeja, aprobación, devolución y reapertura
+ * con el orden de errores y la oficialización del resultado (H-17.1).
  */
 class CedulaServiceTest {
 
@@ -68,13 +83,19 @@ class CedulaServiceTest {
     private static final UUID CLUB_VISITANTE = UUID.fromString("66666666-6666-4666-8666-000000000002");
     private static final UUID PRIMERA = UUID.fromString("77777777-7777-4777-8777-000000000001");
     private static final UUID SEGUNDA = UUID.fromString("77777777-7777-4777-8777-000000000002");
+    private static final UUID CAPTURISTA = UUID.fromString("55555555-5555-4555-8555-000000000002");
+    private static final UUID PERSONA_ARBITRO = UUID.fromString("99999999-9999-4999-8999-000000000001");
+    private static final UUID RESULTADO = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-000000000001");
+    private static final OffsetDateTime PLAZO = OffsetDateTime.parse("2031-03-12T10:30:00-06:00");
+    private static final ObjetivoAutorizacion OBJETIVO_ARBITROS = ObjetivoAutorizacion.dePersonas(PERSONA_ARBITRO);
 
     private final CedulaRepository cedulas = mock(CedulaRepository.class);
     private final Autorizacion autorizacion = mock(Autorizacion.class);
     private final AuditoriaService auditoria = mock(AuditoriaService.class);
     private final ApplicationEventPublisher eventos = mock(ApplicationEventPublisher.class);
+    private final MotivoOperacion motivoOperacion = mock(MotivoOperacion.class);
     private final CedulaService servicio = new CedulaService(cedulas, autorizacion, auditoria, eventos,
-            new SiglimPropiedades(null, null, null, LIGA));
+            motivoOperacion, new SiglimPropiedades(null, null, null, LIGA));
 
     @BeforeEach
     void iniciarSesion() {
@@ -680,7 +701,445 @@ class CedulaServiceTest {
         verify(cedulas, never()).enviar(any());
     }
 
+    // ── Validación de la cédula (H-17.1) ────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("DEC-221: la consulta usa como objetivo las personas de los árbitros vigentes, sin clubes")
+    void consultarComoArbitro() {
+        given(cedulas.personasArbitrosVigentes(PARTIDO)).willReturn(List.of(PERSONA_ARBITRO));
+        given(cedulas.existePartido(LIGA, PARTIDO)).willReturn(true);
+        given(cedulas.cedulaDePartido(PARTIDO)).willReturn(Optional.of(CEDULA));
+
+        servicio.consultar(PARTIDO);
+
+        verify(autorizacion).exigir(CedulaService.CONSULTAR, OBJETIVO_ARBITROS);
+    }
+
+    @Test
+    @DisplayName("RF-048 · RF-125 · DEC-226: el central aprueba: cédula, partido, resultado, auditoría y evento en ese orden")
+    void aprobarComoArbitro() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, false);
+        comoCentral();
+        given(cedulas.bloquearPartido(LIGA, PARTIDO)).willReturn(Optional.of(partido(EstadoPartido.EN_CURSO)));
+        given(cedulas.insertarResultadoDeCedula(any(), any(), anyInt(), anyInt(), any(), any(), anyBoolean(), any(), any()))
+                .willReturn(RESULTADO);
+
+        servicio.aprobar(CEDULA);
+
+        InOrder orden = inOrder(motivoOperacion, cedulas, auditoria, eventos);
+        orden.verify(cedulas).bloquearParaValidar(LIGA, CEDULA);
+        orden.verify(motivoOperacion).fijar(CedulaService.MOTIVO_ARBITRO);
+        orden.verify(cedulas).aprobar(CEDULA, PERFIL, false);
+        orden.verify(cedulas).finalizarPartido(PARTIDO);
+        orden.verify(cedulas).insertarResultadoDeCedula(PARTIDO, CEDULA, 2, 1, null, null, false,
+                CedulaService.MOTIVO_ARBITRO, PERFIL);
+        orden.verify(auditoria).registrar(any());
+        orden.verify(eventos).publishEvent(new CedulaAprobada(LIGA, CEDULA, PARTIDO, RESULTADO, false));
+        verify(cedulas, never()).marcarPlazoVencido(any());
+        EventoAuditoria auditado = eventoAuditado();
+        assertThat(auditado.accion()).isEqualTo("APROBAR_CEDULA");
+        assertThat(auditado.motivo()).isEqualTo(CedulaService.MOTIVO_ARBITRO);
+        assertThat(auditado.detalle()).containsExactly(Map.entry("partidoId", PARTIDO.toString()),
+                Map.entry("resultadoId", RESULTADO.toString()), Map.entry("porComision", false),
+                Map.entry("golesLocal", 2), Map.entry("golesVisitante", 1), Map.entry("porDefault", false));
+    }
+
+    @Test
+    @DisplayName("RF-126 · DEC-226: con un equipo no presentado el resultado va por default")
+    void aprobarConNoPresentacion() {
+        given(cedulas.bloquearParaValidar(LIGA, CEDULA)).willReturn(Optional.of(new CedulaEnValidacion(CEDULA,
+                EstadoCedula.PENDIENTE_VALIDACION, PARTIDO, CAPTURISTA, 3, 0, null, null, VISITANTE, PLAZO, false, false)));
+        comoCentral();
+        given(cedulas.bloquearPartido(LIGA, PARTIDO)).willReturn(Optional.of(partido(EstadoPartido.EN_CURSO)));
+        given(cedulas.insertarResultadoDeCedula(any(), any(), anyInt(), anyInt(), any(), any(), anyBoolean(), any(), any()))
+                .willReturn(RESULTADO);
+
+        servicio.aprobar(CEDULA);
+
+        verify(cedulas).insertarResultadoDeCedula(PARTIDO, CEDULA, 3, 0, null, null, true, CedulaService.MOTIVO_ARBITRO,
+                PERFIL);
+        assertThat(eventoAuditado().detalle()).containsEntry("porDefault", true);
+    }
+
+    @Test
+    @DisplayName("VAL-024 · RF-123 · VAL-021: orden de errores de la aprobación: 404, estado y luego capturista")
+    void aprobarOrdenDeErrores() {
+        given(cedulas.bloquearParaValidar(LIGA, CEDULA)).willReturn(Optional.empty());
+        assertThatThrownBy(() -> servicio.aprobar(CEDULA)).isInstanceOf(RecursoNoEncontradoException.class);
+
+        // Un árbitro (PROPIO) que no está designado en el partido: 404, como si no existiera.
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, false);
+        given(cedulas.personasArbitrosVigentes(PARTIDO)).willReturn(List.of(PERSONA_ARBITRO));
+        given(autorizacion.alcance(CedulaService.CONSULTAR)).willReturn(new AlcanceAutorizacion(false, Set.of(), true));
+        assertThatThrownBy(() -> servicio.aprobar(CEDULA)).isInstanceOf(RecursoNoEncontradoException.class);
+
+        // El estado se revisa antes que el capturista.
+        given(autorizacion.permite(CedulaService.CONSULTAR, OBJETIVO_ARBITROS)).willReturn(true);
+        enValidacion(EstadoCedula.APROBADA, PERFIL, false, false);
+        esperarError(() -> servicio.aprobar(CEDULA), "RF-123", HttpStatus.CONFLICT);
+
+        verify(cedulas, never()).aprobar(any(), any(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("VAL-021: quien capturó la cédula recibe 403 aunque tenga APROBAR y sea el central")
+    void capturistaNoAprueba() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, PERFIL, false, true);
+        comoCentral();
+        given(autorizacion.permite(CedulaService.APROBAR_VENCIDA, ObjetivoAutorizacion.deLiga())).willReturn(true);
+
+        esperarError(() -> servicio.aprobar(CEDULA), "VAL-021", HttpStatus.FORBIDDEN);
+        esperarError(() -> servicio.devolver(CEDULA, new DevolverCedulaRequest("Falta un gol del local")),
+                "VAL-021", HttpStatus.FORBIDDEN);
+
+        verify(cedulas, never()).aprobar(any(), any(), anyBoolean());
+        verify(cedulas, never()).devolver(any(), any());
+    }
+
+    @Test
+    @DisplayName("RF-124 · DEC-224: la Comisión no aprueba antes de que venza el plazo y el mensaje dice desde cuándo")
+    void comisionAntesDelPlazo() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, false);
+        comoComision();
+
+        assertThatThrownBy(() -> servicio.aprobar(CEDULA)).isInstanceOfSatisfying(ReglaNegocioException.class, error -> {
+            assertThat(error.codigo()).isEqualTo("RF-124");
+            assertThat(error.estado()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(error.getMessage()).isEqualTo("La Comisión puede aprobar a partir del 12/03/2031 a las 10:30.");
+            assertThat(error.propiedades()).containsEntry("plazoVenceEn", PLAZO.toString());
+        });
+        verify(cedulas, never()).marcarPlazoVencido(any());
+        verify(cedulas, never()).aprobar(any(), any(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("RF-124 · DEC-224: con el plazo efectivamente vencido la Comisión marca plazo_vencido y aprueba")
+    void comisionConPlazoVencido() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, true);
+        comoComision();
+        given(cedulas.bloquearPartido(LIGA, PARTIDO)).willReturn(Optional.of(partido(EstadoPartido.EN_CURSO)));
+        given(cedulas.insertarResultadoDeCedula(any(), any(), anyInt(), anyInt(), any(), any(), anyBoolean(), any(), any()))
+                .willReturn(RESULTADO);
+
+        servicio.aprobar(CEDULA);
+
+        InOrder orden = inOrder(cedulas, motivoOperacion);
+        orden.verify(cedulas).marcarPlazoVencido(CEDULA);
+        orden.verify(motivoOperacion).fijar(CedulaService.MOTIVO_COMISION);
+        orden.verify(cedulas).aprobar(CEDULA, PERFIL, true);
+        verify(cedulas).insertarResultadoDeCedula(PARTIDO, CEDULA, 2, 1, null, null, false,
+                CedulaService.MOTIVO_COMISION, PERFIL);
+        verify(eventos).publishEvent(new CedulaAprobada(LIGA, CEDULA, PARTIDO, RESULTADO, true));
+        assertThat(eventoAuditado().detalle()).containsEntry("porComision", true);
+    }
+
+    @Test
+    @DisplayName("H-17.2 · DEC-230: la aprobación de la Comisión marca el plazo pero no publica CedulaPlazoVencido")
+    void comisionNoAvisaPlazoVencido() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, true);
+        comoComision();
+        given(cedulas.bloquearPartido(LIGA, PARTIDO)).willReturn(Optional.of(partido(EstadoPartido.EN_CURSO)));
+        given(cedulas.insertarResultadoDeCedula(any(), any(), anyInt(), anyInt(), any(), any(), anyBoolean(), any(), any()))
+                .willReturn(RESULTADO);
+
+        servicio.aprobar(CEDULA);
+
+        verify(cedulas).marcarPlazoVencido(CEDULA);
+        verify(eventos, never()).publishEvent(any(CedulaPlazoVencido.class));
+        verify(eventos).publishEvent(any(CedulaAprobada.class));
+        verify(eventos, times(1)).publishEvent(any(Object.class));
+    }
+
+    @Test
+    @DisplayName("DEC-224: si la tarea ya marcó el plazo, la Comisión aprueba sin volver a marcarlo")
+    void comisionConPlazoYaMarcado() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, true, true);
+        comoComision();
+        given(cedulas.bloquearPartido(LIGA, PARTIDO)).willReturn(Optional.of(partido(EstadoPartido.EN_CURSO)));
+        given(cedulas.insertarResultadoDeCedula(any(), any(), anyInt(), anyInt(), any(), any(), anyBoolean(), any(), any()))
+                .willReturn(RESULTADO);
+
+        servicio.aprobar(CEDULA);
+
+        verify(cedulas, never()).marcarPlazoVencido(any());
+        verify(cedulas).aprobar(CEDULA, PERFIL, true);
+    }
+
+    @Test
+    @DisplayName("DEC-223: el central aprueba como árbitro aunque el plazo ya haya vencido")
+    void centralConPlazoVencido() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, true, true);
+        comoCentral();
+        given(autorizacion.permite(CedulaService.APROBAR_VENCIDA, ObjetivoAutorizacion.deLiga())).willReturn(true);
+        given(cedulas.bloquearPartido(LIGA, PARTIDO)).willReturn(Optional.of(partido(EstadoPartido.EN_CURSO)));
+        given(cedulas.insertarResultadoDeCedula(any(), any(), anyInt(), anyInt(), any(), any(), anyBoolean(), any(), any()))
+                .willReturn(RESULTADO);
+
+        servicio.aprobar(CEDULA);
+
+        verify(cedulas).aprobar(CEDULA, PERFIL, false);
+    }
+
+    @Test
+    @DisplayName("RF-123 · DEC-223: con APROBAR pero sin ser el central vigente responde 409 RF-123")
+    void aprobarSinSerCentral() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, true);
+        visibleParaArbitros();
+        given(cedulas.esCentralVigente(PARTIDO, PERFIL)).willReturn(false);
+        given(autorizacion.alcance(CedulaService.APROBAR)).willReturn(new AlcanceAutorizacion(false, Set.of(), true));
+
+        assertThatThrownBy(() -> servicio.aprobar(CEDULA)).isInstanceOfSatisfying(ReglaNegocioException.class, error -> {
+            assertThat(error.codigo()).isEqualTo("RF-123");
+            assertThat(error.getMessage()).isEqualTo("Solo el árbitro central designado aprueba la cédula.");
+        });
+        verify(cedulas, never()).aprobar(any(), any(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("VAL-015 · DEC-223: sin APROBAR ni APROBAR_VENCIDA responde 403 VAL-015")
+    void aprobarSinPermiso() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, true);
+        given(autorizacion.alcance(CedulaService.CONSULTAR)).willThrow(Autorizacion.sinPermiso());
+        given(autorizacion.alcance(CedulaService.APROBAR)).willThrow(Autorizacion.sinPermiso());
+        willThrow(Autorizacion.sinPermiso()).given(autorizacion).exigir(CedulaService.APROBAR, ObjetivoAutorizacion.deLiga());
+
+        esperarError(() -> servicio.aprobar(CEDULA), "VAL-015", HttpStatus.FORBIDDEN);
+        verify(cedulas, never()).aprobar(any(), any(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("VAL-015 · DEC-223: sin ningún permiso y con la cédula APROBADA, aprobar responde 403 VAL-015 y no 409 RF-123")
+    void aprobarSinPermisoNoRevelaElEstado() {
+        enValidacion(EstadoCedula.APROBADA, CAPTURISTA, false, false);
+        visibleParaArbitros();
+        given(autorizacion.alcance(CedulaService.APROBAR)).willThrow(Autorizacion.sinPermiso());
+        willThrow(Autorizacion.sinPermiso()).given(autorizacion).exigir(CedulaService.APROBAR, OBJETIVO_ARBITROS);
+
+        esperarError(() -> servicio.aprobar(CEDULA), "VAL-015", HttpStatus.FORBIDDEN);
+        verify(cedulas, never()).aprobar(any(), any(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("VAL-015 · DEC-225: sin APROBAR y con la cédula APROBADA, devolver responde 403 VAL-015 y no 409 RF-123")
+    void devolverSinPermisoNoRevelaElEstado() {
+        enValidacion(EstadoCedula.APROBADA, CAPTURISTA, false, false);
+        visibleParaArbitros();
+        given(autorizacion.permite(CedulaService.APROBAR_VENCIDA, ObjetivoAutorizacion.deLiga())).willReturn(true);
+        given(autorizacion.alcance(CedulaService.APROBAR)).willThrow(Autorizacion.sinPermiso());
+        willThrow(Autorizacion.sinPermiso()).given(autorizacion).exigir(CedulaService.APROBAR, OBJETIVO_ARBITROS);
+
+        esperarError(() -> servicio.devolver(CEDULA, new DevolverCedulaRequest("Falta el gol del minuto 80")),
+                "VAL-015", HttpStatus.FORBIDDEN);
+        verify(cedulas, never()).devolver(any(), any());
+    }
+
+    @Test
+    @DisplayName("RF-127 · RNF-004: con el partido suspendido responde 409 RF-127 y no guarda nada")
+    void aprobarPartidoSuspendido() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, false);
+        comoCentral();
+        given(cedulas.bloquearPartido(LIGA, PARTIDO)).willReturn(Optional.of(partido(EstadoPartido.SUSPENDIDO)));
+
+        esperarError(() -> servicio.aprobar(CEDULA), "RF-127", HttpStatus.CONFLICT);
+
+        verify(motivoOperacion, never()).fijar(any());
+        verify(cedulas, never()).aprobar(any(), any(), anyBoolean());
+        verify(cedulas, never()).finalizarPartido(any());
+        verify(cedulas, never()).insertarResultadoDeCedula(any(), any(), anyInt(), anyInt(), any(), any(), anyBoolean(),
+                any(), any());
+        verify(auditoria, never()).registrar(any());
+        verify(eventos, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("RF-123 · DEC-225: el central devuelve con observaciones recortadas; la auditoría no lleva el texto")
+    void devolver() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, false);
+        comoCentral();
+
+        servicio.devolver(CEDULA, new DevolverCedulaRequest("  Falta el gol del minuto 80  "));
+
+        verify(cedulas).devolver(CEDULA, "Falta el gol del minuto 80");
+        verify(motivoOperacion, never()).fijar(any());
+        EventoAuditoria auditado = eventoAuditado();
+        assertThat(auditado.accion()).isEqualTo("DEVOLVER_CEDULA");
+        assertThat(auditado.detalle()).containsExactly(Map.entry("partidoId", PARTIDO.toString()));
+    }
+
+    @Test
+    @DisplayName("H-17.2 · DEC-231: devolver publica CedulaDevuelta con el capturista y sin las observaciones, después de auditar")
+    void devolverPublicaEvento() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, false);
+        comoCentral();
+
+        servicio.devolver(CEDULA, new DevolverCedulaRequest("Falta el gol del minuto 80"));
+
+        InOrder orden = inOrder(cedulas, auditoria, eventos);
+        orden.verify(cedulas).devolver(CEDULA, "Falta el gol del minuto 80");
+        orden.verify(auditoria).registrar(any());
+        orden.verify(eventos).publishEvent(new CedulaDevuelta(LIGA, CEDULA, PARTIDO, CAPTURISTA));
+    }
+
+    @Test
+    @DisplayName("RF-123 · DEC-225: sin observaciones, cortas o largas responde 400 RF-123 antes de revisar el estado")
+    void devolverSinObservaciones() {
+        enValidacion(EstadoCedula.APROBADA, CAPTURISTA, false, false);
+        comoCentral();
+
+        for (DevolverCedulaRequest peticion : List.of(new DevolverCedulaRequest(null), new DevolverCedulaRequest("   "),
+                new DevolverCedulaRequest(" corta "), new DevolverCedulaRequest("x".repeat(1001)))) {
+            assertThatThrownBy(() -> servicio.devolver(CEDULA, peticion))
+                    .isInstanceOfSatisfying(ReglaNegocioException.class, error -> {
+                        assertThat(error.codigo()).isEqualTo("RF-123");
+                        assertThat(error.estado()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        @SuppressWarnings("unchecked")
+                        List<Map<String, Object>> errores = (List<Map<String, Object>>) error.propiedades().get("errores");
+                        assertThat(errores).extracting(e -> e.get("campo")).containsExactly("observaciones");
+                    });
+        }
+        esperarError(() -> servicio.devolver(CEDULA, null), "RF-123", HttpStatus.BAD_REQUEST);
+        verify(cedulas, never()).devolver(any(), any());
+    }
+
+    @Test
+    @DisplayName("RF-123 · DEC-225: devolver fuera de validación da 409; la Comisión no devuelve (403) y otro árbitro, 409")
+    void devolverOrdenDeErrores() {
+        DevolverCedulaRequest peticion = new DevolverCedulaRequest("Revisa la alineación del visitante");
+        enValidacion(EstadoCedula.DEVUELTA, CAPTURISTA, false, false);
+        comoCentral();
+        esperarError(() -> servicio.devolver(CEDULA, peticion), "RF-123", HttpStatus.CONFLICT);
+
+        // La Comisión, con plazo vencido y APROBAR_VENCIDA, tampoco devuelve: 403 VAL-015.
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, true, true);
+        given(cedulas.esCentralVigente(PARTIDO, PERFIL)).willReturn(false);
+        given(autorizacion.permite(CedulaService.APROBAR_VENCIDA, ObjetivoAutorizacion.deLiga())).willReturn(true);
+        given(autorizacion.alcance(CedulaService.APROBAR)).willThrow(Autorizacion.sinPermiso());
+        willThrow(Autorizacion.sinPermiso()).given(autorizacion).exigir(CedulaService.APROBAR, OBJETIVO_ARBITROS);
+        esperarError(() -> servicio.devolver(CEDULA, peticion), "VAL-015", HttpStatus.FORBIDDEN);
+
+        // Un asistente (APROBAR propio, no central): 409 RF-123.
+        willReturn(new AlcanceAutorizacion(false, Set.of(), true)).given(autorizacion).alcance(CedulaService.APROBAR);
+        esperarError(() -> servicio.devolver(CEDULA, peticion), "RF-123", HttpStatus.CONFLICT);
+
+        verify(cedulas, never()).devolver(any(), any());
+    }
+
+    @Test
+    @DisplayName("DEC-225: reabrir pasa la cédula devuelta a captura con motivo y audita REABRIR_CEDULA")
+    void reabrir() {
+        enValidacion(EstadoCedula.DEVUELTA, CAPTURISTA, false, false);
+
+        servicio.reabrir(CEDULA);
+
+        InOrder orden = inOrder(autorizacion, cedulas, motivoOperacion);
+        orden.verify(autorizacion).exigir(CedulaService.CAPTURAR, ObjetivoAutorizacion.deLiga());
+        orden.verify(cedulas).bloquearParaValidar(LIGA, CEDULA);
+        orden.verify(motivoOperacion).fijar(CedulaService.MOTIVO_REAPERTURA);
+        orden.verify(cedulas).reabrir(CEDULA);
+        EventoAuditoria auditado = eventoAuditado();
+        assertThat(auditado.accion()).isEqualTo("REABRIR_CEDULA");
+        assertThat(auditado.detalle()).containsExactly(Map.entry("partidoId", PARTIDO.toString()));
+    }
+
+    @Test
+    @DisplayName("VAL-015 · RF-123: reabrir exige CAPTURAR antes de buscar la cédula y solo desde DEVUELTA")
+    void reabrirOrdenDeErrores() {
+        willThrow(Autorizacion.sinPermiso()).given(autorizacion).exigir(CedulaService.CAPTURAR, ObjetivoAutorizacion.deLiga());
+        esperarError(() -> servicio.reabrir(CEDULA), "VAL-015", HttpStatus.FORBIDDEN);
+        verify(cedulas, never()).bloquearParaValidar(any(), any());
+
+        willDoNothing().given(autorizacion).exigir(CedulaService.CAPTURAR, ObjetivoAutorizacion.deLiga());
+        given(cedulas.bloquearParaValidar(LIGA, CEDULA)).willReturn(Optional.empty());
+        assertThatThrownBy(() -> servicio.reabrir(CEDULA)).isInstanceOf(RecursoNoEncontradoException.class);
+
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, false);
+        esperarError(() -> servicio.reabrir(CEDULA), "RF-123", HttpStatus.CONFLICT);
+        verify(cedulas, never()).reabrir(any());
+    }
+
+    @Test
+    @DisplayName("DEC-222: la bandeja calcula las acciones de la sesión con las reglas de la aprobación")
+    void bandejaConAcciones() {
+        AlcanceAutorizacion liga = new AlcanceAutorizacion(true, Set.of(), false);
+        FiltroCedulas filtro = new FiltroCedulas(null, null, 0, 20);
+        given(autorizacion.alcance(CedulaService.CONSULTAR)).willReturn(liga);
+        given(autorizacion.alcance(CedulaService.APROBAR)).willReturn(new AlcanceAutorizacion(false, Set.of(), true));
+        given(autorizacion.permite(CedulaService.APROBAR_VENCIDA, ObjetivoAutorizacion.deLiga())).willReturn(true);
+        UUID central = UUID.randomUUID();
+        UUID vencida = UUID.randomUUID();
+        UUID enPlazo = UUID.randomUUID();
+        UUID propia = UUID.randomUUID();
+        UUID devuelta = UUID.randomUUID();
+        given(cedulas.listarBandeja(LIGA, filtro, liga, PERFIL)).willReturn(List.of(
+                fila(central, EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, true),
+                fila(vencida, EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, true, false),
+                fila(enPlazo, EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, false),
+                fila(propia, EstadoCedula.PENDIENTE_VALIDACION, PERFIL, true, true),
+                fila(devuelta, EstadoCedula.DEVUELTA, CAPTURISTA, false, true)));
+        given(cedulas.contarBandeja(LIGA, filtro, liga)).willReturn(5L);
+
+        var pagina = servicio.listar(filtro);
+
+        assertThat(pagina.totalElementos()).isEqualTo(5);
+        assertThat(pagina.contenido()).extracting(CedulaBandejaDto::acciones).containsExactly(
+                List.of(AccionCedula.APROBAR, AccionCedula.DEVOLVER),
+                List.of(AccionCedula.APROBAR_VENCIDA),
+                List.of(),
+                List.of(),
+                List.of());
+
+        given(autorizacion.permite(CedulaService.CAPTURAR, ObjetivoAutorizacion.deLiga())).willReturn(true);
+        assertThat(servicio.listar(filtro).contenido().get(4).acciones()).containsExactly(AccionCedula.REABRIR);
+    }
+
+    @Test
+    @DisplayName("VAL-015: la bandeja sin partidos.cedula:CONSULTAR responde 403; la página inválida, 400")
+    void bandejaSinPermiso() {
+        given(autorizacion.alcance(CedulaService.CONSULTAR)).willThrow(Autorizacion.sinPermiso());
+        esperarError(() -> servicio.listar(new FiltroCedulas(null, null, 0, 20)), "VAL-015", HttpStatus.FORBIDDEN);
+
+        willReturn(new AlcanceAutorizacion(true, Set.of(), false)).given(autorizacion).alcance(CedulaService.CONSULTAR);
+        esperarError(() -> servicio.listar(new FiltroCedulas(null, null, 0, 101)), "VALIDACION", HttpStatus.BAD_REQUEST);
+        verify(cedulas, never()).listarBandeja(any(), any(), any(), any());
+    }
+
     // ── Apoyo ───────────────────────────────────────────────────────────────────────────────────
+
+    private void enValidacion(EstadoCedula estado, UUID capturista, boolean plazoMarcado, boolean plazoVencido) {
+        given(cedulas.bloquearParaValidar(LIGA, CEDULA)).willReturn(Optional.of(new CedulaEnValidacion(CEDULA, estado,
+                PARTIDO, capturista, 2, 1, null, null, null, PLAZO, plazoMarcado, plazoVencido)));
+    }
+
+    /** El árbitro designado consulta la cédula: su CONSULTAR alcanza el objetivo de los árbitros. */
+    private void visibleParaArbitros() {
+        given(cedulas.personasArbitrosVigentes(PARTIDO)).willReturn(List.of(PERSONA_ARBITRO));
+        given(autorizacion.permite(CedulaService.CONSULTAR, OBJETIVO_ARBITROS)).willReturn(true);
+    }
+
+    /** La sesión es el central vigente con APROBAR (ámbito propio). */
+    private void comoCentral() {
+        visibleParaArbitros();
+        given(cedulas.esCentralVigente(PARTIDO, PERFIL)).willReturn(true);
+        given(autorizacion.permite(CedulaService.APROBAR, OBJETIVO_ARBITROS)).willReturn(true);
+        given(autorizacion.alcance(CedulaService.APROBAR)).willReturn(new AlcanceAutorizacion(false, Set.of(), true));
+    }
+
+    /** La sesión es de la Comisión de Arbitraje: CONSULTAR y APROBAR_VENCIDA de liga, sin APROBAR. */
+    private void comoComision() {
+        visibleParaArbitros();
+        given(autorizacion.permite(CedulaService.APROBAR_VENCIDA, ObjetivoAutorizacion.deLiga())).willReturn(true);
+    }
+
+    private static FilaBandeja fila(UUID id, EstadoCedula estado, UUID capturista, boolean plazoVencido, boolean esCentral) {
+        OffsetDateTime inicio = OffsetDateTime.parse("2031-03-10T10:00:00-06:00");
+        return new FilaBandeja(id, estado,
+                new CedulaBandejaDto.PartidoResumen(PARTIDO, inicio, EstadoPartido.EN_CURSO,
+                        new ReferenciaDto(UUID.randomUUID(), "Cancha 1"), new ReferenciaDto(PRIMERA, "Primera"),
+                        new ReferenciaDto(UUID.randomUUID(), "A"), new CedulaBandejaDto.Jornada(UUID.randomUUID(), 1),
+                        new ReferenciaDto(LOCAL, "Halcones"), new ReferenciaDto(VISITANTE, "Toros")),
+                new CedulaBandejaDto.Marcador(2, 1, null, null, false), inicio, PLAZO, plazoVencido,
+                new ReferenciaDto(capturista, "Capturista"), esCentral);
+    }
 
     private void enCaptura() {
         given(cedulas.bloquear(LIGA, CEDULA)).willReturn(Optional.of(bloqueada(EstadoCedula.EN_CAPTURA)));
@@ -715,7 +1174,7 @@ class CedulaServiceTest {
                         ahora, EstadoPartido.EN_CURSO),
                 EstadoCedula.EN_CAPTURA, new ReferenciaDto(PERFIL, "Capturista"),
                 new MarcadorDto(null, null, null, null, null, false, false), List.of(), List.of(), List.of(), null,
-                null, null, ahora, ahora);
+                null, null, null, false, null, null, false, ahora, ahora);
     }
 
     private EventoAuditoria eventoAuditado() {

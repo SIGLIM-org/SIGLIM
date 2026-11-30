@@ -24,11 +24,11 @@ import org.dhatim.fastexcel.Workbook;
 import org.dhatim.fastexcel.Worksheet;
 
 /**
- * Exportación de un reporte a Excel ({@code .xlsx}) o PDF (RF-092, REP-011, DEC-221). Escribe el
+ * Exportación de un reporte a Excel ({@code .xlsx}) o PDF (RF-092, REP-011, DEC-242). Escribe el
  * título, los filtros aplicados y la fecha de generación, y después la tabla con los encabezados del
  * catálogo. Solo da formato: las filas ya vienen filtradas y acotadas al ámbito por el servicio.
  *
- * <p>Refs: B-28.1, RF-092, DEC-221, DEC-222
+ * <p>Refs: B-28.1, RF-092, DEC-242, DEC-243
  */
 final class ExportadorReportes {
 

@@ -34,7 +34,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
  * una propuesta de ascenso, un cobro, una afiliación y una fila de auditoría. Cada reporte se aísla con
  * sus filtros. Cuentas: Presidente (ámbito liga, ve la auditoría), Directiva del club A y del club C.
  *
- * <p>Refs: B-28.1, RF-091, RF-092, RNF-012, VAL-015, DEC-222, DEC-223, ADR-0007
+ * <p>Refs: B-28.1, RF-091, RF-092, RNF-012, VAL-015, DEC-243, DEC-244, ADR-0007
  */
 class ReportesIT extends BaseDatosPrueba {
 
@@ -164,7 +164,7 @@ class ReportesIT extends BaseDatosPrueba {
     }
 
     @Test
-    @DisplayName("REP-010 · DEC-223: la auditoría por usuario exige además auditoria.registro:CONSULTAR")
+    @DisplayName("REP-010 · DEC-244: la auditoría por usuario exige además auditoria.registro:CONSULTAR")
     void auditoria() {
         Map<String, String> filtros = Map.of("perfilId", e.presidente().toString(), "modulo", "M-12");
         assertThat(como(e.presidente(), "auditoria", filtros).filas()).singleElement().satisfies(fila ->
@@ -225,7 +225,7 @@ class ReportesIT extends BaseDatosPrueba {
     }
 
     @Test
-    @DisplayName("DEC-222: reporte desconocido 404; filtro ajeno, fecha mal formada o desde > hasta 400")
+    @DisplayName("DEC-243: reporte desconocido 404; filtro ajeno, fecha mal formada o desde > hasta 400")
     void errores() {
         iniciarSesion(e.presidente());
         assertThatThrownBy(() -> reportes.consultar("estadisticas", Map.of()))
