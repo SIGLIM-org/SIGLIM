@@ -25,9 +25,12 @@ import org.springframework.stereotype.Repository;
  *   <li><b>Destinatarios por permiso.</b> Nunca por nombre de rol (DP-008): un perfil activo recibe el
  *       aviso si una asignación activa le otorga el permiso del trámite y, además,
  *       {@value #PERMISO_AVISOS} para poder leerlo.</li>
+ *   <li><b>Perfiles fuera del ámbito.</b> Las consultas que pueden correr con una sesión que no ve otros
+ *       perfiles (el árbitro que devuelve la cédula) revisan {@code activo} con la función
+ *       {@code SECURITY DEFINER} {@code perfil_activo}, no con un {@code JOIN} a {@code perfiles} (DEC-233).</li>
  * </ul>
  *
- * <p>Refs: H-25.1, RF-142, ADR-0007, ADR-0010, ADR-0014
+ * <p>Refs: H-25.1, H-17.2, RF-142, DEC-230, DEC-231, DEC-233, ADR-0007, ADR-0010, ADR-0014
  */
 @Repository
 class NotificacionRepository {
@@ -168,6 +171,52 @@ class NotificacionRepository {
                            AND\s""" + OTORGA_AVISOS)
                 .param("liga", ligaId)
                 .param("clubes", new SqlArrayValue("uuid", clubes.toArray()))
+                .param("permiso", permiso)
+                .query(UUID.class)
+                .list();
+    }
+
+    /**
+     * Perfiles activos con una asignación activa de ámbito {@code LIGA} en la liga que les otorga
+     * {@code permiso}, y que pueden leer avisos. Para la Comisión de Arbitraje se pide
+     * {@code partidos.cedula:APROBAR_VENCIDA} (DEC-230); para el respaldo del aviso de cédula devuelta,
+     * {@code partidos.cedula:CAPTURAR} (DEC-231). Revisa {@code activo} con {@code perfil_activo}, porque la
+     * sesión que publica el evento puede no ver esos perfiles por RLS (DEC-233).
+     */
+    List<UUID> usuariosDeLiga(UUID ligaId, String permiso) {
+        return jdbc.sql("""
+                        SELECT DISTINCT a.perfil_id
+                          FROM asignaciones_rol a
+                          JOIN rol_permisos rp ON rp.rol_id = a.rol_id
+                          JOIN permisos p ON p.id = rp.permiso_id AND p.codigo = :permiso
+                         WHERE a.liga_id = :liga AND a.activa AND a.ambito = 'LIGA' AND perfil_activo(a.perfil_id)
+                           AND\s""" + OTORGA_AVISOS)
+                .param("liga", ligaId)
+                .param("permiso", permiso)
+                .query(UUID.class)
+                .list();
+    }
+
+    /**
+     * De los {@code perfiles} dados, los activos con alguna asignación activa en la liga (cualquier ámbito)
+     * que les otorga {@code permiso}, y que pueden leer avisos. Así el aviso de cédula devuelta llega al
+     * capturista solo si todavía puede reabrirla (DEC-231). Corre con la sesión del árbitro que devuelve,
+     * que no ve otros perfiles por RLS: por eso se usa {@code perfil_activo} (DEC-233).
+     */
+    List<UUID> conPermiso(UUID ligaId, Collection<UUID> perfiles, String permiso) {
+        if (perfiles.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT DISTINCT a.perfil_id
+                          FROM asignaciones_rol a
+                          JOIN rol_permisos rp ON rp.rol_id = a.rol_id
+                          JOIN permisos p ON p.id = rp.permiso_id AND p.codigo = :permiso
+                         WHERE a.liga_id = :liga AND a.activa AND a.perfil_id = ANY(:perfiles)
+                           AND perfil_activo(a.perfil_id)
+                           AND\s""" + OTORGA_AVISOS)
+                .param("liga", ligaId)
+                .param("perfiles", new SqlArrayValue("uuid", perfiles.toArray()))
                 .param("permiso", permiso)
                 .query(UUID.class)
                 .list();

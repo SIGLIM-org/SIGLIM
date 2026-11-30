@@ -32,6 +32,7 @@ import mx.tecnm.morelia.siglim.partidos.CedulaRepository.RegistroAlineable;
 import mx.tecnm.morelia.siglim.partidos.GuardarAlineacionesRequest.JugadorRequest;
 import mx.tecnm.morelia.siglim.partidos.RegistrarIncidenciaRequest.InvolucradoRequest;
 import mx.tecnm.morelia.siglim.partidos.eventos.CedulaAprobada;
+import mx.tecnm.morelia.siglim.partidos.eventos.CedulaDevuelta;
 import mx.tecnm.morelia.siglim.partidos.eventos.CedulaEnviada;
 import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion;
@@ -91,8 +92,9 @@ import org.springframework.transaction.annotation.Transactional;
  *       ({@code 409 RF-127}).</li>
  *   <li><b>Plazo vencido efectivo (DEC-224).</b> {@code plazo_vencido OR (estado = 'PENDIENTE_VALIDACION' AND plazo_vence_en <= now())}. Al
  *       aprobar la Comisión con el plazo efectivamente vencido, el servicio marca
- *       {@code plazo_vencido} en la misma transacción; la tarea programada (H-17.2) solo adelanta la
- *       marca.</li>
+ *       {@code plazo_vencido} en la misma transacción y no publica {@link
+ *       mx.tecnm.morelia.siglim.partidos.eventos.CedulaPlazoVencido}: la cédula se oficializa ahí y no hay
+ *       nada que avisar. La tarea programada {@link PlazoCedulasService} solo adelanta la marca (DEC-227).</li>
  *   <li><b>Oficialización atómica (RF-048, RF-125, RNF-004, DEC-226).</b> En una transacción: cédula
  *       {@code APROBADA} → partido {@code EN_CURSO → FINALIZADO} con motivo fijo → resultado oficial con
  *       {@code origen = 'CEDULA'} (el único {@code INSERT} en {@code resultados} del backend, VAL-009) →
@@ -101,7 +103,11 @@ import org.springframework.transaction.annotation.Transactional;
  *       {@code APROBAR}, con observaciones de 10 a 1000 caracteres ({@code 400 RF-123})
  *       <b>[PROPUESTA]</b>; la Comisión no devuelve. Reabre {@code partidos.cedula:CAPTURAR}
  *       ({@code LIGA}) desde {@code DEVUELTA}; {@code capturista_id} no cambia, así que quien capturó
- *       sigue sin poder aprobar. El reenvío recalcula el plazo (trigger).</li>
+ *       sigue sin poder aprobar. La devolución limpia {@code plazo_vencido} porque la marca es de la ronda de
+ *       validación (DEC-228); el reenvío recalcula el plazo (trigger).</li>
+ *   <li><b>Eventos (ADR-0006).</b> {@link CedulaEnviada} al enviar, {@link CedulaAprobada} al aprobar y
+ *       {@link CedulaDevuelta} al devolver, con el capturista y sin las observaciones (DEC-231); los escucha
+ *       notificaciones en la misma transacción.</li>
  *   <li><b>Auditoría (RF-093).</b> {@code ABRIR_CEDULA}, {@code CAPTURAR_ALINEACION},
  *       {@code CAPTURAR_MARCADOR}, {@code REGISTRAR_EVENTO_CEDULA}, {@code ELIMINAR_EVENTO_CEDULA},
  *       {@code REGISTRAR_INCIDENCIA_CEDULA}, {@code CAPTURAR_OBSERVACIONES}, {@code ENVIAR_CEDULA},
@@ -109,10 +115,10 @@ import org.springframework.transaction.annotation.Transactional;
  *       jugadores ni textos libres: las observaciones de la devolución van al historial de la cédula.</li>
  * </ul>
  *
- * <p>Refs: H-16.1, H-16.2, H-17.1, RF-019, RF-020, RF-025, RF-026, RF-046, RF-047, RF-048, RF-093, RF-110,
- * RF-122, RF-123, RF-124, RF-125, RF-126, RF-127, RN-021, RNF-004, VAL-002, VAL-009, VAL-018, VAL-020,
+ * <p>Refs: H-16.1, H-16.2, H-17.1, H-17.2, RF-019, RF-020, RF-025, RF-026, RF-046, RF-047, RF-048, RF-093, RF-110,
+ * RF-122, RF-123, RF-124, RF-125, RF-126, RF-127, RF-142, RN-021, RNF-004, VAL-002, VAL-009, VAL-018, VAL-020,
  * VAL-021, VAL-024, DEC-12, DEC-19, DEC-24, DEC-28, DEC-164, DEC-165, DEC-166, DEC-170, DEC-171, DEC-221,
- * DEC-222, DEC-223, DEC-224, DEC-225, DEC-226
+ * DEC-222, DEC-223, DEC-224, DEC-225, DEC-226, DEC-227, DEC-228, DEC-231
  */
 @Service
 public class CedulaService {
@@ -675,7 +681,8 @@ public class CedulaService {
 
     /**
      * Devuelve la cédula al Capturista con observaciones: {@code PENDIENTE_VALIDACION → DEVUELTA}
-     * (RF-123, DEC-225). Las observaciones quedan en el historial de la cédula, no en la auditoría.
+     * (RF-123, DEC-225). Las observaciones quedan en el historial de la cédula, no en la auditoría ni en el
+     * evento {@link CedulaDevuelta}; la marca de plazo vencido se limpia (DEC-228, DEC-231).
      *
      * <p>Orden: cédula de la liga ({@code 404}, como la aprobación) → observaciones de 10 a 1000 caracteres
      * ({@code 400 RF-123}) → sin {@code APROBAR} ({@code 403 VAL-015}, antes del estado para no revelarlo;
@@ -708,6 +715,7 @@ public class CedulaService {
         Map<String, Object> detalle = new LinkedHashMap<>();
         detalle.put("partidoId", cedula.partidoId().toString());
         auditar("DEVOLVER_CEDULA", cedulaId, detalle);
+        eventos.publishEvent(new CedulaDevuelta(ligaId, cedulaId, cedula.partidoId(), cedula.capturistaId()));
         return cedulas.buscar(cedulaId).orElseThrow();
     }
 

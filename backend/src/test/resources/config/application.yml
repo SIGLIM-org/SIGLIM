@@ -10,3 +10,5 @@ siglim:
       habilitada: false
     inicio-partidos:
       habilitada: false
+    plazo-cedulas:
+      habilitada: false

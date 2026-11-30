@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.36 · 28 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.37 · 29 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -85,6 +85,7 @@ Versión 5.36 · 28 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../
 | 5.34 | 27 de noviembre de 2026 | H-35.2: §6.7 agrega `numeroFecha` al detalle de `GET /jornadas/{id}` (y a las respuestas de su envío y dictamen) cuando la jornada pertenece a una fecha de programación, para que F-22 remita a la vista por fecha en lugar de ofrecer el envío por jornada (DEC-175). Se omite en el listado y en las jornadas manuales o de fase final. |
 | 5.35 | 27 de noviembre de 2026 | H-35.3: §6.11 `GET /publicaciones/pendientes` agrega el tipo `FECHA`: una fila por fecha de programación en `REVISION` (alguna jornada en revisión y ninguna en borrador), con `titulo` «Fecha N», `contexto` «temporada · N jornadas», `partidos` de todas sus jornadas y quien la envió al último; las jornadas de una fecha ya no se listan solas (DEC-175). |
 | 5.36 | 28 de noviembre de 2026 | H-17.1: §6.8 «Validación de la cédula y resultado oficial»: `POST /cedulas/{id}/aprobacion` (una sola ruta: el árbitro central vigente con `partidos.cedula:APROBAR`, o la Comisión con `:APROBAR_VENCIDA` y el plazo vencido `409 RF-124`; quien capturó `403 VAL-021`; otro árbitro `409 RF-123`; partido que ya no está en curso `409 RF-127`; oficialización atómica: cédula `APROBADA`, partido `FINALIZADO`, resultado con `origen = CEDULA`, auditoría y evento `CedulaAprobada`), `POST /cedulas/{id}/devolucion` (observaciones de 10 a 1000 caracteres, `400 RF-123`), `POST /cedulas/{id}/reapertura` y la bandeja `GET /cedulas?estado=&plazoVencido=` con `acciones`; plazo vencido efectivo; la consulta de la cédula acepta el ámbito `PROPIO` del árbitro designado; la cédula agrega `devueltaObservaciones`, `plazoVencido`, `aprobadaPor`, `aprobadaEn` y `aprobadaPorComision` (DEC-221 a DEC-226). |
+| 5.37 | 29 de noviembre de 2026 | H-17.2: §6.8 la tarea programada del plazo vencido: cada 5 min **[PROPUESTA]** y al arrancar, como el perfil Sistema, marca `plazo_vencido` de las cédulas `PENDIENTE_VALIDACION` cuyo plazo llegó con un solo `UPDATE` condicional (idempotente), audita `MARCAR_PLAZO_VENCIDO` y publica `CedulaPlazoVencido` (DEC-227 a DEC-229); la devolución limpia la marca (DEC-228) y publica `CedulaDevuelta`. §6.14: avisos `CEDULA_VENCIDA` (Comisión y árbitro central, DEC-230) y `CEDULA_DEVUELTA` (capturista, DEC-231); `CEDULA_PENDIENTE` enlaza a `/app/partidos/{partidoId}/validacion` (DEC-232); destinatarios fuera del ámbito de la sesión con `perfil_activo` (DEC-233). Sin endpoints nuevos. |
 
 ## Índice
 
@@ -2896,10 +2897,25 @@ aprobaciones simultáneas no crean dos resultados; la segunda ve la cédula `APR
 `409 RF-123`.
 
 - **Plazo vencido efectivo (DEC-224).** `plazoVencido` es
-  `plazo_vencido OR (estado = 'PENDIENTE_VALIDACION' AND plazo_vence_en <= now())`: vale aunque la tarea programada (H-17.2) todavía no haya marcado la cédula; una
-  cédula devuelta o aprobada después de su plazo no sale como vencida, y la aprobada por la Comisión
-  conserva `true` por la marca guardada. Al aprobar la Comisión con
-  el plazo efectivamente vencido, el servicio pone `plazo_vencido = true` en la misma transacción.
+  `plazo_vencido OR (estado = 'PENDIENTE_VALIDACION' AND plazo_vence_en <= now())`: vale aunque la tarea
+  programada todavía no haya marcado la cédula; una cédula devuelta o aprobada después de su plazo no sale
+  como vencida, y la aprobada por la Comisión conserva `true` por la marca guardada. Al aprobar la Comisión
+  con el plazo efectivamente vencido, el servicio pone `plazo_vencido = true` en la misma transacción y no
+  avisa: la cédula se oficializa en ese momento.
+- **Tarea del plazo vencido (H-17.2, DEC-227 a DEC-229).** Cada 5 minutos **[PROPUESTA]**
+  (`America/Mexico_City`) y una vez al arrancar, como el perfil Sistema y en una transacción, marca
+  `plazo_vencido = true` en las cédulas de la liga `PENDIENTE_VALIDACION`, sin marca y con
+  `plazo_vence_en <= ahora`, con un solo `UPDATE` condicional con `RETURNING`: repetirla no cambia nada ni
+  avisa dos veces, y una ejecución tardía se pone al corriente. Por cada cédula marcada audita
+  `MARCAR_PLAZO_VENCIDO` (M-08, motivo fijo «vencimiento automático del plazo de validación», detalle
+  `{ partidoId, plazoVenceEn, plazoVencido }`; sin fila en el historial de estados, porque el estado no
+  cambia) y publica `CedulaPlazoVencido`, que avisa a la Comisión y al árbitro central (§6.14). No cambia
+  quién puede aprobar: el plazo efectivo ya habilita a la Comisión aunque la tarea no haya corrido. Se
+  apaga con `siglim.tareas.plazo-cedulas.habilitada`.
+- **La marca es de la ronda de validación (DEC-228).** La devolución pone `plazo_vencido = false` y el
+  reenvío recalcula el plazo; la ronda nueva puede volver a vencer, marcarse y avisar. Si el árbitro
+  aprueba después de la marca (DEC-223), la cédula conserva `plazoVencido = true` con
+  `aprobadaPorComision = false`.
 - **Quién ve la cédula (DEC-221).** Las tres acciones responden `404`, como si no existiera, si la
   cédula no es de la liga o si la sesión tiene `partidos.cedula:CONSULTAR` pero su ámbito no la alcanza
   (un árbitro `PROPIO` que no está designado en el partido, VAL-024).
@@ -2941,7 +2957,9 @@ a 1000 caracteres: `400 RF-123` con `errores: [ { "campo": "observaciones", "men
 del estado para no revelarlo (quien capturó sigue al `403 VAL-021`) → la cédula no está `PENDIENTE_VALIDACION`: `409 RF-123` → quien capturó: `403 VAL-021`
 → solo el árbitro central vigente con `partidos.cedula:APROBAR` devuelve **[PROPUESTA]**: con `APROBAR`
 sin ser el central, `409 RF-123`; sin `APROBAR` (también la Comisión), `403 VAL-015`. Pasa a `DEVUELTA`
-con `devueltaObservaciones`; el historial de la cédula guarda las observaciones como motivo.
+con `devueltaObservaciones` y `plazoVencido = false` (DEC-228); el historial de la cédula guarda las
+observaciones como motivo. Publica `CedulaDevuelta` con el capturista y sin las observaciones, que avisa
+al capturista (§6.14, DEC-231).
 
 **`POST /cedulas/{id}/reapertura`**, sin cuerpo. Orden: `partidos.cedula:CAPTURAR` con ámbito `LIGA`
 (`403 VAL-015`) → cédula de otra liga `404` → la cédula no está `DEVUELTA`: `409 RF-123`. Pasa a
@@ -3391,7 +3409,8 @@ quien consulta (la Directiva de club).
 | `POST /notificaciones/{id}/lectura` · `POST /notificaciones/lectura` | Marcar uno o todos como leídos | `notificaciones.aviso:CONSULTAR` | RF-142 | N |
 
 Sin tiempo real: la interfaz consulta al cargar y cada 60 s **[PROPUESTA]** mientras la pestaña está
-visible. El campo `enlace` es una ruta interna del frontend (`/app/partidos/{id}`).
+visible. El campo `enlace` es una ruta interna del frontend (la tabla de abajo da la de cada evento);
+los avisos ya guardados conservan la suya (DEC-232).
 
 **Consulta (H-25.1).** `GET /notificaciones` admite `leida` (`true`, `false` o sin filtro), `pagina` y
 `tamano` (§4; sin `orden`: siempre `creadaEn` descendente). Cada aviso trae `id`, `evento`, `titulo`,
@@ -3411,13 +3430,17 @@ destinatarios se eligen por permiso, nunca por nombre de rol, y deben tener adem
 
 | `evento` | Evento de dominio | Destinatarios | `enlace` |
 | --- | --- | --- | --- |
-| `CEDULA_PENDIENTE` | `CedulaEnviada` (RF-122) | Perfil activo de la persona del árbitro **central** vigente con `partidos.cedula:APROBAR` | `/app/partidos/{partidoId}` |
+| `CEDULA_PENDIENTE` | `CedulaEnviada` (RF-122) | Perfil activo de la persona del árbitro **central** vigente con `partidos.cedula:APROBAR` | `/app/partidos/{partidoId}/validacion` (F-27, DEC-232) **[PROPUESTA]** |
+| `CEDULA_VENCIDA` | `CedulaPlazoVencido` (RF-124, DEC-230) | Comisión: perfiles activos con `partidos.cedula:APROBAR_VENCIDA` en ámbito `LIGA` | `/app/cedulas?plazoVencido=true` (F-28, DEC-232) **[PROPUESTA]** |
+| `CEDULA_VENCIDA` | `CedulaPlazoVencido` (RF-124, DEC-230) | Árbitro **central** vigente con `partidos.cedula:APROBAR` **[PROPUESTA]**; si también es Comisión, recibe solo el aviso de arriba | `/app/partidos/{partidoId}/validacion` (F-27, DEC-232) **[PROPUESTA]** |
+| `CEDULA_DEVUELTA` | `CedulaDevuelta` (RF-123, DEC-231) | El capturista original si sigue activo con `partidos.cedula:CAPTURAR`; si no, los perfiles activos con `CAPTURAR` en ámbito `LIGA` **[PROPUESTA]**. Sin el texto de las observaciones | `/app/partidos/{partidoId}/cedula` (F-26, DEC-232) |
 | `COBRO_VENCIDO` | `CobroVencido` (RF-141) | Perfiles con `tesoreria.cobro:CONSULTAR` en ámbito `CLUB` del club deudor | `/app/tesoreria` |
 | `PROGRAMACION_PUBLICADA` | `JornadaPublicada` (RF-121) | Perfiles con `programacion.jornada:CONSULTAR` en ámbito `CLUB` de los clubes con partidos no cancelados en la jornada | `/app/programacion/jornadas` |
 
-**[PROPUESTA]** Los usuarios de ámbito `LIGA` no reciben los avisos de cada club. Los demás eventos de
-RF-142 (cédula devuelta o con plazo vencido, expediente abierto, trámite por aprobar y cobro generado)
-se agregan cuando su módulo publique el evento de dominio.
+**[PROPUESTA]** Los usuarios de ámbito `LIGA` no reciben los avisos de cada club. Cuando la sesión que
+publica el evento no ve a los destinatarios por RLS (el árbitro que devuelve la cédula), `activo` se
+revisa con la función `perfil_activo` (DEC-233). Los demás eventos de RF-142 (expediente abierto,
+trámite por aprobar y cobro generado) se agregan cuando su módulo publique el evento de dominio.
 
 ## 7. Documentos y archivos (AWS S3)
 

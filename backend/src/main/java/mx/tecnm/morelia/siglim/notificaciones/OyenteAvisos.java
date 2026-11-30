@@ -5,13 +5,16 @@ import java.text.NumberFormat;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import mx.tecnm.morelia.siglim.notificaciones.NotificacionRepository.DatosJornada;
 import mx.tecnm.morelia.siglim.notificaciones.NotificacionRepository.DatosPartido;
+import mx.tecnm.morelia.siglim.partidos.eventos.CedulaDevuelta;
 import mx.tecnm.morelia.siglim.partidos.eventos.CedulaEnviada;
+import mx.tecnm.morelia.siglim.partidos.eventos.CedulaPlazoVencido;
 import mx.tecnm.morelia.siglim.programacion.eventos.JornadaPublicada;
 import mx.tecnm.morelia.siglim.tesoreria.TipoCobro;
 import mx.tecnm.morelia.siglim.tesoreria.eventos.CobroVencido;
@@ -35,16 +38,23 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li><b>Contenido (RNF-012).</b> Qué pasó y un enlace a la pantalla del trámite; sin CURP, nombres
  *       de personas, documentos ni datos de menores. Los textos son plantillas de este módulo
  *       (ADR-0010 §6).</li>
+ *   <li><b>Enlaces (DEC-232) [PROPUESTA].</b> Rutas definitivas de la interfaz: la validación del árbitro
+ *       ({@code /app/partidos/{id}/validacion}, F-27), la bandeja filtrada de la Comisión
+ *       ({@code /app/cedulas?plazoVencido=true}, F-28) y la captura ({@code /app/partidos/{id}/cedula},
+ *       F-26). Los avisos ya guardados conservan el suyo.</li>
  *   <li><b>Sin correo.</b> RF-143 es backlog (B-32): no se escribe en {@code correos_salientes}.</li>
  * </ul>
  *
- * <p>Refs: H-25.1, RF-121, RF-122, RF-141, RF-142, RNF-004, RNF-012, ADR-0006, ADR-0007, ADR-0010
+ * <p>Refs: H-25.1, H-17.2, RF-121, RF-122, RF-123, RF-124, RF-141, RF-142, RNF-004, RNF-012, DEC-230,
+ * DEC-231, DEC-232, ADR-0006, ADR-0007, ADR-0010
  */
 @Component
 class OyenteAvisos {
 
     static final String PERMISO_COBROS = "tesoreria.cobro:CONSULTAR";
     static final String PERMISO_JORNADAS = "programacion.jornada:CONSULTAR";
+    static final String PERMISO_APROBAR_VENCIDA = "partidos.cedula:APROBAR_VENCIDA";
+    static final String PERMISO_CAPTURAR = "partidos.cedula:CAPTURAR";
 
     private static final ZoneId ZONA_DE_NEGOCIO = ZoneId.of("America/Mexico_City");
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -69,15 +79,66 @@ class OyenteAvisos {
         if (arbitros.isEmpty()) {
             return 0;
         }
-        String partido = notificaciones.datosPartido(evento.ligaId(), evento.partidoId())
-                .map(OyenteAvisos::partido).orElse("tu partido");
+        String partido = partido(evento.ligaId(), evento.partidoId());
         String cuerpo = "La cédula de " + partido + " espera tu validación";
         if (evento.plazoVenceEn() != null) {
             cuerpo += " antes del " + fechaYHora(evento.plazoVenceEn());
         }
         notificaciones.insertar(arbitros, EventoAviso.CEDULA_PENDIENTE, "Cédula pendiente de validación",
-                cuerpo + ".", "/app/partidos/" + evento.partidoId());
+                cuerpo + ".", enlaceValidacion(evento.partidoId()));
         return arbitros.size();
+    }
+
+    /**
+     * Plazo del árbitro vencido → aviso a la Comisión de Arbitraje ({@code partidos.cedula:APROBAR_VENCIDA}
+     * en ámbito {@code LIGA}) y al árbitro central vigente (RF-124, DEC-230). Quien está en los dos grupos
+     * recibe solo el de la Comisión.
+     *
+     * @return cuántos avisos se escribieron
+     */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int alVencerPlazoCedula(CedulaPlazoVencido evento) {
+        List<UUID> comision = notificaciones.usuariosDeLiga(evento.ligaId(), PERMISO_APROBAR_VENCIDA);
+        List<UUID> arbitros = new ArrayList<>(notificaciones.arbitrosCentrales(evento.ligaId(), evento.partidoId()));
+        arbitros.removeAll(comision);
+        if (comision.isEmpty() && arbitros.isEmpty()) {
+            return 0;
+        }
+        String partido = partido(evento.ligaId(), evento.partidoId());
+        String titulo = "Cédula con plazo vencido";
+        notificaciones.insertar(comision, EventoAviso.CEDULA_VENCIDA, titulo,
+                "Venció el plazo del árbitro para validar la cédula de " + partido
+                        + ". La Comisión de Arbitraje ya puede aprobarla.",
+                "/app/cedulas?plazoVencido=true");
+        notificaciones.insertar(arbitros, EventoAviso.CEDULA_VENCIDA, titulo,
+                "Venció tu plazo para validar la cédula de " + partido
+                        + ". Aún puedes validarla; la Comisión de Arbitraje ya puede aprobarla.",
+                enlaceValidacion(evento.partidoId()));
+        return comision.size() + arbitros.size();
+    }
+
+    /**
+     * Cédula devuelta → aviso al capturista original si sigue activo y puede reabrirla; si no, a los perfiles
+     * con {@code partidos.cedula:CAPTURAR} en ámbito {@code LIGA} <b>[PROPUESTA]</b> (RF-123, DEC-231). Nunca
+     * copia las observaciones (RNF-012): se leen en la cédula.
+     *
+     * @return cuántos avisos se escribieron
+     */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int alDevolverCedula(CedulaDevuelta evento) {
+        List<UUID> destinatarios = evento.capturistaId() == null ? List.of()
+                : notificaciones.conPermiso(evento.ligaId(), List.of(evento.capturistaId()), PERMISO_CAPTURAR);
+        if (destinatarios.isEmpty()) {
+            // [PROPUESTA] DEC-231: el capturista ya no está activo o perdió el permiso; avisa a quien puede reabrirla.
+            destinatarios = notificaciones.usuariosDeLiga(evento.ligaId(), PERMISO_CAPTURAR);
+        }
+        String cuerpo = "El árbitro devolvió la cédula de " + partido(evento.ligaId(), evento.partidoId())
+                + " con observaciones. Revísalas, reábrela y vuelve a enviarla.";
+        notificaciones.insertar(destinatarios, EventoAviso.CEDULA_DEVUELTA, "Cédula devuelta", cuerpo,
+                "/app/partidos/" + evento.partidoId() + "/cedula");
+        return destinatarios.size();
     }
 
     /**
@@ -115,6 +176,16 @@ class OyenteAvisos {
         notificaciones.insertar(directivas, EventoAviso.PROGRAMACION_PUBLICADA, "Programación publicada", cuerpo,
                 "/app/programacion/jornadas");
         return directivas.size();
+    }
+
+    /** «Local vs Visitante (jornada N)», o «tu partido» si no se encuentra. */
+    private String partido(UUID ligaId, UUID partidoId) {
+        return notificaciones.datosPartido(ligaId, partidoId).map(OyenteAvisos::partido).orElse("tu partido");
+    }
+
+    /** Pantalla de validación del árbitro (F-27, DEC-232). */
+    private static String enlaceValidacion(UUID partidoId) {
+        return "/app/partidos/" + partidoId + "/validacion";
     }
 
     private static String partido(DatosPartido datos) {

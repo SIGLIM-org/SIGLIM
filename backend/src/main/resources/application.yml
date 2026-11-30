@@ -66,6 +66,11 @@ siglim:
       habilitada: true
       # [PROPUESTA] ADR-0009 §5: cada minuto. Pasa a EN_CURSO los partidos cuya hora ya llegó (RF-127).
       cron: "0 * * * * *"
+    plazo-cedulas:
+      habilitada: true
+      # [PROPUESTA] ADR-0009 §5: cada 5 minutos; marca plazo_vencido de las cédulas cuyo plazo ya pasó
+      # (RF-124, DEC-227). También corre al arrancar.
+      cron: "0 */5 * * * *"
   # Cobros automáticos al publicar la jornada (B-30, RF-136).
   tesoreria:
     cobros-automaticos:

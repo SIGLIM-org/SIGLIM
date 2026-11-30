@@ -14,6 +14,7 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
@@ -42,7 +43,9 @@ import mx.tecnm.morelia.siglim.partidos.CedulaRepository.PartidoCedula;
 import mx.tecnm.morelia.siglim.partidos.CedulaRepository.RegistroAlineable;
 import mx.tecnm.morelia.siglim.partidos.GuardarAlineacionesRequest.JugadorRequest;
 import mx.tecnm.morelia.siglim.partidos.eventos.CedulaAprobada;
+import mx.tecnm.morelia.siglim.partidos.eventos.CedulaDevuelta;
 import mx.tecnm.morelia.siglim.partidos.eventos.CedulaEnviada;
+import mx.tecnm.morelia.siglim.partidos.eventos.CedulaPlazoVencido;
 import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion.AlcanceAutorizacion;
@@ -831,6 +834,23 @@ class CedulaServiceTest {
     }
 
     @Test
+    @DisplayName("H-17.2 · DEC-230: la aprobación de la Comisión marca el plazo pero no publica CedulaPlazoVencido")
+    void comisionNoAvisaPlazoVencido() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, true);
+        comoComision();
+        given(cedulas.bloquearPartido(LIGA, PARTIDO)).willReturn(Optional.of(partido(EstadoPartido.EN_CURSO)));
+        given(cedulas.insertarResultadoDeCedula(any(), any(), anyInt(), anyInt(), any(), any(), anyBoolean(), any(), any()))
+                .willReturn(RESULTADO);
+
+        servicio.aprobar(CEDULA);
+
+        verify(cedulas).marcarPlazoVencido(CEDULA);
+        verify(eventos, never()).publishEvent(any(CedulaPlazoVencido.class));
+        verify(eventos).publishEvent(any(CedulaAprobada.class));
+        verify(eventos, times(1)).publishEvent(any(Object.class));
+    }
+
+    @Test
     @DisplayName("DEC-224: si la tarea ya marcó el plazo, la Comisión aprueba sin volver a marcarlo")
     void comisionConPlazoYaMarcado() {
         enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, true, true);
@@ -944,6 +964,20 @@ class CedulaServiceTest {
         EventoAuditoria auditado = eventoAuditado();
         assertThat(auditado.accion()).isEqualTo("DEVOLVER_CEDULA");
         assertThat(auditado.detalle()).containsExactly(Map.entry("partidoId", PARTIDO.toString()));
+    }
+
+    @Test
+    @DisplayName("H-17.2 · DEC-231: devolver publica CedulaDevuelta con el capturista y sin las observaciones, después de auditar")
+    void devolverPublicaEvento() {
+        enValidacion(EstadoCedula.PENDIENTE_VALIDACION, CAPTURISTA, false, false);
+        comoCentral();
+
+        servicio.devolver(CEDULA, new DevolverCedulaRequest("Falta el gol del minuto 80"));
+
+        InOrder orden = inOrder(cedulas, auditoria, eventos);
+        orden.verify(cedulas).devolver(CEDULA, "Falta el gol del minuto 80");
+        orden.verify(auditoria).registrar(any());
+        orden.verify(eventos).publishEvent(new CedulaDevuelta(LIGA, CEDULA, PARTIDO, CAPTURISTA));
     }
 
     @Test

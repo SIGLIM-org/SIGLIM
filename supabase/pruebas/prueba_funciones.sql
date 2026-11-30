@@ -126,4 +126,31 @@ SELECT prueba.verifica(
   (SELECT tiene_tutor_vigente AND tiene_consentimiento FROM siglim.requisitos_menor('21000000-0000-4000-8000-000000000002')),
   'VAL-025: requisitos_menor reconoce el consentimiento del tutor vigente');
 ROLLBACK;
+
+-- Destinatarios de avisos (H-17.2, DEC-231, DEC-233): perfil_activo dice si un perfil está activo aunque
+-- RLS no lo muestre a la sesión que publica el evento, sin devolver datos personales.
+SELECT prueba.verifica(
+  (SELECT bool_and(p.prosecdef) AND count(*) = 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'siglim' AND p.proname = 'perfil_activo'),
+  'DEC-233: perfil_activo es SECURITY DEFINER');
+SELECT prueba.verifica(
+  has_function_privilege('siglim_app', 'siglim.perfil_activo(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('siglim_publico', 'siglim.perfil_activo(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'siglim.perfil_activo(uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('authenticated', 'siglim.perfil_activo(uuid)', 'EXECUTE'),
+  'DEC-233: solo siglim_app ejecuta perfil_activo');
+
+BEGIN;
+UPDATE siglim.perfiles SET activo = false WHERE id = '30000000-0000-4000-8000-000000000009';   -- Tesorero
+SET LOCAL ROLE siglim_app;
+SELECT prueba.como('30000000-0000-4000-8000-000000000006');   -- Directiva B (ámbito CLUB)
+SELECT prueba.verifica((SELECT count(*) FROM siglim.perfiles WHERE id = '30000000-0000-4000-8000-000000000003') = 0,
+  'RNF-012: la directiva B no ve por RLS el perfil del Capturista');
+SELECT prueba.verifica(siglim.perfil_activo('30000000-0000-4000-8000-000000000003') IS TRUE,
+  'DEC-233: perfil_activo reconoce un perfil activo aunque RLS no lo muestre');
+SELECT prueba.verifica(siglim.perfil_activo('30000000-0000-4000-8000-000000000009') IS FALSE,
+  'DEC-233: perfil_activo distingue un perfil desactivado');
+SELECT prueba.verifica(siglim.perfil_activo(gen_random_uuid()) IS NULL,
+  'DEC-233: perfil_activo devuelve NULL si el perfil no existe');
+ROLLBACK;
 \o

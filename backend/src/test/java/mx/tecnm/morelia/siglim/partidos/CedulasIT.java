@@ -386,7 +386,7 @@ class CedulasIT extends BaseDatosPrueba {
 
             assertThat(jdbc.sql("SELECT evento || ' ' || enlace FROM siglim.notificaciones WHERE perfil_id = :perfil")
                     .param("perfil", arbitroPerfil).query(String.class).list())
-                    .containsExactly("CEDULA_PENDIENTE /app/partidos/" + escenario.partido());
+                    .as("DEC-232").containsExactly("CEDULA_PENDIENTE /app/partidos/" + escenario.partido() + "/validacion");
         } finally {
             // Como FechaIT: no deja árbitros que alteren los listados de ArbitrosIT.
             jdbc.sql("DELETE FROM siglim.designaciones WHERE partido_id = :partido")
