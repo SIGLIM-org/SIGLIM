@@ -1515,6 +1515,7 @@ la carpeta `registros` (§7, ADR-0013). Todas las respuestas llevan `Cache-Contr
 | --- | --- | --- | --- |
 | `POST /registros-jugador/{id}/documentos` | `archivo` + `tipoDocumentoId` | `201` sin `Location`, documento | `registros.documento:CREAR`, club del equipo |
 | `POST /documentos/{id}/reemplazo` | `archivo` | `201` sin `Location`, documento nuevo | `registros.documento:CREAR`, club del equipo |
+| `POST /expedientes/{id}/evidencias` · `GET /expedientes/{id}/evidencias` · `GET /expedientes/{id}/evidencias/{evidenciaId}/enlace` | Evidencias de un expediente (`multipart/form-data`: `archivo`); `201` sin `Location`. Detalle en §6.9 (B-18.1) | `disciplina.expediente:RESOLVER` (carga) · `disciplina.expediente:CONSULTAR` |
 | `GET /registros-jugador/{id}/requisitos` | — | `200` requisitos | `registros.registro:CONSULTAR`, club o persona del registro |
 | `GET /documentos/{id}/enlace` | — | `200 { url, expiraEn }` | `registros.documento:CONSULTAR`, club o persona del registro |
 | `POST /documentos/{id}/validacion` | JSON `{ decision, observaciones? }` | `200` documento | `registros.documento:VALIDAR`, club del equipo |
@@ -3019,7 +3020,8 @@ que lista RF-142 sigue pendiente, como indica §6.14 (avisar al capturista queda
 | `POST /expedientes/{id}/revision` | Iniciar revisión | `disciplina.expediente:RESOLVER` | RF-062 | N |
 | `GET /expedientes/{id}/propuesta-sancion?articuloId=` | Sanción sugerida por el artículo (no se guarda) | `disciplina.expediente:RESOLVER` | RF-061 | B |
 | `POST /expedientes/{id}/resoluciones` | `{ articuloId, fundamentos, sinSancion, sanciones: [ { tipo, sujeto, personaId\|equipoId\|clubId, partidos, puntos, monto, vigenteDesde, vigenteHasta } ] }` | `disciplina.expediente:RESOLVER` | RF-062 a RF-065 | N |
-| `POST /expedientes/{id}/evidencias` | Evidencia (§7) | `disciplina.expediente:RESOLVER` | RF-059 | B |
+| `POST /expedientes/{id}/evidencias` | Adjuntar evidencia (`multipart/form-data`: `archivo`); `201` sin `Location` (§7, B-18.1) | `disciplina.expediente:RESOLVER` | RF-059 | B |
+| `GET /expedientes/{id}/evidencias` · `GET /expedientes/{id}/evidencias/{evidenciaId}/enlace` | Evidencias del expediente y URL prefirmada de lectura (§7, B-18.1) | `disciplina.expediente:CONSULTAR` | RF-059 | B |
 | `GET /sanciones?vigente=true&sujeto=` | Lista de castigados | `disciplina.expediente:CONSULTAR` | RF-066 | B |
 | `POST /sanciones/{id}/publicacion` | Autorizar difusión | `disciplina.sancion:PUBLICAR` | RF-068 | B |
 | `POST /expedientes/{id}/recursos` · `POST /recursos/{id}/resolucion` | Recurso de inconformidad | `disciplina.recurso:*` | RF-067 | B |
@@ -3037,6 +3039,22 @@ columnas: `partidosSuspension` y `puntos` admiten de `1` a `32767` (`smallint`) 
 
 Las resoluciones son inmutables: no hay `PATCH` ni `PUT` sobre `resoluciones` ni `sanciones`
 (RF-065). Una corrección es una resolución nueva en instancia de recurso.
+
+**Evidencias (B-18.1, RF-059).** Filas de `documentos` con `expediente_id`, tipo `EVIDENCIA` y carpeta
+`evidencias` en S3. Las tres rutas exigen su permiso sobre la liga (`ObjetivoAutorizacion.deLiga()`):
+**[PROPUESTA]** solo el ámbito `LIGA` (Comisión Disciplinaria, Presidente) carga y consulta evidencias,
+porque pueden mostrar a terceros y el ERS no dice que el club o el jugador las vean; con el permiso en
+ámbito `CLUB` o `PROPIO` la respuesta es `404` (VAL-024). Orden de errores de la carga: `403 VAL-015`
+o `404` de ámbito → falta `archivo` (`400 VALIDACION`) → expediente inexistente en la liga (`404`) →
+temporada `CERRADA` (`409 RF-003`) → expediente `RESUELTO` o `CERRADO` (`409 RF-059`,
+**[PROPUESTA]**: admiten evidencias `ABIERTO`, `EN_REVISION` y `EN_RECURSO`) → archivo (`400` vacío,
+`413 ARCHIVO_DEMASIADO_GRANDE`, `415 TIPO_ARCHIVO_NO_PERMITIDO`). La carga bloquea el expediente
+(`FOR UPDATE`). La respuesta es `{ id, expedienteId, tipoMime, tamanoBytes, cargadoPor: { id, nombre },
+cargadoEn }`; el listado va de la más antigua a la más reciente, sin paginar. El enlace responde
+`{ url, expiraEn }` (60 s) y `404` si la evidencia no es de ese expediente. Auditoría en `M-09`, entidad
+`documentos`: `CARGAR_EVIDENCIA` con `{ expedienteId, tipoMime, tamanoBytes }` y `CONSULTAR_EVIDENCIA`
+con `{ expedienteId }`, nunca la URL, el bucket, la clave ni el SHA-256. Todas las respuestas llevan
+`Cache-Control: no-store`.
 
 ### 6.10 M-10 Competencias y fases finales (B)
 
