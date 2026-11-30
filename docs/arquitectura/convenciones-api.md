@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.37 · 29 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.38 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -86,6 +86,7 @@ Versión 5.37 · 29 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../
 | 5.35 | 27 de noviembre de 2026 | H-35.3: §6.11 `GET /publicaciones/pendientes` agrega el tipo `FECHA`: una fila por fecha de programación en `REVISION` (alguna jornada en revisión y ninguna en borrador), con `titulo` «Fecha N», `contexto` «temporada · N jornadas», `partidos` de todas sus jornadas y quien la envió al último; las jornadas de una fecha ya no se listan solas (DEC-175). |
 | 5.36 | 28 de noviembre de 2026 | H-17.1: §6.8 «Validación de la cédula y resultado oficial»: `POST /cedulas/{id}/aprobacion` (una sola ruta: el árbitro central vigente con `partidos.cedula:APROBAR`, o la Comisión con `:APROBAR_VENCIDA` y el plazo vencido `409 RF-124`; quien capturó `403 VAL-021`; otro árbitro `409 RF-123`; partido que ya no está en curso `409 RF-127`; oficialización atómica: cédula `APROBADA`, partido `FINALIZADO`, resultado con `origen = CEDULA`, auditoría y evento `CedulaAprobada`), `POST /cedulas/{id}/devolucion` (observaciones de 10 a 1000 caracteres, `400 RF-123`), `POST /cedulas/{id}/reapertura` y la bandeja `GET /cedulas?estado=&plazoVencido=` con `acciones`; plazo vencido efectivo; la consulta de la cédula acepta el ámbito `PROPIO` del árbitro designado; la cédula agrega `devueltaObservaciones`, `plazoVencido`, `aprobadaPor`, `aprobadaEn` y `aprobadaPorComision` (DEC-221 a DEC-226). |
 | 5.37 | 29 de noviembre de 2026 | H-17.2: §6.8 la tarea programada del plazo vencido: cada 5 min **[PROPUESTA]** y al arrancar, como el perfil Sistema, marca `plazo_vencido` de las cédulas `PENDIENTE_VALIDACION` cuyo plazo llegó con un solo `UPDATE` condicional (idempotente), audita `MARCAR_PLAZO_VENCIDO` y publica `CedulaPlazoVencido` (DEC-227 a DEC-229); la devolución limpia la marca (DEC-228) y publica `CedulaDevuelta`. §6.14: avisos `CEDULA_VENCIDA` (Comisión y árbitro central, DEC-230) y `CEDULA_DEVUELTA` (capturista, DEC-231); `CEDULA_PENDIENTE` enlaza a `/app/partidos/{partidoId}/validacion` (DEC-232); destinatarios fuera del ámbito de la sesión con `perfil_activo` (DEC-233). Sin endpoints nuevos. |
+| 5.38 | 30 de noviembre de 2026 | H-27.1: §6.8 el evento `CedulaAprobada` ya tiene oyente: `disciplina.AperturaExpedientes`, en la misma transacción. §6.9 «Apertura automática por incidencia» (sin endpoint): al aprobarse la cédula se abre un expediente `ABIERTO` con `origen = 'INCIDENCIA'` por cada incidencia cuyo tipo tiene `abreExpediente`, con los involucrados de la incidencia, `abiertoPor` = quien aprobó, folio **[PROPUESTA]** `EXP-<año de inicio de la temporada>-<consecutivo de 4 dígitos>` por liga (`siguiente_consecutivo_expediente`) y auditoría `ABRIR_EXPEDIENTE` sin la descripción; si falla, la aprobación se revierte (RF-057, RF-058, RN-046). |
 
 ## Índice
 
@@ -3005,8 +3006,8 @@ resultadoId, porComision, golesLocal, golesVisitante, porDefault }`; `DEVOLVER_C
 historial de la cédula, no a la auditoría.
 
 **Evento de dominio `CedulaAprobada(ligaId, cedulaId, partidoId, resultadoId, porComision)`.** Se
-publica dentro de la transacción, después de la auditoría. Lo escucharán H-18 (tabla) y H-27
-(expedientes); hoy no tiene oyente (ADR-0006). H-17.1 no agrega tipos de aviso: el de cédula devuelta
+publica dentro de la transacción, después de la auditoría. Lo escucha `disciplina.AperturaExpedientes`
+(H-27.1, §6.9) en la misma transacción; H-18 (tabla) lo escuchará después (ADR-0006). H-17.1 no agrega tipos de aviso: el de cédula devuelta
 que lista RF-142 sigue pendiente, como indica §6.14 (avisar al capturista queda anotado como mejora).
 
 ### 6.9 M-09 Disciplina
@@ -3039,6 +3040,19 @@ columnas: `partidosSuspension` y `puntos` admiten de `1` a `32767` (`smallint`) 
 
 Las resoluciones son inmutables: no hay `PATCH` ni `PUT` sobre `resoluciones` ni `sanciones`
 (RF-065). Una corrección es una resolución nueva en instancia de recurso.
+
+**Apertura automática por incidencia (H-27.1, RF-057, RF-058, RN-046).** No tiene endpoint: el oyente
+`AperturaExpedientes` escucha `CedulaAprobada` dentro de la transacción de la aprobación
+(`POST /cedulas/{id}/aprobacion`) y abre un expediente por cada incidencia de la cédula cuyo tipo tiene
+`abreExpediente` (aunque el tipo se haya desactivado después). Cada uno nace `ABIERTO`, con
+`origen = 'INCIDENCIA'`, la incidencia, la temporada del partido, la descripción de la incidencia y
+`abiertoPor` = quien aprobó; sus involucrados son los de la incidencia (no se copian). Folio
+**[PROPUESTA]** `EXP-<año de inicio de la temporada>-<consecutivo de 4 dígitos>`, consecutivo por liga y año
+con `siguiente_consecutivo_expediente` (el árbitro que aprueba no ve los expedientes por RLS). El historial
+guarda el motivo «Expediente abierto por una incidencia de la cédula aprobada» y se audita
+`ABRIR_EXPEDIENTE` (entidad `expedientes`) con `{ folio, origen, incidenciaId, cedulaId, partidoId,
+tipoIncidencia, involucrados }`, sin la descripción. Si la apertura falla, la aprobación completa se
+revierte (RNF-004).
 
 **Evidencias (B-18.1, RF-059).** Filas de `documentos` con `expediente_id`, tipo `EVIDENCIA` y carpeta
 `evidencias` en S3. Las tres rutas exigen su permiso sobre la liga (`ObjetivoAutorizacion.deLiga()`):
