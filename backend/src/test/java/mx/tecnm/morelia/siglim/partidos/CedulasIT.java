@@ -16,6 +16,11 @@ import mx.tecnm.morelia.siglim.compartido.contexto.AutenticacionSiglim;
 import mx.tecnm.morelia.siglim.compartido.contexto.MotivoOperacion;
 import mx.tecnm.morelia.siglim.compartido.error.RecursoNoEncontradoException;
 import mx.tecnm.morelia.siglim.compartido.error.ReglaNegocioException;
+import mx.tecnm.morelia.siglim.disciplina.EstadoExpediente;
+import mx.tecnm.morelia.siglim.disciplina.ExpedienteDto;
+import mx.tecnm.morelia.siglim.disciplina.ExpedientesService;
+import mx.tecnm.morelia.siglim.disciplina.FiltroExpedientes;
+import mx.tecnm.morelia.siglim.disciplina.ResolverExpedienteRequest;
 import mx.tecnm.morelia.siglim.partidos.GuardarAlineacionesRequest.JugadorRequest;
 import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
 import org.junit.jupiter.api.AfterEach;
@@ -37,7 +42,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@code tg_cedulas_validar}, {@code tg_alineaciones_validar} y {@code tg_cedula_en_captura} se comprueban
  * como última garantía. H-17.1: aprobación del central y de la Comisión con la oficialización del resultado
  * (RF-048, RF-125), devolución y reapertura, separación de funciones (VAL-021), bandeja y consulta del árbitro
- * (criterios 1 a 5 de H-17, DEC-221 a DEC-226).
+ * (criterios 1 a 5 de H-17, DEC-221 a DEC-226). H-27.1: la aprobación abre los expedientes de las incidencias
+ * cuyo tipo lo pide, con folio consecutivo aunque el árbitro no vea los expedientes por RLS (RF-057, RF-058).
  */
 class CedulasIT extends BaseDatosPrueba {
 
@@ -46,6 +52,9 @@ class CedulasIT extends BaseDatosPrueba {
 
     @Autowired
     private CedulaService servicio;
+
+    @Autowired
+    private ExpedientesService expedientes;
 
     @Autowired
     private MotivoOperacion motivoOperacion;
@@ -439,6 +448,146 @@ class CedulasIT extends BaseDatosPrueba {
 
         esperarError(() -> servicio.aprobar(cedula), "RF-123", HttpStatus.CONFLICT);
         assertThat(resultados(escenario.partido())).as("criterio 5: una sola versión").isEqualTo(1);
+        assertThat(expedientesDe(cedula)).as("RN-046: sin incidencias no se abre expediente").isEmpty();
+    }
+
+    // ── Apertura de expedientes (H-27.1) ────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("H-27 criterio 1 · RF-057 · RF-058 · RN-046: al aprobar, cada incidencia que lo pide abre un expediente ABIERTO con sus involucrados")
+    void aprobarAbreExpedientes() {
+        UUID cedula = abrirCedula(escenario);
+        alinearAmbos(cedula);
+        UUID jugador = persona(escenario.visitantePrimera());
+        UUID expulsion = registrarIncidencia(cedula, "EXPULSION", 75, "Agresión a un rival después de la jugada",
+                new RegistrarIncidenciaRequest.InvolucradoRequest(jugador, null),
+                new RegistrarIncidenciaRequest.InvolucradoRequest(null, escenario.equipoVisitante()));
+        registrarIncidencia(cedula, "AMONESTACION", 30, "Protesta reiterada al árbitro",
+                new RegistrarIncidenciaRequest.InvolucradoRequest(persona(escenario.localPrimera()), null));
+        UUID rina = registrarIncidencia(cedula, "EXPULSION", 88, "Riña entre jugadores al final del partido",
+                new RegistrarIncidenciaRequest.InvolucradoRequest(null, escenario.equipoLocal()));
+        servicio.guardarMarcador(cedula, new GuardarMarcadorRequest(2, 1, null, null, null));
+        servicio.enviar(cedula);
+        UUID central = designar(escenario.partido(), "CENTRAL");
+        iniciarSesion(central);
+
+        servicio.aprobar(cedula);
+
+        List<Map<String, Object>> abiertos = expedientesDe(cedula);
+        assertThat(abiertos).as("la amonestación no abre expediente (DEC-22)").hasSize(2);
+        assertThat(abiertos).extracting(fila -> fila.get("incidencia_id")).containsExactly(expulsion, rina);
+        assertThat(abiertos).allSatisfy(expediente -> {
+            assertThat(expediente.get("estado")).hasToString("ABIERTO");
+            assertThat(expediente.get("origen")).hasToString("INCIDENCIA");
+            assertThat(expediente.get("liga_id")).isEqualTo(LIGA);
+            assertThat(expediente.get("temporada_id")).isEqualTo(escenario.temporada());
+            assertThat(expediente.get("abierto_por")).as("quien aprobó la cédula").isEqualTo(central);
+            assertThat((String) expediente.get("folio")).matches("EXP-2035-\\d{4}");
+        });
+        assertThat(abiertos.getFirst().get("descripcion")).isEqualTo("Agresión a un rival después de la jugada");
+        int primero = Integer.parseInt(((String) abiertos.get(0).get("folio")).substring(9));
+        assertThat(abiertos.get(1).get("folio")).as("folio consecutivo en la liga")
+                .isEqualTo(String.format("EXP-2035-%04d", primero + 1));
+
+        UUID expediente = (UUID) abiertos.getFirst().get("id");
+        assertThat(jdbc.sql("""
+                        SELECT coalesce(persona_id, equipo_id) FROM siglim.incidencia_involucrados v
+                          JOIN siglim.expedientes x ON x.incidencia_id = v.incidencia_id
+                         WHERE x.id = :id
+                        """).param("id", expediente).query(UUID.class).list())
+                .as("RF-058: los involucrados son los de la incidencia")
+                .containsExactlyInAnyOrder(jugador, escenario.equipoVisitante());
+        assertThat(jdbc.sql("""
+                        SELECT coalesce(estado_anterior::text, '-') || ' ' || estado_nuevo || ' ' || motivo || ' '
+                               || (cambiado_por = :perfil)
+                          FROM siglim.expediente_estado_historial WHERE expediente_id = :id
+                        """).param("id", expediente).param("perfil", central).query(String.class).list())
+                .containsExactly("- ABIERTO " + "Expediente abierto por una incidencia de la cédula aprobada" + " true");
+        assertThat(jdbc.sql("""
+                        SELECT accion || ' ' || modulo || ' ' || (detalle ->> 'cedulaId') || ' '
+                               || (detalle ->> 'tipoIncidencia') || ' ' || (detalle ->> 'involucrados') || ' '
+                               || ((detalle -> 'descripcion') IS NOT NULL)
+                          FROM siglim.auditoria WHERE entidad = 'expedientes' AND entidad_id = :id
+                        """).param("id", expediente.toString()).query(String.class).list())
+                .containsExactly("ABRIR_EXPEDIENTE M-09 " + cedula + " EXPULSION 2 false");
+        assertThat(accionesAuditadas(cedula)).last().isEqualTo("APROBAR_CEDULA");
+    }
+
+    @Test
+    @DisplayName("H-27.2 · RF-058 · RF-062: la Comisión sanciona a un involucrado de la incidencia; a otro no, y el club del alineado ve el expediente")
+    void resolverExpedienteDeIncidencia() {
+        UUID cedula = abrirCedula(escenario);
+        alinearAmbos(cedula);
+        UUID jugador = persona(escenario.visitantePrimera());
+        registrarIncidencia(cedula, "EXPULSION", 75, "Agresión a un rival después de la jugada",
+                new RegistrarIncidenciaRequest.InvolucradoRequest(jugador, null));
+        servicio.guardarMarcador(cedula, new GuardarMarcadorRequest(2, 1, null, null, null));
+        servicio.enviar(cedula);
+        iniciarSesion(designar(escenario.partido(), "CENTRAL"));
+        servicio.aprobar(cedula);
+        UUID expediente = (UUID) expedientesDe(cedula).getFirst().get("id");
+        UUID articulo = jdbc.sql("""
+                        INSERT INTO siglim.articulos (liga_id, numero, descripcion, tipo_sancion, sujeto, partidos_suspension)
+                        VALUES (:liga, :numero, 'Juego brusco grave', 'SUSPENSION_PARTIDOS', 'JUGADOR', 2) RETURNING id
+                        """).param("liga", LIGA).param("numero", "P-" + ThreadLocalRandom.current().nextInt(1_000_000))
+                .query(UUID.class).single();
+        iniciarSesion(perfilConRol("COMISION_DISCIPLINARIA"));
+        ExpedienteDto enRevision = expedientes.iniciarRevision(expediente);
+        assertThat(enRevision.involucrados()).extracting(ExpedienteDto.InvolucradoDto::personaId).containsExactly(jugador);
+        assertThat(enRevision.incidencia().tipo().codigo()).isEqualTo("EXPULSION");
+        assertThat(enRevision.partido().id()).isEqualTo(escenario.partido());
+
+        esperarError(() -> expedientes.resolver(expediente, new ResolverExpedienteRequest(articulo,
+                "Entrada con fuerza excesiva acreditada.", false, List.of(new ResolverExpedienteRequest.SancionRequest(
+                        null, null, persona(escenario.localPrimera()), null, null, null, null, null, null, null)))),
+                "RF-058", HttpStatus.UNPROCESSABLE_CONTENT);
+        ExpedienteDto resuelto = expedientes.resolver(expediente, new ResolverExpedienteRequest(articulo,
+                "Entrada con fuerza excesiva acreditada.", false, List.of(new ResolverExpedienteRequest.SancionRequest(
+                        null, null, jugador, null, null, null, null, null, null, null))));
+        assertThat(resuelto.estado()).isEqualTo(EstadoExpediente.RESUELTO);
+        assertThat(resuelto.resoluciones().getFirst().sanciones().getFirst().partidos()).isEqualTo(2);
+
+        UUID clubVisitante = jdbc.sql("SELECT club_id FROM siglim.equipos WHERE id = :id")
+                .param("id", escenario.equipoVisitante()).query(UUID.class).single();
+        iniciarSesion(directivaDe(clubVisitante));
+        assertThat(expedientes.listar(new FiltroExpedientes(null, escenario.temporada(), 0, 20)).contenido())
+                .as("ADR-0007: el club del jugador alineado e involucrado ve el expediente").hasSize(1);
+        assertThat(expedientes.consultar(expediente).acciones()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("H-27.1 · RF-057: el folio sigue al mayor de la liga aunque el árbitro no vea los expedientes por RLS")
+    void folioSigueAlMayorDeLaLiga() {
+        UUID cedula = abrirCedula(escenario);
+        alinearAmbos(cedula);
+        UUID expulsion = registrarIncidencia(cedula, "EXPULSION", 75, "Agresión a un rival después de la jugada",
+                new RegistrarIncidenciaRequest.InvolucradoRequest(null, escenario.equipoVisitante()));
+        servicio.guardarMarcador(cedula, new GuardarMarcadorRequest(2, 1, null, null, null));
+        servicio.enviar(cedula);
+        UUID central = designar(escenario.partido(), "CENTRAL");
+        int siguiente = jdbc.sql("SELECT siglim.siguiente_consecutivo_expediente(:liga, 'EXP-2035-')")
+                .param("liga", LIGA).query(Integer.class).single();
+        String manual = String.format("EXP-2035-%04d", siguiente + 5);
+        iniciarSesionComoAdministrador();
+        enTransaccion(() -> {
+            motivoOperacion.fijar("Expediente manual de la prueba");
+            jdbc.sql("""
+                            INSERT INTO siglim.expedientes (liga_id, temporada_id, folio, origen, estado)
+                            VALUES (:liga, :temporada, :folio, 'MANUAL', 'ABIERTO')
+                            """).param("liga", LIGA).param("temporada", escenario.temporada())
+                    .param("folio", manual).update();
+        });
+        iniciarSesion(central);
+        enTransaccion(() -> assertThat(jdbc.sql("SELECT count(*) FROM siglim.expedientes WHERE folio = :folio")
+                .param("folio", manual).query(Integer.class).single())
+                .as("RLS: el árbitro (ámbito PROPIO) no ve el expediente manual").isZero());
+
+        servicio.aprobar(cedula);
+
+        assertThat(expedientesDe(cedula)).singleElement().satisfies(expediente -> {
+            assertThat(expediente.get("incidencia_id")).isEqualTo(expulsion);
+            assertThat(expediente.get("folio")).isEqualTo(String.format("EXP-2035-%04d", siguiente + 6));
+        });
     }
 
     @Test
@@ -764,6 +913,26 @@ class CedulasIT extends BaseDatosPrueba {
                 .param("id", registro).query(UUID.class).single();
     }
 
+    /** Registra la incidencia con el servicio (cédula en captura) y devuelve su identificador. */
+    private UUID registrarIncidencia(UUID cedula, String tipo, int minuto, String descripcion,
+            RegistrarIncidenciaRequest.InvolucradoRequest... involucrados) {
+        servicio.registrarIncidencia(cedula, new RegistrarIncidenciaRequest(tipoIncidencia(tipo), minuto, descripcion,
+                List.of(involucrados)));
+        return jdbc.sql("SELECT id FROM siglim.incidencias WHERE cedula_id = :cedula AND descripcion = :descripcion")
+                .param("cedula", cedula).param("descripcion", descripcion).query(UUID.class).single();
+    }
+
+    /** Expedientes abiertos por las incidencias de la cédula, en el orden de su folio (H-27.1). */
+    private List<Map<String, Object>> expedientesDe(UUID cedula) {
+        return jdbc.sql("""
+                        SELECT x.id, x.liga_id, x.temporada_id, x.folio, x.origen::text AS origen, x.incidencia_id,
+                               x.estado::text AS estado, x.descripcion, x.abierto_por
+                          FROM siglim.expedientes x JOIN siglim.incidencias i ON i.id = x.incidencia_id
+                         WHERE i.cedula_id = :cedula
+                         ORDER BY x.folio
+                        """).param("cedula", cedula).query().listOfRows();
+    }
+
     private long tipoIncidencia(String codigo) {
         return jdbc.sql("SELECT id FROM siglim.tipos_incidencia WHERE liga_id = :liga AND codigo = :codigo")
                 .param("liga", LIGA).param("codigo", codigo).query(Long.class).single();
@@ -944,6 +1113,16 @@ class CedulasIT extends BaseDatosPrueba {
     }
 
     private UUID perfilConRol(String codigoRol) {
+        UUID perfil = perfilSinRol(codigoRol);
+        jdbc.sql("""
+                        INSERT INTO siglim.asignaciones_rol (perfil_id, rol_id, liga_id, ambito)
+                        SELECT :perfil, r.id, r.liga_id, 'LIGA' FROM siglim.roles r WHERE r.codigo = :rol
+                        """).param("perfil", perfil).param("rol", codigoRol).update();
+        return perfil;
+    }
+
+    /** Perfil con cuenta de Supabase y sin asignaciones; {@code codigoRol} solo nombra el perfil. */
+    private UUID perfilSinRol(String codigoRol) {
         UUID usuarioAuth = UUID.randomUUID();
         jdbc.sql("INSERT INTO auth.users (id, email, aud, role) VALUES (:id, :correo, 'authenticated', 'authenticated')")
                 .param("id", usuarioAuth).param("correo", usuarioAuth + "@prueba.mx").update();
@@ -953,10 +1132,16 @@ class CedulasIT extends BaseDatosPrueba {
                         """)
                 .param("usuario", usuarioAuth).param("nombre", codigoRol + " de prueba")
                 .param("correo", usuarioAuth + "@prueba.mx").query(UUID.class).single();
+        return perfil;
+    }
+
+    /** Perfil con el rol DIRECTIVA_CLUB en ámbito CLUB de ese club. */
+    private UUID directivaDe(UUID club) {
+        UUID perfil = perfilSinRol("DIRECTIVA_CLUB");
         jdbc.sql("""
-                        INSERT INTO siglim.asignaciones_rol (perfil_id, rol_id, liga_id, ambito)
-                        SELECT :perfil, r.id, r.liga_id, 'LIGA' FROM siglim.roles r WHERE r.codigo = :rol
-                        """).param("perfil", perfil).param("rol", codigoRol).update();
+                        INSERT INTO siglim.asignaciones_rol (perfil_id, rol_id, liga_id, ambito, club_id)
+                        SELECT :perfil, r.id, r.liga_id, 'CLUB', :club FROM siglim.roles r WHERE r.codigo = 'DIRECTIVA_CLUB'
+                        """).param("perfil", perfil).param("club", club).update();
         return perfil;
     }
 

@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { ClipboardList, Flag, PencilLine, UserCheck } from 'lucide-react'
+import { ClipboardCheck, ClipboardList, Flag, PencilLine, UserCheck } from 'lucide-react'
 import { clasesBoton } from '@/components/ui/estilosBoton'
 import { Insignia } from '@/components/ui/Insignia'
 import { EDITAR_DESIGNACION } from '@/features/arbitraje/designaciones/permisos'
@@ -16,6 +16,7 @@ type Props = {
  * Árbitros designados y estado de la cédula (F-25, UI-010). Solo lo que guarda el sistema: el club
  * que presenta a cada árbitro y su designación son de H-14 (D-02), y la captura, de F-26. Con
  * `arbitraje.designacion:EDITAR`, «Designar árbitros» abre la jornada del partido en F-24 (DEC-211).
+ * Con una cédula enviada, quien la valida tiene «Ver validación» (F-27, H-17.3, DEC-234).
  */
 export function PestanaResumenPartido({ partido }: Props) {
   const cedula = partido.cedula ? (estadoCedula[partido.cedula.estado] ?? null) : null
@@ -72,14 +73,27 @@ export function PestanaResumenPartido({ partido }: Props) {
               : 'La cédula se abre cuando el partido está en curso.'}
           </p>
         )}
-        {(partido.cedula || partido.estado === 'EN_CURSO') && (
-          <ConPermiso permiso="partidos.cedula:CAPTURAR">
-            <Link to={`/app/partidos/${partido.id}/cedula`} className={`${clasesBoton('secundario')} mt-4 w-full sm:w-auto`}>
-              <PencilLine aria-hidden="true" className="size-4 shrink-0" />
-              {partido.cedula ? 'Abrir la captura' : 'Capturar cédula'}
-            </Link>
-          </ConPermiso>
-        )}
+        <div className="flex flex-col gap-2 empty:hidden sm:flex-row sm:flex-wrap [&:not(:empty)]:mt-4">
+          {(partido.cedula || partido.estado === 'EN_CURSO') && (
+            <ConPermiso permiso="partidos.cedula:CAPTURAR">
+              <Link to={`/app/partidos/${partido.id}/cedula`} className={`${clasesBoton('secundario')} w-full sm:w-auto`}>
+                <PencilLine aria-hidden="true" className="size-4 shrink-0" />
+                {partido.cedula ? 'Abrir la captura' : 'Capturar cédula'}
+              </Link>
+            </ConPermiso>
+          )}
+          {partido.cedula && partido.cedula.estado !== 'EN_CAPTURA' && (
+            <ConPermiso permiso={['partidos.cedula:APROBAR', 'partidos.cedula:APROBAR_VENCIDA']}>
+              <Link
+                to={`/app/partidos/${partido.id}/validacion`}
+                className={`${clasesBoton('secundario')} w-full sm:w-auto`}
+              >
+                <ClipboardCheck aria-hidden="true" className="size-4 shrink-0" />
+                Ver validación
+              </Link>
+            </ConPermiso>
+          )}
+        </div>
       </section>
     </div>
   )

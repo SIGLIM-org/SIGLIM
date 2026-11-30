@@ -51,6 +51,11 @@ function cedula(cambios: Partial<Cedula> = {}): Cedula {
     observaciones: null,
     enviadaEn: null,
     plazoVenceEn: null,
+    devueltaObservaciones: null,
+    plazoVencido: false,
+    aprobadaPor: null,
+    aprobadaEn: null,
+    aprobadaPorComision: false,
     ...cambios,
   }
 }
@@ -289,6 +294,58 @@ describe('PantallaCapturaCedula (F-26, H-16.3)', () => {
     await usuario.click(await screen.findByRole('button', { name: 'Enviar a validación' }))
 
     expect(await screen.findByRole('heading', { name: 'Falta 1 dato obligatorio para enviar' })).toBeInTheDocument()
+  })
+
+  it('H-17.3 · DEC-241: devuelta muestra las observaciones del árbitro y «Reabrir para corregir» la deja editable', async () => {
+    const usuario = userEvent.setup()
+    const devuelta = { ...COMPLETA, estado: 'DEVUELTA' as const, devueltaObservaciones: 'Falta el gol del local en el minuto 80' }
+    responder(devuelta)
+    post.mockResolvedValue({ ...devuelta, estado: 'EN_CAPTURA' })
+    montar()
+
+    expect(await screen.findByText('El árbitro devolvió la cédula con estas observaciones:')).toBeInTheDocument()
+    expect(screen.getByText('Falta el gol del local en el minuto 80')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Guardar alineaciones' })).not.toBeInTheDocument()
+
+    await usuario.click(screen.getByRole('button', { name: 'Reabrir para corregir' }))
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith('cedulas/c1/reapertura', {}))
+    expect(await screen.findByRole('button', { name: 'Enviar a validación' })).toBeInTheDocument()
+    expect(screen.getByText('Observaciones del árbitro por corregir')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Halcones' })).getByRole('checkbox', { name: 'Ana López' })).toBeEnabled()
+  })
+
+  it('H-17.3 · DEC-239: si otro ya la reabrió, el 409 RF-123 se muestra y se vuelve a pedir la cédula', async () => {
+    const usuario = userEvent.setup()
+    responder({ ...COMPLETA, estado: 'DEVUELTA', devueltaObservaciones: 'Falta el gol del local' })
+    post.mockRejectedValue(new ApiError({ title: 'Conflicto', status: 409, codigo: 'RF-123', detail: 'Solo se reabre una cédula devuelta.' }))
+    montar()
+
+    await usuario.click(await screen.findByRole('button', { name: 'Reabrir para corregir' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Solo se reabre una cédula devuelta.')
+    await waitFor(() => expect(get.mock.calls.filter(([ruta]) => ruta === 'partidos/p1/cedula').length).toBeGreaterThan(1))
+  })
+
+  it('H-17.3 · DEC-241: en captura tras reabrir, las observaciones siguen a la vista', async () => {
+    responder({ ...COMPLETA, devueltaObservaciones: 'Falta el gol del local en el minuto 80' })
+    montar()
+
+    expect(await screen.findByText('Observaciones del árbitro por corregir')).toBeInTheDocument()
+    expect(screen.getByText('Falta el gol del local en el minuto 80')).toBeInTheDocument()
+  })
+
+  it('H-17.3 · DEC-241: pendiente con el plazo vencido avisa que la Comisión ya puede aprobarla', async () => {
+    responder({
+      ...COMPLETA,
+      estado: 'PENDIENTE_VALIDACION',
+      enviadaEn: '2031-03-09T12:00:00-06:00',
+      plazoVenceEn: '2031-03-11T12:00:00-06:00',
+      plazoVencido: true,
+    })
+    montar()
+
+    expect(await screen.findByText(/Venció el plazo del árbitro; la Comisión de Arbitraje ya puede aprobarla\./)).toBeInTheDocument()
   })
 
   it('VAL-015: sin partidos.cedula:CAPTURAR muestra la página 403 sin pedir la cédula', () => {

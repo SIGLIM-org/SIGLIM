@@ -140,4 +140,64 @@ describe('ModalMotivo', () => {
 
     expect(screen.getByLabelText(/Motivo/)).toHaveAttribute('maxlength', '500')
   })
+
+  it('H-17.3: avisa al cambiar el texto para que se borre el error del backend', async () => {
+    const onCambiar = vi.fn()
+    render(
+      <ModalMotivo
+        abierto
+        titulo="Devolver la cédula"
+        descripcion="Efecto"
+        error="Las observaciones deben tener de 10 a 1000 caracteres."
+        onCambiar={onCambiar}
+        onConfirmar={vi.fn()}
+        onCancelar={vi.fn()}
+      />,
+    )
+
+    await userEvent.type(screen.getByLabelText(/Motivo/), 'a')
+
+    expect(onCambiar).toHaveBeenCalledTimes(1)
+  })
+
+  it('H-17.3: acepta otro máximo y otra etiqueta del campo', async () => {
+    const onConfirmar = vi.fn()
+    render(
+      <ModalMotivo
+        abierto
+        titulo="Devolver la cédula"
+        descripcion="La cédula vuelve al capturista."
+        etiquetaCampo="Observaciones para el capturista"
+        maximo={1000}
+        onConfirmar={onConfirmar}
+        onCancelar={vi.fn()}
+      />,
+    )
+
+    const campo = screen.getByLabelText(/Observaciones para el capturista/)
+    expect(campo).toHaveAttribute('maxlength', '1000')
+    expect(screen.getByText('0/1000')).toBeInTheDocument()
+
+    await userEvent.type(campo, 'corto')
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    expect(onConfirmar).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Escribe al menos 10 caracteres.')
+  })
+
+  it('H-17.3 · DEC-239: muestra el error del backend en el campo', () => {
+    render(
+      <ModalMotivo
+        abierto
+        titulo="Devolver la cédula"
+        descripcion="Efecto"
+        error="Las observaciones deben tener de 10 a 1000 caracteres."
+        onConfirmar={vi.fn()}
+        onCancelar={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Las observaciones deben tener de 10 a 1000 caracteres.')
+    expect(screen.getByLabelText(/Motivo/)).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText(/Motivo/)).toHaveAccessibleDescription(/Las observaciones deben tener/)
+  })
 })
