@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.38 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.39 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -87,6 +87,7 @@ Versión 5.38 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../
 | 5.36 | 28 de noviembre de 2026 | H-17.1: §6.8 «Validación de la cédula y resultado oficial»: `POST /cedulas/{id}/aprobacion` (una sola ruta: el árbitro central vigente con `partidos.cedula:APROBAR`, o la Comisión con `:APROBAR_VENCIDA` y el plazo vencido `409 RF-124`; quien capturó `403 VAL-021`; otro árbitro `409 RF-123`; partido que ya no está en curso `409 RF-127`; oficialización atómica: cédula `APROBADA`, partido `FINALIZADO`, resultado con `origen = CEDULA`, auditoría y evento `CedulaAprobada`), `POST /cedulas/{id}/devolucion` (observaciones de 10 a 1000 caracteres, `400 RF-123`), `POST /cedulas/{id}/reapertura` y la bandeja `GET /cedulas?estado=&plazoVencido=` con `acciones`; plazo vencido efectivo; la consulta de la cédula acepta el ámbito `PROPIO` del árbitro designado; la cédula agrega `devueltaObservaciones`, `plazoVencido`, `aprobadaPor`, `aprobadaEn` y `aprobadaPorComision` (DEC-221 a DEC-226). |
 | 5.37 | 29 de noviembre de 2026 | H-17.2: §6.8 la tarea programada del plazo vencido: cada 5 min **[PROPUESTA]** y al arrancar, como el perfil Sistema, marca `plazo_vencido` de las cédulas `PENDIENTE_VALIDACION` cuyo plazo llegó con un solo `UPDATE` condicional (idempotente), audita `MARCAR_PLAZO_VENCIDO` y publica `CedulaPlazoVencido` (DEC-227 a DEC-229); la devolución limpia la marca (DEC-228) y publica `CedulaDevuelta`. §6.14: avisos `CEDULA_VENCIDA` (Comisión y árbitro central, DEC-230) y `CEDULA_DEVUELTA` (capturista, DEC-231); `CEDULA_PENDIENTE` enlaza a `/app/partidos/{partidoId}/validacion` (DEC-232); destinatarios fuera del ámbito de la sesión con `perfil_activo` (DEC-233). Sin endpoints nuevos. |
 | 5.38 | 30 de noviembre de 2026 | H-27.1: §6.8 el evento `CedulaAprobada` ya tiene oyente: `disciplina.AperturaExpedientes`, en la misma transacción. §6.9 «Apertura automática por incidencia» (sin endpoint): al aprobarse la cédula se abre un expediente `ABIERTO` con `origen = 'INCIDENCIA'` por cada incidencia cuyo tipo tiene `abreExpediente`, con los involucrados de la incidencia, `abiertoPor` = quien aprobó, folio **[PROPUESTA]** `EXP-<año de inicio de la temporada>-<consecutivo de 4 dígitos>` por liga (`siguiente_consecutivo_expediente`) y auditoría `ABRIR_EXPEDIENTE` sin la descripción; si falla, la aprobación se revierte (RF-057, RF-058, RN-046). |
+| 5.39 | 30 de noviembre de 2026 | B-18.1: §6.9 evidencias del expediente: `POST /expedientes/{id}/evidencias` (`multipart/form-data`: `archivo`; `201` sin `Location`; `disciplina.expediente:RESOLVER`), `GET /expedientes/{id}/evidencias` y `GET /expedientes/{id}/evidencias/{evidenciaId}/enlace` (URL prefirmada de 60 s; `disciplina.expediente:CONSULTAR`), con `Cache-Control: no-store`. **[PROPUESTA]** solo el ámbito `LIGA` carga y consulta (`CLUB` o `PROPIO` responde `404`) y solo admiten evidencias los expedientes `ABIERTO`, `EN_REVISION` y `EN_RECURSO` (`409 RF-059`); temporada cerrada `409 RF-003`; `400`, `413` y `415` del almacenamiento. Auditoría `CARGAR_EVIDENCIA` y `CONSULTAR_EVIDENCIA` en `M-09` sin URL ni datos de S3 (RF-059, RNF-018). |
 
 ## Índice
 
@@ -1516,7 +1517,6 @@ la carpeta `registros` (§7, ADR-0013). Todas las respuestas llevan `Cache-Contr
 | --- | --- | --- | --- |
 | `POST /registros-jugador/{id}/documentos` | `archivo` + `tipoDocumentoId` | `201` sin `Location`, documento | `registros.documento:CREAR`, club del equipo |
 | `POST /documentos/{id}/reemplazo` | `archivo` | `201` sin `Location`, documento nuevo | `registros.documento:CREAR`, club del equipo |
-| `POST /expedientes/{id}/evidencias` · `GET /expedientes/{id}/evidencias` · `GET /expedientes/{id}/evidencias/{evidenciaId}/enlace` | Evidencias de un expediente (`multipart/form-data`: `archivo`); `201` sin `Location`. Detalle en §6.9 (B-18.1) | `disciplina.expediente:RESOLVER` (carga) · `disciplina.expediente:CONSULTAR` |
 | `GET /registros-jugador/{id}/requisitos` | — | `200` requisitos | `registros.registro:CONSULTAR`, club o persona del registro |
 | `GET /documentos/{id}/enlace` | — | `200 { url, expiraEn }` | `registros.documento:CONSULTAR`, club o persona del registro |
 | `POST /documentos/{id}/validacion` | JSON `{ decision, observaciones? }` | `200` documento | `registros.documento:VALIDAR`, club del equipo |
