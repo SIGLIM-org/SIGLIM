@@ -11,6 +11,7 @@ import { clavesExpedientes, useExpediente, useIniciarRevision } from '@/features
 import { estadoExpediente, origenExpediente } from '@/features/disciplina/expedientes/etiquetas'
 import { HistorialResoluciones } from '@/features/disciplina/expedientes/HistorialResoluciones'
 import { ResumenIncidencia } from '@/features/disciplina/expedientes/ResumenIncidencia'
+import { SeccionEvidencias } from '@/features/disciplina/expedientes/SeccionEvidencias'
 import type { Expediente } from '@/features/disciplina/expedientes/tipos'
 import { ConPermiso } from '@/features/seguridad/ConPermiso'
 import { formatearFechaHora } from '@/features/temporadas/fechas'
@@ -78,7 +79,7 @@ function DetalleExpediente() {
 }
 
 /**
- * Expediente con su origen, involucrados y resoluciones, y la acción que su estado y la sesión permiten
+ * Expediente con su origen, involucrados, resoluciones y evidencias (B-18.2), y la acción que su estado y la sesión permiten
  * (RF-062): «Iniciar revisión» en un expediente abierto, «Resolver» en uno en revisión (va a F-31).
  */
 function ContenidoExpediente({ expediente }: { expediente: Expediente }) {
@@ -182,6 +183,8 @@ function ContenidoExpediente({ expediente }: { expediente: Expediente }) {
           </section>
         )}
       </div>
+
+      <SeccionEvidencias expediente={expediente} />
     </div>
   )
 }

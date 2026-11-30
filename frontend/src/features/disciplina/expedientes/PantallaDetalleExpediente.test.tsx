@@ -25,7 +25,13 @@ vi.mock('@/lib/api/cliente', () => ({ api: { get, post } }))
 vi.mock('@/features/seguridad/ProveedorSesionActual', () => ({ useSesionActual: () => sesion }))
 
 function montar(datos: Expediente | ApiError) {
-  get.mockImplementation(() => (datos instanceof ApiError ? Promise.reject(datos) : Promise.resolve(datos)))
+  get.mockImplementation((ruta: string) =>
+    ruta.endsWith('/evidencias')
+      ? Promise.resolve([])
+      : datos instanceof ApiError
+        ? Promise.reject(datos)
+        : Promise.resolve(datos),
+  )
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   const router = createMemoryRouter(
     [{ path: '/app/disciplina/expedientes/:expedienteId', element: <PantallaDetalleExpediente /> }],

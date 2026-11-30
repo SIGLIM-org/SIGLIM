@@ -120,3 +120,20 @@ export type ResolverExpedientePeticion = {
   sinSancion: boolean
   sanciones: SancionPeticion[]
 }
+
+/** Evidencia de `GET /expedientes/{id}/evidencias` (B-18.1, RF-059): nunca trae datos de S3. */
+export type Evidencia = {
+  id: string
+  expedienteId: string
+  /** Detectado por la firma del archivo: `image/jpeg`, `image/png`, `image/webp` o `application/pdf`. */
+  tipoMime: string
+  tamanoBytes: number
+  cargadoPor: { id: string; nombre: string | null }
+  cargadoEn: string
+}
+
+/** `GET /expedientes/{id}/evidencias/{evidenciaId}/enlace`: URL prefirmada de 60 s que nunca se guarda (RNF-018). */
+export type EnlaceEvidencia = {
+  url: string
+  expiraEn: string
+}
