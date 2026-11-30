@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { Link } from 'react-router'
-import { ArrowRight, CalendarX2, ClipboardList, Flag, MapPin } from 'lucide-react'
+import { ArrowRight, CalendarX2, ClipboardCheck, ClipboardList, Eye, Flag, MapPin } from 'lucide-react'
 import { clasesBoton } from '@/components/ui/estilosBoton'
 import { Insignia } from '@/components/ui/Insignia'
 import { etiquetaFuncion, nombrePartido } from '@/features/arbitraje/designaciones/etiquetas'
@@ -18,13 +18,17 @@ type Props = {
 
 /**
  * Un partido de «Mis designaciones» (DEC-212): cuándo y dónde, la función, el estado del partido
- * (un cancelado dice que no se juega) y el de la cédula, con el enlace al detalle (F-25).
+ * (un cancelado dice que no se juega) y el de la cédula, con el enlace al detalle (F-25). Con cédula,
+ * enlaza a su validación (F-27, H-17.3, DEC-234): «Validar cédula» si es central y está pendiente;
+ * «Ver cédula» en otro caso. El backend vuelve a decidir si puede validarla (DEC-235).
  */
 export function ElementoMiDesignacion({ designacion }: Props) {
   const id = useId()
   const { partido, funcion, cedula } = designacion
   const cancelado = partido.estado === 'CANCELADO'
   const estadoDeCedula = cedula ? estadoCedula[cedula.estado] : undefined
+  const rutaValidacion = `/app/partidos/${encodeURIComponent(partido.id)}/validacion`
+  const porValidar = funcion === 'CENTRAL' && cedula?.estado === 'PENDIENTE_VALIDACION'
 
   return (
     <article aria-labelledby={`${id}-titulo`} className="flex flex-col gap-3 p-4">
@@ -82,14 +86,30 @@ export function ElementoMiDesignacion({ designacion }: Props) {
         ) : (
           <p className="text-body-sm text-text-muted">Sin cédula abierta</p>
         )}
-        <Link
-          to={`/app/partidos/${encodeURIComponent(partido.id)}`}
-          aria-label={`Ver partido ${nombrePartido(partido)}`}
-          className={`${clasesBoton('secundario')} w-full sm:w-auto`}
-        >
-          Ver partido
-          <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-        </Link>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {cedula && (
+            <Link
+              to={rutaValidacion}
+              aria-label={porValidar ? `Validar cédula de ${nombrePartido(partido)}` : `Ver cédula de ${nombrePartido(partido)}`}
+              className={`${clasesBoton(porValidar ? 'primario' : 'secundario')} w-full sm:w-auto`}
+            >
+              {porValidar ? (
+                <ClipboardCheck aria-hidden="true" className="size-4 shrink-0" />
+              ) : (
+                <Eye aria-hidden="true" className="size-4 shrink-0" />
+              )}
+              {porValidar ? 'Validar cédula' : 'Ver cédula'}
+            </Link>
+          )}
+          <Link
+            to={`/app/partidos/${encodeURIComponent(partido.id)}`}
+            aria-label={`Ver partido ${nombrePartido(partido)}`}
+            className={`${clasesBoton('secundario')} w-full sm:w-auto`}
+          >
+            Ver partido
+            <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+          </Link>
+        </div>
       </div>
     </article>
   )

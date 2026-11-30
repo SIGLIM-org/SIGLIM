@@ -21,6 +21,14 @@ type Props = {
   varianteConfirmar?: 'primario' | 'destructivo'
   /** Mantiene el modal abierto con «Confirmar» en espera mientras se guarda. */
   procesando?: boolean
+  /** Máximo de caracteres del campo; por omisión {@link MAXIMO_MOTIVO}. */
+  maximo?: number
+  /** Etiqueta del campo; por omisión «Motivo». */
+  etiquetaCampo?: string
+  /** Error del backend sobre el campo (p. ej. un `400`); se muestra en el campo con `role="alert"`. */
+  error?: string | null
+  /** Avisa que el usuario cambió el texto, p. ej. para borrar el `error` del backend. */
+  onCambiar?: () => void
   /** Recibe el motivo ya recortado. */
   onConfirmar: (motivo: string) => void
   onCancelar: () => void
@@ -39,6 +47,10 @@ export function ModalMotivo({
   etiquetaConfirmar = 'Confirmar',
   varianteConfirmar = 'primario',
   procesando = false,
+  maximo = MAXIMO_MOTIVO,
+  etiquetaCampo = 'Motivo',
+  error = null,
+  onCambiar,
   onConfirmar,
   onCancelar,
 }: Props) {
@@ -74,6 +86,9 @@ export function ModalMotivo({
 
   const longitud = motivo.trim().length
   const motivoValido = longitud >= MINIMO_MOTIVO
+  const errorLocal = mostrarError && !motivoValido
+  const errorBackend = !errorLocal && Boolean(error)
+  const invalido = errorLocal || errorBackend
 
   const confirmar = (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault()
@@ -112,30 +127,38 @@ export function ModalMotivo({
 
           <div className="flex flex-col gap-1">
             <label htmlFor={idCampo} className="text-label-md">
-              Motivo <span className="text-error" aria-hidden="true">*</span>
+              {etiquetaCampo} <span className="text-error" aria-hidden="true">*</span>
             </label>
             <textarea
               id={idCampo}
               value={motivo}
               required
               rows={4}
-              maxLength={MAXIMO_MOTIVO}
-              aria-invalid={mostrarError && !motivoValido}
-              aria-describedby={
-                mostrarError && !motivoValido ? `${idError} ${idAyuda}` : idAyuda
-              }
-              onChange={(evento) => setMotivo(evento.target.value)}
+              maxLength={maximo}
+              aria-invalid={invalido}
+              aria-describedby={invalido ? `${idError} ${idAyuda}` : idAyuda}
+              onChange={(evento) => {
+                setMotivo(evento.target.value)
+                onCambiar?.()
+              }}
               className="min-h-11 rounded-md border border-border bg-surface px-3 py-2 text-body-md aria-invalid:border-error"
             />
             <p id={idAyuda} className="flex justify-between gap-2 text-body-sm text-text-muted">
               <span>Mínimo {MINIMO_MOTIVO} caracteres. Quedará en el historial.</span>
               <span className="font-mono">
-                {longitud}/{MAXIMO_MOTIVO}
+                {longitud}/{maximo}
               </span>
             </p>
-            {mostrarError && !motivoValido && (
+            {errorLocal && (
               <p id={idError} role="alert" className="text-body-sm text-error-strong">
-                Escribe un motivo de al menos {MINIMO_MOTIVO} caracteres.
+                {etiquetaCampo === 'Motivo'
+                  ? `Escribe un motivo de al menos ${MINIMO_MOTIVO} caracteres.`
+                  : `Escribe al menos ${MINIMO_MOTIVO} caracteres.`}
+              </p>
+            )}
+            {errorBackend && (
+              <p id={idError} role="alert" className="text-body-sm text-error-strong">
+                {error}
               </p>
             )}
           </div>

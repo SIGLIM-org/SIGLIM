@@ -67,6 +67,14 @@ export type Cedula = {
   observaciones: string | null
   enviadaEn: string | null
   plazoVenceEn: string | null
+  /** Lo que el árbitro pidió corregir; el reenvío las borra (DEC-225). */
+  devueltaObservaciones: string | null
+  /** Plazo efectivo vencido de la ronda de validación actual (DEC-224, DEC-228). */
+  plazoVencido: boolean
+  /** `nombre` va `null` si la sesión no puede ver ese perfil. */
+  aprobadaPor: Referencia | null
+  aprobadaEn: string | null
+  aprobadaPorComision: boolean
 }
 
 /** `GET /cedulas/{id}/jugadores` (DEC-172): candidato a la alineación con su elegibilidad. */
@@ -109,3 +117,44 @@ export type RegistrarIncidenciaPeticion = {
 
 /** Extensión `faltantes` del `422 VAL-020` (DEC-170). */
 export type Faltante = { campo: string; mensaje: string }
+
+/** Lo que la sesión puede hacer ahora con una cédula, calculado por el backend (DEC-222). */
+export type AccionCedula = 'APROBAR' | 'DEVOLVER' | 'APROBAR_VENCIDA' | 'REABRIR'
+
+/** Fila de `GET /cedulas` (§6.8, DEC-222): sin alineaciones ni eventos. */
+export type CedulaBandeja = {
+  id: string
+  estado: EstadoCedula
+  partido: {
+    id: string
+    inicio: string
+    estado: EstadoPartido
+    cancha: Referencia
+    categoria: Referencia
+    grupo: Referencia
+    jornada: { id: string; numero: number }
+    equipoLocal: Referencia
+    equipoVisitante: Referencia
+  }
+  marcador: {
+    golesLocal: number | null
+    golesVisitante: number | null
+    penalesLocal: number | null
+    penalesVisitante: number | null
+    porDefault: boolean
+  }
+  enviadaEn: string | null
+  plazoVenceEn: string | null
+  plazoVencido: boolean
+  /** `nombre` va `null` si la sesión no puede ver ese perfil (árbitro con ámbito PROPIO). */
+  capturista: { id: string; nombre: string | null } | null
+  acciones: AccionCedula[]
+}
+
+/** Filtros de `GET /cedulas`; `pagina` empieza en 0 y `tamano` va de 1 a 100. */
+export type FiltroBandeja = {
+  estado?: EstadoCedula
+  plazoVencido?: boolean
+  pagina?: number
+  tamano?: number
+}

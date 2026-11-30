@@ -132,4 +132,31 @@ describe('PantallaMisDesignaciones (DEC-212, H-14.2)', () => {
 
     expect(await screen.findByText('No tienes designaciones publicadas.')).toBeInTheDocument()
   })
+
+  it('H-17.3 · DEC-234: el central con la cédula pendiente tiene «Validar cédula»; el asistente, «Ver cédula»', async () => {
+    get.mockResolvedValue(
+      pagina([
+        miDesignacion('p1', {}, { funcion: 'CENTRAL', cedula: { id: 'c1', estado: 'PENDIENTE_VALIDACION' } }),
+        miDesignacion('p2', { equipoLocal: ref('e3', 'Pumas'), equipoVisitante: ref('e4', 'Lobos') }, {
+          funcion: 'ASISTENTE',
+          cedula: { id: 'c2', estado: 'PENDIENTE_VALIDACION' },
+        }),
+      ]),
+    )
+    montar()
+
+    const lista = await screen.findByRole('list', { name: 'Partidos designados' })
+    const [central, asistente] = within(lista).getAllByRole('article')
+
+    expect(within(central).getByRole('link', { name: 'Validar cédula de Halcones vs Toros' })).toHaveAttribute(
+      'href',
+      '/app/partidos/p1/validacion',
+    )
+    expect(within(central).getByRole('link', { name: 'Ver partido Halcones vs Toros' })).toBeInTheDocument()
+    expect(within(asistente).getByRole('link', { name: 'Ver cédula de Pumas vs Lobos' })).toHaveAttribute(
+      'href',
+      '/app/partidos/p2/validacion',
+    )
+    expect(within(asistente).queryByRole('link', { name: /Validar/ })).not.toBeInTheDocument()
+  })
 })

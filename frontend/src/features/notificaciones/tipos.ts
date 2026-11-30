@@ -3,7 +3,12 @@
  */
 
 /** Eventos que hoy generan un aviso; el backend puede agregar otros (RF-142). */
-export type EventoAviso = 'CEDULA_PENDIENTE' | 'COBRO_VENCIDO' | 'PROGRAMACION_PUBLICADA'
+export type EventoAviso =
+  | 'CEDULA_PENDIENTE'
+  | 'CEDULA_VENCIDA'
+  | 'CEDULA_DEVUELTA'
+  | 'COBRO_VENCIDO'
+  | 'PROGRAMACION_PUBLICADA'
 
 /** Aviso del usuario de la sesión (`NotificacionDto`). */
 export type Aviso = {

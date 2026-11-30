@@ -337,6 +337,28 @@ export const rutas: RouteObject[] = [
                 HydrateFallback: CargandoPagina,
               },
               {
+                path: '/app/partidos/:partidoId/validacion',
+                lazy: async () => {
+                  const { PantallaValidacionCedula } = await import(
+                    '@/features/partidos/cedula/PantallaValidacionCedula'
+                  )
+
+                  return { Component: PantallaValidacionCedula }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                path: '/app/cedulas',
+                lazy: async () => {
+                  const { PantallaBandejaCedulas } = await import(
+                    '@/features/partidos/cedula/PantallaBandejaCedulas'
+                  )
+
+                  return { Component: PantallaBandejaCedulas }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
                 path: '/app/disciplina/catalogos',
                 lazy: async () => {
                   const { PantallaCatalogosDisciplinarios } = await import(

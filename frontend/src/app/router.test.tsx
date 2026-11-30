@@ -655,6 +655,111 @@ describe('router', () => {
     ).toBeInTheDocument()
   })
 
+  it('H-17.3 · DEC-234: /app/partidos/p1/validacion monta F-27 y no la 404', async () => {
+    iniciarSesion()
+    obtenerYo.mockResolvedValue({
+      ...yoCapturista,
+      permisos: [permiso('partidos.cedula:CONSULTAR', 'M-08')],
+    })
+    obtenerCatalogo.mockImplementation(async (ruta: string) => {
+      if (ruta === 'partidos/p1/cedula') {
+        return {
+          id: 'c1',
+          partido: {
+            id: 'p1',
+            equipoLocal: { id: 'e1', nombre: 'Halcones' },
+            equipoVisitante: { id: 'e2', nombre: 'Toros' },
+            inicio: '2031-03-09T10:00:00-06:00',
+            estado: 'EN_CURSO',
+          },
+          estado: 'EN_CAPTURA',
+          capturista: null,
+          marcador: { golesLocal: null, golesVisitante: null, penalesLocal: null, penalesVisitante: null, noPresentado: null, porDefault: false, valorDemo: false },
+          alineaciones: [],
+          eventos: [],
+          incidencias: [],
+          observaciones: null,
+          enviadaEn: null,
+          plazoVenceEn: null,
+          devueltaObservaciones: null,
+          plazoVencido: false,
+          aprobadaPor: null,
+          aprobadaEn: null,
+          aprobadaPorComision: false,
+        }
+      }
+      return []
+    })
+
+    montar('/app/partidos/p1/validacion')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Validación de la cédula' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'No encontramos lo que buscas' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('H-17.3 · DEC-234: /app/cedulas?plazoVencido=true monta F-28 y no la 404', async () => {
+    iniciarSesion()
+    obtenerYo.mockResolvedValue({
+      ...yoCapturista,
+      permisos: [
+        permiso('partidos.cedula:CONSULTAR', 'M-08'),
+        permiso('partidos.cedula:APROBAR_VENCIDA', 'M-08'),
+      ],
+    })
+    obtenerCatalogo.mockImplementation(async (ruta: string) =>
+      ruta.startsWith('cedulas?')
+        ? { contenido: [], pagina: 0, tamano: 20, totalElementos: 0, totalPaginas: 0 }
+        : [],
+    )
+
+    montar('/app/cedulas?plazoVencido=true')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Cédulas por validar' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('No hay cédulas con el plazo vencido')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'No encontramos lo que buscas' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('H-17.3 · DEC-234: sin permisos de M-08, /app/cedulas responde 403 sin pedir la bandeja', async () => {
+    iniciarSesion()
+    obtenerYo.mockResolvedValue({
+      ...yoCapturista,
+      permisos: [permiso('tesoreria.cobro:CONSULTAR', 'M-13')],
+    })
+
+    montar('/app/cedulas')
+
+    expect(
+      await screen.findByRole('heading', { name: 'No tienes permiso para esta acción' }),
+    ).toBeInTheDocument()
+    expect(obtenerCatalogo).not.toHaveBeenCalledWith(expect.stringMatching(/^cedulas\?/))
+  })
+
+  it('H-17.3 · DEC-234: la sección Partidos enlaza a «Cédulas por validar» con APROBAR_VENCIDA', async () => {
+    iniciarSesion()
+    obtenerYo.mockResolvedValue({
+      ...yoCapturista,
+      permisos: [
+        permiso('partidos.cedula:CONSULTAR', 'M-08'),
+        permiso('partidos.cedula:APROBAR_VENCIDA', 'M-08'),
+      ],
+    })
+
+    montar('/app/partidos')
+
+    expect(await screen.findByRole('link', { name: /Cédulas por validar/ })).toHaveAttribute(
+      'href',
+      '/app/cedulas',
+    )
+  })
+
   it('H-02.4: con permiso, una subruta inexistente muestra 404 y no 403', async () => {
     iniciarSesion()
 
