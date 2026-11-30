@@ -3004,8 +3004,8 @@ resultadoId, porComision, golesLocal, golesVisitante, porDefault }`; `DEVOLVER_C
 historial de la cédula, no a la auditoría.
 
 **Evento de dominio `CedulaAprobada(ligaId, cedulaId, partidoId, resultadoId, porComision)`.** Se
-publica dentro de la transacción, después de la auditoría. Lo escucharán H-18 (tabla) y H-27
-(expedientes); hoy no tiene oyente (ADR-0006). H-17.1 no agrega tipos de aviso: el de cédula devuelta
+publica dentro de la transacción, después de la auditoría. Lo escucha `disciplina.AperturaExpedientes`
+(H-27.1, §6.9) en la misma transacción; H-18 (tabla) lo escuchará después (ADR-0006). H-17.1 no agrega tipos de aviso: el de cédula devuelta
 que lista RF-142 sigue pendiente, como indica §6.14 (avisar al capturista queda anotado como mejora).
 
 ### 6.9 M-09 Disciplina
@@ -3037,6 +3037,19 @@ columnas: `partidosSuspension` y `puntos` admiten de `1` a `32767` (`smallint`) 
 
 Las resoluciones son inmutables: no hay `PATCH` ni `PUT` sobre `resoluciones` ni `sanciones`
 (RF-065). Una corrección es una resolución nueva en instancia de recurso.
+
+**Apertura automática por incidencia (H-27.1, RF-057, RF-058, RN-046).** No tiene endpoint: el oyente
+`AperturaExpedientes` escucha `CedulaAprobada` dentro de la transacción de la aprobación
+(`POST /cedulas/{id}/aprobacion`) y abre un expediente por cada incidencia de la cédula cuyo tipo tiene
+`abreExpediente` (aunque el tipo se haya desactivado después). Cada uno nace `ABIERTO`, con
+`origen = 'INCIDENCIA'`, la incidencia, la temporada del partido, la descripción de la incidencia y
+`abiertoPor` = quien aprobó; sus involucrados son los de la incidencia (no se copian). Folio
+**[PROPUESTA]** `EXP-<año de inicio de la temporada>-<consecutivo de 4 dígitos>`, consecutivo por liga y año
+con `siguiente_consecutivo_expediente` (el árbitro que aprueba no ve los expedientes por RLS). El historial
+guarda el motivo «Expediente abierto por una incidencia de la cédula aprobada» y se audita
+`ABRIR_EXPEDIENTE` (entidad `expedientes`) con `{ folio, origen, incidenciaId, cedulaId, partidoId,
+tipoIncidencia, involucrados }`, sin la descripción. Si la apertura falla, la aprobación completa se
+revierte (RNF-004).
 
 ### 6.10 M-10 Competencias y fases finales (B)
 
