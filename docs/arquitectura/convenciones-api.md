@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.39 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.41 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -88,6 +88,7 @@ Versión 5.39 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../
 | 5.37 | 29 de noviembre de 2026 | H-17.2: §6.8 la tarea programada del plazo vencido: cada 5 min **[PROPUESTA]** y al arrancar, como el perfil Sistema, marca `plazo_vencido` de las cédulas `PENDIENTE_VALIDACION` cuyo plazo llegó con un solo `UPDATE` condicional (idempotente), audita `MARCAR_PLAZO_VENCIDO` y publica `CedulaPlazoVencido` (DEC-227 a DEC-229); la devolución limpia la marca (DEC-228) y publica `CedulaDevuelta`. §6.14: avisos `CEDULA_VENCIDA` (Comisión y árbitro central, DEC-230) y `CEDULA_DEVUELTA` (capturista, DEC-231); `CEDULA_PENDIENTE` enlaza a `/app/partidos/{partidoId}/validacion` (DEC-232); destinatarios fuera del ámbito de la sesión con `perfil_activo` (DEC-233). Sin endpoints nuevos. |
 | 5.38 | 30 de noviembre de 2026 | H-27.1: §6.8 el evento `CedulaAprobada` ya tiene oyente: `disciplina.AperturaExpedientes`, en la misma transacción. §6.9 «Apertura automática por incidencia» (sin endpoint): al aprobarse la cédula se abre un expediente `ABIERTO` con `origen = 'INCIDENCIA'` por cada incidencia cuyo tipo tiene `abreExpediente`, con los involucrados de la incidencia, `abiertoPor` = quien aprobó, folio **[PROPUESTA]** `EXP-<año de inicio de la temporada>-<consecutivo de 4 dígitos>` por liga (`siguiente_consecutivo_expediente`) y auditoría `ABRIR_EXPEDIENTE` sin la descripción; si falla, la aprobación se revierte (RF-057, RF-058, RN-046). |
 | 5.39 | 30 de noviembre de 2026 | B-18.1: §6.9 evidencias del expediente: `POST /expedientes/{id}/evidencias` (`multipart/form-data`: `archivo`; `201` sin `Location`; `disciplina.expediente:RESOLVER`), `GET /expedientes/{id}/evidencias` y `GET /expedientes/{id}/evidencias/{evidenciaId}/enlace` (URL prefirmada de 60 s; `disciplina.expediente:CONSULTAR`), con `Cache-Control: no-store`. **[PROPUESTA]** solo el ámbito `LIGA` carga y consulta (`CLUB` o `PROPIO` responde `404`) y solo admiten evidencias los expedientes `ABIERTO`, `EN_REVISION` y `EN_RECURSO` (`409 RF-059`); temporada cerrada `409 RF-003`; `400`, `413` y `415` del almacenamiento. Auditoría `CARGAR_EVIDENCIA` y `CONSULTAR_EVIDENCIA` en `M-09` sin URL ni datos de S3 (RF-059, RNF-018). |
+| 5.41 | 30 de noviembre de 2026 | H-19.1: §8 con el contrato de los cuatro endpoints `N` del portal (DEC-246 a DEC-251): cadena de seguridad propia en la que el token se ignora y la consulta corre siempre como `siglim_publico`, solo `GET` (otro método, `405`); `GET /publico/temporada` (la `ACTIVA` o la `CERRADA` más reciente, de `v_publica_estructura`; `404` sin ninguna); `GET /publico/programacion` (días inclusive en la zona de la liga, por defecto la semana de lunes a domingo, máximo 31 días **[PROPUESTA]**, `equipoId` como local o visitante, sin `CANCELADO` **[PROPUESTA]**); `GET /publico/resultados` (por defecto los últimos 7 días **[PROPUESTA]**, del más reciente al más antiguo, con `marcador`, `version`, `corregido` y `oficialDesde`); `GET /publico/grupos/{id}/tabla` (`404` si el grupo no es de una temporada publicada; filas de `calcular_tabla` sin expulsiones); errores de validación y `Cache-Control: public, max-age=60` en las respuestas correctas y `no-store` en los errores. |
 
 ## Índice
 
@@ -296,7 +297,7 @@ GET /api/v1/partidos?jornadaId=…&estado=PROGRAMADO&pagina=0&tamano=20&orden=in
 ## 5. Seguridad, permisos y ámbito
 
 - **Autenticación.** Cabecera `Authorization: Bearer <access_token de Supabase Auth>` en todo
-  `/api/v1/**` excepto `/api/v1/publico/**` y `GET /api/v1/salud`. El backend valida firma, emisor,
+  `/api/v1/**` excepto `/api/v1/publico/**` (donde se ignora, DEC-246, §8) y `GET /api/v1/salud`. El backend valida firma, emisor,
   audiencia y expiración con JWKS (ADR-0003). El frontend usa Supabase solo para iniciar sesión y
   renovar el token.
 - **Contexto de base de datos.** Cada transacción fija el perfil y adopta `siglim_app`, o
@@ -3507,20 +3508,109 @@ publicado (RF-056, VAL-014).
 
 | Endpoint | Fuente | Filtros | RF | E |
 | --- | --- | --- | --- | --- |
-| `GET /publico/temporada` | Temporada activa con sus categorías y grupos | — | RF-089 | N |
+| `GET /publico/temporada` | `v_publica_estructura`: temporada vigente con sus categorías y grupos | — | RF-089 | N |
 | `GET /publico/programacion` | `v_publica_programacion` | `desde`, `hasta` (por defecto la semana actual), `categoriaId`, `grupoId`, `equipoId` | RF-082, RF-089 | N |
-| `GET /publico/resultados` | `v_publica_resultados` | los mismos | RF-083, RF-089 | N |
-| `GET /publico/grupos/{id}/tabla` | `calcular_tabla` | — | RF-084 | N |
+| `GET /publico/resultados` | `v_publica_resultados` | los mismos (por defecto los últimos 7 días) | RF-083, RF-089 | N |
+| `GET /publico/grupos/{id}/tabla` | `v_publica_estructura` + `calcular_tabla` | — | RF-084 | N |
 | `GET /publico/calendario` | `v_publica_programacion` agrupado por jornada | `categoriaId`, `grupoId` | RF-085 | B |
 | `GET /publico/comunicados` | `v_publica_comunicados` | paginación | RF-086 | B |
 | `GET /publico/sanciones` | `v_publica_sanciones` | `categoriaId`, `vigente` | RF-087 | B |
 | `GET /publico/equipos` | `v_publica_equipos` | `categoriaId`, `grupoId`, `q` | RF-088 | B |
 
-- Respuestas con `Cache-Control: public, max-age=60` **[PROPUESTA]** (RNF-002).
 - Un jugador solo aparece con nombre si consintió la difusión; si no, «Jugador (dato reservado)»
   (RF-145, RNF-012).
-- Los resultados incluyen `porDefault` y `version`; la tabla incluye `"parametrosDemo": true`
-  mientras los puntos o desempates sean **[DEMO]**, para el rótulo «no oficial».
+
+**Siempre anónimo (H-19.1, DEC-246).** `/api/v1/publico/**` tiene su propia cadena de seguridad, sin
+validación de token: el encabezado `Authorization` se ignora (uno vencido o inválido **no** da `401`) y
+la transacción corre siempre como `siglim_publico`, aunque el token sea válido. Solo se admite `GET`;
+cualquier otro método responde `405 METODO_NO_PERMITIDO` con `Allow: GET`. Los servicios del portal no
+exigen permiso: la base de datos niega lo no publicado.
+
+**Caché (DEC-251, RNF-002).** Las respuestas `200` llevan `Cache-Control: public, max-age=60`
+**[PROPUESTA]**; los errores del portal, `Cache-Control: no-store`. No hay caché en el servidor.
+
+**Filtros de fecha (DEC-248, DEC-249).** `desde` y `hasta` van en `AAAA-MM-DD` y son días **inclusive**
+en `America/Mexico_City` (de las 00:00 de `desde` a las 00:00 del día siguiente a `hasta`). Sin ninguno,
+la programación usa de lunes a domingo de la semana actual y los resultados los últimos 7 días con hoy
+incluido **[PROPUESTA]**; con uno solo, el otro queda 6 días después o antes. La respuesta devuelve el
+rango que se aplicó. `categoriaId` es el de la categoría del catálogo (el `id` de
+`/publico/temporada`); `equipoId` filtra al equipo como local **o** como visitante. Errores, todos
+`400 VALIDACION`: `hasta` anterior a `desde` o un rango de más de 31 días **[PROPUESTA]**, con
+`errores: [{ "campo": "hasta", … }]`; una fecha o un UUID mal formados (también en `{id}`), sin
+`errores`. Ninguno de los listados se pagina.
+
+**`GET /publico/temporada` (DEC-247).** La temporada `ACTIVA` de la liga o, si no hay, la `CERRADA` con
+la fecha de inicio más reciente; sin ninguna, `404 NO_ENCONTRADO`. Categorías por su `orden` y grupos
+por nombre; una categoría sin grupos trae `grupos: []`. `fechaFin` se omite si no existe.
+`parametrosDemo` es `es_demo` de la versión vigente de los parámetros (`true` si no hay versión), para el
+rótulo «no oficial».
+
+```json
+{
+  "id": "…", "nombre": "Temporada 2026", "estado": "ACTIVA",
+  "fechaInicio": "2026-08-01", "fechaFin": "2027-01-31", "parametrosDemo": true,
+  "categorias": [
+    { "id": "…", "nombre": "Primera Fuerza", "tipo": "LIBRE", "orden": 1,
+      "grupos": [ { "id": "…", "nombre": "A" }, { "id": "…", "nombre": "B" } ] }
+  ]
+}
+```
+
+**`GET /publico/programacion` (DEC-248).** Partidos de jornadas `PUBLICADO` cuyo `inicio` cae en el
+rango, **sin los `CANCELADO`** **[PROPUESTA]** («Regenerar» cancela partidos sin borrarlos, DEC-181).
+Orden: `inicio`, orden de la categoría, grupo y cancha. `inicio` va con el desplazamiento de la zona de
+la liga; `sede` se omite si la cancha no tiene.
+
+```json
+{
+  "desde": "2026-11-23", "hasta": "2026-11-29",
+  "partidos": [
+    { "id": "…", "inicio": "2026-11-29T10:00:00-06:00", "estado": "PROGRAMADO",
+      "categoria": { "id": "…", "nombre": "Primera Fuerza" }, "grupo": { "id": "…", "nombre": "A" },
+      "jornada": { "numero": 3, "faseFinal": false },
+      "equipoLocal": { "id": "…", "nombre": "Halcones" }, "equipoVisitante": { "id": "…", "nombre": "Toros" },
+      "cancha": { "nombre": "Unidad Deportiva Morelos 2" }, "sede": "Unidad Deportiva Morelos" }
+  ]
+}
+```
+
+**`GET /publico/resultados` (DEC-249).** Resultados oficiales **vigentes** de partidos `FINALIZADO`
+cuyo `inicio` cae en el rango (se publican al aprobarse la cédula, DEC-21), del más reciente al más
+antiguo. `corregido` es `version > 1` (corrección por resolución, RF-052, H-28); `oficialDesde` es cuándo
+quedó vigente esa versión. Los penales se omiten si no hubo tanda. No incluye el origen del resultado.
+
+```json
+{
+  "desde": "2026-11-24", "hasta": "2026-11-30",
+  "resultados": [
+    { "partidoId": "…", "inicio": "2026-11-29T10:00:00-06:00",
+      "categoria": { "id": "…", "nombre": "Primera Fuerza" }, "grupo": { "id": "…", "nombre": "A" },
+      "jornada": { "numero": 3, "faseFinal": false },
+      "equipoLocal": { "id": "…", "nombre": "Halcones" }, "equipoVisitante": { "id": "…", "nombre": "Toros" },
+      "marcador": { "golesLocal": 2, "golesVisitante": 1, "porDefault": false },
+      "version": 1, "corregido": false, "oficialDesde": "2026-11-29T13:05:00-06:00" }
+  ]
+}
+```
+
+**`GET /publico/grupos/{id}/tabla` (DEC-250).** `404 NO_ENCONTRADO` si el grupo no pertenece a una
+temporada publicada (`ACTIVA` o `CERRADA`), igual que si no existe (VAL-024). Las filas son las de
+`calcular_tabla` en su orden (posición y nombre; empates totales comparten posición), sin
+`expulsiones`, que solo son un criterio de desempate interno. `parametrosDemo` mientras los puntos o
+desempates sean **[DEMO]**, para el rótulo «no oficial».
+
+```json
+{
+  "temporada": { "id": "…", "nombre": "Temporada 2026" },
+  "categoria": { "id": "…", "nombre": "Primera Fuerza" },
+  "grupo": { "id": "…", "nombre": "A" },
+  "parametrosDemo": true,
+  "filas": [
+    { "posicion": 1, "equipo": { "id": "…", "nombre": "Halcones" },
+      "pj": 3, "pg": 2, "pe": 1, "pp": 0, "gf": 7, "gc": 2, "dg": 5, "puntos": 7 }
+  ]
+}
+```
 
 ## 9. Representación de datos
 
