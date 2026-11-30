@@ -1,9 +1,12 @@
-import { Bell, CalendarDays, FileCheck2, Wallet, type LucideIcon } from 'lucide-react'
+import { Bell, CalendarDays, FileCheck2, TimerOff, Undo2, Wallet, type LucideIcon } from 'lucide-react'
 
 type Presentacion = { icono: LucideIcon; categoria: string }
 
 const presentaciones: Record<string, Presentacion> = {
   CEDULA_PENDIENTE: { icono: FileCheck2, categoria: 'Cédulas y partidos' },
+  // H-17.3: el plazo del árbitro venció (Comisión y central) y la cédula se devolvió al capturista.
+  CEDULA_VENCIDA: { icono: TimerOff, categoria: 'Cédulas y partidos' },
+  CEDULA_DEVUELTA: { icono: Undo2, categoria: 'Cédulas y partidos' },
   COBRO_VENCIDO: { icono: Wallet, categoria: 'Tesorería' },
   PROGRAMACION_PUBLICADA: { icono: CalendarDays, categoria: 'Programación' },
 }

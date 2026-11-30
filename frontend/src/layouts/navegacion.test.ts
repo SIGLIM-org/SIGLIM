@@ -186,6 +186,21 @@ describe('subsecciones', () => {
     expect(administracion?.modulos).not.toContain('M-13')
     expect(seccionDeRuta('/app/tesoreria')?.nombre).toBe('Tesorería')
   })
+
+  it('H-17.3 · DEC-234: Partidos ofrece «Cédulas por validar» y /app/cedulas queda en la sección', () => {
+    const partidos = seccionesApp.find(({ nombre }) => nombre === 'Partidos')
+
+    expect(partidos?.subsecciones).toContainEqual(
+      expect.objectContaining({
+        nombre: 'Cédulas por validar',
+        ruta: '/app/cedulas',
+        permiso: ['partidos.cedula:APROBAR', 'partidos.cedula:APROBAR_VENCIDA'],
+      }),
+    )
+    expect(seccionDeRuta('/app/cedulas')?.nombre).toBe('Partidos')
+    expect(seccionDeRuta('/app/partidos/p1/validacion')?.nombre).toBe('Partidos')
+    expect(seccionDeRuta('/app/cedulasx')).toBeUndefined()
+  })
 })
 
 const permiso = (codigo: string, modulo: string, ambito: Ambito = 'LIGA') => ({
@@ -284,6 +299,19 @@ describe('seccionesPermitidas', () => {
       'Mis designaciones',
       'Partidos',
     ])
+  })
+
+  it('H-17.3 · DEC-234: el Árbitro con sus permisos PROPIO del seed sigue viendo Inicio, Mis designaciones y Partidos', () => {
+    const secciones = seccionesPermitidas([
+      permiso('arbitraje.designacion:CONSULTAR', 'M-05', 'PROPIO'),
+      permiso('arbitraje.disponibilidad:EDITAR', 'M-05', 'PROPIO'),
+      permiso('partidos.partido:CONSULTAR', 'M-08', 'PROPIO'),
+      permiso('partidos.cedula:CONSULTAR', 'M-08', 'PROPIO'),
+      permiso('partidos.cedula:APROBAR', 'M-08', 'PROPIO'),
+    ])
+
+    expect(secciones.map((seccion) => seccion.nombre)).toEqual(['Inicio', 'Mis designaciones', 'Partidos'])
+    expect(seccionDeRuta('/app/cedulas')?.modulos).toEqual(['M-08'])
   })
 
   it('H-14.2 · DEC-212: la Comisión de Arbitraje ve Programación y no Mis designaciones', () => {

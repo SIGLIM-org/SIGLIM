@@ -14,6 +14,24 @@ describe('presentación de los avisos', () => {
     expect(presentacionDe('EXPEDIENTE_ABIERTO').categoria).toBe('Aviso')
   })
 
+  it('H-17.3: la cédula vencida y la devuelta tienen ícono propio en «Cédulas y partidos»', () => {
+    const vencida = presentacionDe('CEDULA_VENCIDA')
+    const devuelta = presentacionDe('CEDULA_DEVUELTA')
+    const generico = presentacionDe('EVENTO_DESCONOCIDO')
+
+    expect(vencida.categoria).toBe('Cédulas y partidos')
+    expect(devuelta.categoria).toBe('Cédulas y partidos')
+    expect(vencida.icono).not.toBe(generico.icono)
+    expect(devuelta.icono).not.toBe(generico.icono)
+    expect(vencida.icono).not.toBe(devuelta.icono)
+    expect(vencida.icono).not.toBe(presentacionDe('CEDULA_PENDIENTE').icono)
+  })
+
+  it('H-17.3 · DEC-232: se siguen los enlaces a la validación y a la bandeja de cédulas', () => {
+    expect(enlaceInterno('/app/partidos/p1/validacion')).toBe('/app/partidos/p1/validacion')
+    expect(enlaceInterno('/app/cedulas?plazoVencido=true')).toBe('/app/cedulas?plazoVencido=true')
+  })
+
   it('solo acepta enlaces de la aplicación interna', () => {
     expect(enlaceInterno('/app/partidos/1')).toBe('/app/partidos/1')
     expect(enlaceInterno('/app')).toBe('/app')

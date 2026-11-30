@@ -1,15 +1,23 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, ClipboardPlus, Lock, Send } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, ClipboardPlus, Lock, RotateCcw, Send, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ErrorConsulta } from '@/components/ui/ErrorConsulta'
 import { EstadoCarga } from '@/components/ui/EstadoCarga'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
 import { Insignia } from '@/components/ui/Insignia'
 import { usePartido } from '@/features/partidos/api'
-import { useAbrirCedula, useCedula, useEnviarCedula, useJugadoresDisponibles } from '@/features/partidos/cedula/api'
+import {
+  clavesCedula,
+  useAbrirCedula,
+  useCedula,
+  useEnviarCedula,
+  useJugadoresDisponibles,
+  useReabrirCedula,
+} from '@/features/partidos/cedula/api'
 import { EditorAlineaciones } from '@/features/partidos/cedula/EditorAlineaciones'
-import { mensajeDeError } from '@/features/partidos/cedula/errores'
+import { mensajeDeAccion, mensajeDeError, tratamientoDeError } from '@/features/partidos/cedula/errores'
 import { LineaEventos } from '@/features/partidos/cedula/LineaEventos'
 import { PanelIncidencias } from '@/features/partidos/cedula/PanelIncidencias'
 import { PanelMarcador } from '@/features/partidos/cedula/PanelMarcador'
@@ -32,19 +40,36 @@ function faltantesDelError(error: unknown): Faltante[] | null {
   return Array.isArray(faltantes) ? (faltantes as Faltante[]) : null
 }
 
+/** Lo que el árbitro pidió corregir al devolver la cédula (DEC-241). */
+function ObservacionesDevolucion({ titulo, texto }: { titulo: string; texto: string }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="flex items-center gap-2 text-label-md text-error-strong">
+        <Undo2 aria-hidden="true" className="size-4 shrink-0" />
+        {titulo}
+      </p>
+      <p className="whitespace-pre-wrap break-words text-body-md text-text-main">{texto}</p>
+    </div>
+  )
+}
+
 /**
  * Captura de la cédula del partido (F-26, UI-011, H-16.3): alineaciones de los dos equipos con su
  * elegibilidad, marcador, eventos, incidencias y observaciones, con la validación previa al envío
- * (VAL-020). Fuera de `EN_CAPTURA` la cédula se muestra sin edición (RF-122).
+ * (VAL-020). Fuera de `EN_CAPTURA` la cédula se muestra sin edición (RF-122). Devuelta, muestra las
+ * observaciones del árbitro y deja reabrirla para corregir, sin confirmación (H-17.3, DEC-225, DEC-241).
  */
 export function CapturaCedula({ partidoId }: Props) {
+  const cliente = useQueryClient()
   const consulta = useCedula(partidoId)
   const cedula = consulta.data
   const partido = usePartido(partidoId)
   const jugadores = useJugadoresDisponibles(cedula?.id)
   const abrir = useAbrirCedula(partidoId)
   const enviar = useEnviarCedula(partidoId, cedula?.id ?? '')
+  const reabrir = useReabrirCedula(partidoId)
   const [errorEnvio, setErrorEnvio] = useState<{ mensaje: string; faltantes: Faltante[] | null } | null>(null)
+  const [errorReapertura, setErrorReapertura] = useState<string | null>(null)
 
   const volver = (
     <Link
@@ -123,6 +148,19 @@ export function CapturaCedula({ partidoId }: Props) {
     })
   }
 
+  // DEC-239: un 403 o 409 dice que la pantalla estaba desactualizada; se vuelve a pedir la cédula.
+  const reabrirCedula = () => {
+    setErrorReapertura(null)
+    reabrir.mutate(cedula.id, {
+      onError: (fallo) => {
+        setErrorReapertura(mensajeDeAccion(fallo))
+        if (tratamientoDeError(fallo) === 'ESTADO') {
+          void cliente.invalidateQueries({ queryKey: clavesCedula.dePartido(partidoId) })
+        }
+      },
+    })
+  }
+
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {volver}
@@ -151,8 +189,23 @@ export function CapturaCedula({ partidoId }: Props) {
         )}
       </header>
 
+      {editable && cedula.devueltaObservaciones && (
+        <div className="rounded-lg border border-error/30 bg-error/8 p-4">
+          <ObservacionesDevolucion titulo="Observaciones del árbitro por corregir" texto={cedula.devueltaObservaciones} />
+        </div>
+      )}
       {editable ? (
         <ValidacionPrevia faltantes={errorEnvio?.faltantes ?? faltantes} />
+      ) : cedula.estado === 'DEVUELTA' ? (
+        <div className="flex flex-col gap-3 rounded-lg border border-error/30 bg-error/8 p-4 lg:flex-row lg:items-start lg:justify-between">
+          <ObservacionesDevolucion
+            titulo="El árbitro devolvió la cédula con estas observaciones:"
+            texto={cedula.devueltaObservaciones ?? 'Sin observaciones.'}
+          />
+          <Button icono={RotateCcw} cargando={reabrir.isPending} className="shrink-0" onClick={reabrirCedula}>
+            Reabrir para corregir
+          </Button>
+        </div>
       ) : (
         <p className="flex items-start gap-2 rounded-lg border border-border bg-background p-3 text-body-md text-text-main">
           <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-text-muted" />
@@ -161,7 +214,15 @@ export function CapturaCedula({ partidoId }: Props) {
             {cedula.estado === 'PENDIENTE_VALIDACION' && cedula.plazoVenceEn && (
               <> El árbitro tiene hasta el <span className="font-mono tabular-nums">{formatearFechaHora(cedula.plazoVenceEn)}</span> para validarla.</>
             )}
+            {cedula.estado === 'PENDIENTE_VALIDACION' && cedula.plazoVencido && (
+              <> Venció el plazo del árbitro; la Comisión de Arbitraje ya puede aprobarla.</>
+            )}
           </span>
+        </p>
+      )}
+      {errorReapertura && (
+        <p role="alert" className="rounded-lg border border-error/30 bg-error/8 p-3 text-body-md text-error-strong">
+          {errorReapertura}
         </p>
       )}
       {errorEnvio && !errorEnvio.faltantes && (

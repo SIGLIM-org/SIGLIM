@@ -32,7 +32,11 @@ export type SeccionApp = EnlacePortal & {
   icono: LucideIcon
   /** Módulos del ERS que dan acceso a la sección. Vacío = siempre visible. */
   modulos: readonly string[]
-  /** Pantallas a las que se entra desde la página de la sección; no van en el menú lateral. */
+  /**
+   * Pantallas a las que se entra desde la página de la sección; no van en el menú lateral. Su ruta
+   * puede no colgar del prefijo de la sección (p. ej. `/app/cedulas`): `seccionDeRuta` también la
+   * reconoce (DEC-234).
+   */
   subsecciones?: readonly SubseccionApp[]
   /**
    * Sección personal; en el menú solo aparece si la sesión tiene este permiso en ámbito PROPIO
@@ -206,7 +210,22 @@ export const seccionesApp: SeccionApp[] = [
       },
     ],
   },
-  { nombre: 'Partidos', ruta: '/app/partidos', icono: Goal, modulos: ['M-08'] },
+  {
+    nombre: 'Partidos',
+    ruta: '/app/partidos',
+    icono: Goal,
+    modulos: ['M-08'],
+    subsecciones: [
+      {
+        // F-28 (DEC-234, [PROPUESTA]): quien valida; quien solo consulta cédulas las ve desde F-25. Su
+        // ruta no cuelga de /app/partidos: seccionDeRuta la reconoce como subsección.
+        nombre: 'Cédulas por validar',
+        ruta: '/app/cedulas',
+        permiso: ['partidos.cedula:APROBAR', 'partidos.cedula:APROBAR_VENCIDA'],
+        descripcion: 'Cédulas enviadas a validación, con el plazo del árbitro.',
+      },
+    ],
+  },
   {
     nombre: 'Disciplina',
     ruta: '/app/disciplina',
@@ -290,9 +309,10 @@ export function seccionesPermitidas(permisos: readonly PermisoMenu[]): SeccionAp
 }
 
 /**
- * Sección del Menú Ejecutivo a la que pertenece una ruta de `/app`. Devuelve
- * `undefined` para las rutas desconocidas, para que muestren la 404 y no la 403
- * (H-02.4, VAL-024).
+ * Sección del Menú Ejecutivo a la que pertenece una ruta de `/app`: la de su prefijo o la que tiene
+ * esa ruta como subsección, aunque no cuelgue de su prefijo (`/app/cedulas` es de Partidos, DEC-234),
+ * para que `RutaConPermiso` la cubra con los módulos de la sección. Devuelve `undefined` para las
+ * rutas desconocidas, para que muestren la 404 y no la 403 (H-02.4, VAL-024).
  */
 export function seccionDeRuta(pathname: string): SeccionApp | undefined {
   const inicio = seccionesApp.find(({ ruta }) => ruta === '/app')
@@ -301,8 +321,10 @@ export function seccionDeRuta(pathname: string): SeccionApp | undefined {
     return inicio
   }
 
+  const pertenece = (ruta: string) => pathname === ruta || pathname.startsWith(`${ruta}/`)
+
   return seccionesApp.find(
-    ({ ruta }) =>
-      ruta !== '/app' && (pathname === ruta || pathname.startsWith(`${ruta}/`)),
+    ({ ruta, subsecciones = [] }) =>
+      ruta !== '/app' && (pertenece(ruta) || subsecciones.some((subseccion) => pertenece(subseccion.ruta))),
   )
 }
