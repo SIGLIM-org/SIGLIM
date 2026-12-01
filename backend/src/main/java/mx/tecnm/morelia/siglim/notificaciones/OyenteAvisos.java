@@ -45,12 +45,12 @@ import org.springframework.transaction.annotation.Transactional;
  *       F-26). Los avisos ya guardados conservan el suyo.</li>
  *   <li><b>Correo (B-32.1, RF-143, DEC-267).</b> Con {@code siglim.correo.habilitado}, cada aviso encola su
  *       correo en {@code correos_salientes} en la misma transacción, para los perfiles activos con correo;
- *       {@link EnvioCorreosService} lo envía después. Asunto «SIGLIM · título», el texto del aviso y el
- *       enlace absoluto al trámite <b>[PROPUESTA]</b>, hasta las plantillas de B-32.2.</li>
+ *       {@link EnvioCorreosService} lo envía después. El asunto y el cuerpo salen de la
+ *       {@link PlantillaCorreo} del evento, con el enlace absoluto al trámite (B-32.2, DEC-269).</li>
  * </ul>
  *
- * <p>Refs: H-25.1, H-17.2, B-32.1, RF-121, RF-122, RF-123, RF-124, RF-141, RF-142, RF-143, RNF-004, RNF-012, DEC-230,
- * DEC-231, DEC-232, DEC-267, ADR-0006, ADR-0007, ADR-0010
+ * <p>Refs: H-25.1, H-17.2, B-32.1, B-32.2, RF-121, RF-122, RF-123, RF-124, RF-141, RF-142, RF-143, RNF-004, RNF-012, DEC-230,
+ * DEC-231, DEC-232, DEC-267, DEC-269, ADR-0006, ADR-0007, ADR-0010
  */
 @Component
 class OyenteAvisos {
@@ -64,8 +64,6 @@ class OyenteAvisos {
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter FECHA_Y_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final Locale MEXICO = Locale.forLanguageTag("es-MX");
-
-    static final int LARGO_ASUNTO = 200;
 
     private final NotificacionRepository notificaciones;
     private final CorreoSalienteRepository correos;
@@ -195,20 +193,9 @@ class OyenteAvisos {
     private void avisar(List<UUID> destinatarios, EventoAviso evento, String titulo, String cuerpo, String enlace) {
         List<UUID> avisos = notificaciones.insertar(destinatarios, evento, titulo, cuerpo, enlace);
         if (conCorreo) {
-            correos.encolar(avisos, asunto(titulo), cuerpoCorreo(cuerpo, enlace));
+            PlantillaCorreo plantilla = PlantillaCorreo.de(evento);
+            correos.encolar(avisos, plantilla.asunto(titulo), plantilla.cuerpo(cuerpo, origenFrontend + enlace));
         }
-    }
-
-    /** «SIGLIM · título», dentro del largo de {@code correos_salientes.asunto}. */
-    static String asunto(String titulo) {
-        String asunto = "SIGLIM · " + titulo;
-        return asunto.length() <= LARGO_ASUNTO ? asunto : asunto.substring(0, LARGO_ASUNTO);
-    }
-
-    /** El texto del aviso y el enlace absoluto al trámite [PROPUESTA]; las plantillas son de B-32.2. */
-    String cuerpoCorreo(String cuerpo, String enlace) {
-        return cuerpo + "\n\nConsulta el trámite en SIGLIM: " + origenFrontend + enlace
-                + "\n\nEste aviso lo envía SIGLIM, Liga Municipal de Futbol Amateur Morelia. No respondas a este correo.";
     }
 
     /** «Local vs Visitante (jornada N)», o «tu partido» si no se encuentra. */

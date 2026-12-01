@@ -498,7 +498,7 @@ class NotificacionesIT extends BaseDatosPrueba {
         }
 
         @Test
-        @DisplayName("DEC-267: la devolución del árbitro (ámbito PROPIO) encola el correo del capturista, ligado a su aviso y con el enlace absoluto")
+        @DisplayName("DEC-267 · DEC-269: la devolución del árbitro (ámbito PROPIO) encola el correo del capturista con su plantilla y el enlace absoluto")
         void encolaAunqueRlsOculteElPerfil() {
             UUID partido = partido();
             UUID capturista = perfilConRol("CAPTURISTA");
@@ -512,9 +512,11 @@ class NotificacionesIT extends BaseDatosPrueba {
             assertThat(correos(capturista)).singleElement().satisfies(fila -> {
                 assertThat(fila.destinatario()).isEqualTo(correo);
                 assertThat(fila.asunto()).isEqualTo("SIGLIM · Cédula devuelta");
-                assertThat(fila.cuerpo()).startsWith("El árbitro devolvió la cédula de Local vs Visitante (jornada 1)")
-                        .contains("Consulta el trámite en SIGLIM: " + propiedadesInvitacion.origenFrontend()
-                                + "/app/partidos/" + partido + "/cedula");
+                assertThat(fila.cuerpo()).startsWith("Hola:\n\nEl árbitro devolvió la cédula de Local vs Visitante "
+                                + "(jornada 1)")
+                        .contains("Corrige la cédula y vuelve a enviarla en SIGLIM:\n"
+                                + propiedadesInvitacion.origenFrontend() + "/app/partidos/" + partido + "/cedula")
+                        .endsWith(PlantillaCorreo.PIE + "\n");
                 assertThat(fila.estado()).isEqualTo("PENDIENTE");
                 assertThat(fila.intentos()).isZero();
             });
