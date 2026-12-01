@@ -43,13 +43,18 @@ class PlantillaCorreoTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(EventoAviso.class)
-    @DisplayName("RNF-012 · DEC-269: la plantilla solo agrega texto fijo: ni nombres ni datos de la persona")
-    void sinDatosPersonales(EventoAviso evento) {
+    @DisplayName("RNF-012 · DEC-269: fuera del texto del aviso y del enlace, el cuerpo es texto fijo de la plantilla")
+    void soloTextoFijo(EventoAviso evento) {
         PlantillaCorreo plantilla = PlantillaCorreo.de(evento);
-        String cuerpo = plantilla.cuerpo("Texto", ENLACE);
+        String primero = plantilla.cuerpo("Aviso uno", "https://uno.test/app/a")
+                .replace("Aviso uno", "<texto>").replace("https://uno.test/app/a", "<enlace>");
+        String segundo = plantilla.cuerpo("Otro aviso distinto", "https://dos.test/app/b?x=1")
+                .replace("Otro aviso distinto", "<texto>").replace("https://dos.test/app/b?x=1", "<enlace>");
 
-        assertThat(cuerpo).startsWith("Hola:\n\nTexto\n\n").contains("SIGLIM:\n" + ENLACE + "\n")
-                .doesNotContain("@").doesNotContain("{");
+        assertThat(primero).isEqualTo(segundo)
+                .startsWith("Hola:\n\n<texto>\n\n")
+                .contains(" en SIGLIM:\n<enlace>\n\n--\n")
+                .endsWith(PlantillaCorreo.PIE + "\n");
     }
 
     @Test
