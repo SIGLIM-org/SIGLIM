@@ -93,6 +93,62 @@ Precios de lista de S3 Standard en `us-east-2` (verifícalos en la
 - **Demo:** unos cuantos MB y decenas de peticiones: el costo es prácticamente cero.
 - **Límite de gasto:** La cuenta de AWS del equipo usa el **plan gratuito** (consultado el 26-oct-2026): no genera cargos, incluye US$120 en créditos y vence el **26 de abril de 2027**. Al vencer o agotarse los créditos, AWS suspende la cuenta (y después la cierra con sus recursos, incluido el bucket) si no se actualiza al plan de pago. Para operar después de esa fecha, la Liga debe actualizar el plan o usar una cuenta propia (ver «Consecuencias» en ADR-0013).
 
+## Avisos por correo (Amazon SES)
+
+Los avisos de la campana (cédula pendiente, con plazo vencido o devuelta; cobro vencido; programación
+publicada) también llegan por correo ([ADR-0010](../docs/arquitectura/adr/0010-notificaciones-y-correo.md),
+DEC-267 a DEC-269). Cada aviso encola su correo en `correos_salientes` en la misma transacción y la tarea
+`EnvioCorreosService` lo envía cada minuto por SMTP a **Amazon SES en modo *sandbox*** (`us-east-2`, la
+cuenta de AWS del proyecto). El texto sale de `notificaciones.PlantillaCorreo`: texto plano en español con
+el aviso, la acción que toca y el enlace al trámite, sin datos personales. Supabase Auth (invitaciones y
+contraseñas) sigue con Brevo (DEC-68).
+
+| Variable | Descripción |
+| --- | --- |
+| `SIGLIM_CORREO_HABILITADO` | `false` por defecto: no se encola ni se envía nada. Con `true`, las demás son obligatorias |
+| `SIGLIM_CORREO_REMITENTE` | Correo verificado en SES desde el que salen los avisos |
+| `SIGLIM_SMTP_HOST` / `SIGLIM_SMTP_PUERTO` | `email-smtp.us-east-2.amazonaws.com` y `587` (STARTTLS) |
+| `SIGLIM_SMTP_USUARIO` / `SIGLIM_SMTP_CONTRASENA` | Credenciales **SMTP** de SES (secretas). No son las llaves de IAM de S3 |
+
+**Configuración en AWS** (la hace quien administra la cuenta, en la consola de SES con la región
+`us-east-2` seleccionada):
+
+1. *Verified identities → Create identity → Email address* con el correo remitente; confirmar el enlace
+   que llega a ese buzón. Sin dominio propio (PEN-037) no hay DKIM ni DMARC y algunos correos pueden
+   llegar a spam.
+2. En *sandbox* SES solo entrega a correos verificados: crear una identidad por cada correo del equipo y
+   de las cuentas de prueba; cada persona confirma el enlace en su buzón.
+3. *SMTP settings → Create SMTP credentials*: AWS muestra el usuario y la contraseña **una sola vez**.
+   Se comparten por un canal privado (nunca en Jira, GitHub ni chats de grupo) y cada quien los pone en
+   su propio `backend/.env`.
+4. No pedir la salida del *sandbox* mientras sea demostración. Límites: 200 correos al día y 1 por
+   segundo; la tarea despacha hasta 20 por minuto.
+
+**Probarlo.** Con las variables en `.env` y `SIGLIM_CORREO_HABILITADO=true`, cualquier evento que avise a
+una cuenta con correo verificado (por ejemplo, enviar una cédula a validación) deja el correo en
+`correos_salientes` y la tarea lo envía en menos de un minuto. El estado (`PENDIENTE`, `ENVIADO` o
+`FALLIDO`), los intentos y el último error, sin destinatarios, quedan en esa tabla. Las pruebas
+automáticas no usan SES: `EnvioCorreosServiceTest`, `PlantillaCorreoTest` y `NotificacionesIT` usan un
+doble del proveedor.
+
+### Nota de costos de SES (B-32.2)
+
+Precios de lista de Amazon SES (verifícalos en la [página de precios](https://aws.amazon.com/ses/pricing/)
+o en la [calculadora de AWS](https://calculator.aws/) antes de presentarlos):
+
+| Concepto | Precio aproximado |
+| --- | --- |
+| Correos enviados | US$0.10 por cada 1,000 |
+| Datos de los correos | US$0.12 por GB; los avisos son de texto plano de ~1 KB, así que no cuenta |
+
+- **Demo (*sandbox*):** unos cuantos correos al día, como máximo 200: menos de un centavo al mes.
+- **Temporada real:** la publicación de una jornada avisa a la directiva de cada club que juega; con
+  ~200 clubes, varias categorías y los avisos de cédulas y cobros, del orden de 5,000 a 10,000 correos al
+  mes cuestan **US$0.50 a US$1.00 al mes**. Requiere pedir a AWS la salida del *sandbox* y, para no caer
+  en spam, un dominio propio verificado con DKIM (PEN-037).
+- **Límite de gasto:** el envío se descuenta de los créditos del plan gratuito de la cuenta (ver la nota
+  de costos de S3) y deja de funcionar si la cuenta se suspende.
+
 ## Ejecutar
 
 ```bash

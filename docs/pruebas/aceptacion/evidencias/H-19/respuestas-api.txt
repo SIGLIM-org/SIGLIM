@@ -1,0 +1,497 @@
+Prueba de aceptación H-19.3 · respuestas del portal (http://localhost:8080/api/v1/publico), sin sesión,
+sobre la base local efímera con la semilla ficticia del 2026-12-01 (hoy: martes 1 de diciembre de 2026).
+
+## CA-1 · Solo lo publicado
+### CA-1a Programación de la semana (sin filtros)
+GET /api/v1/publico/programacion
+HTTP/1.1 200 
+Cache-Control: max-age=60, public
+{
+    "desde": "2026-11-30",
+    "hasta": "2026-12-06",
+    "partidos": [
+        {
+            "id": "18900000-0000-4000-8000-000000000005",
+            "inicio": "2026-12-05T10:00:00-06:00",
+            "estado": "PROGRAMADO",
+            "categoria": {
+                "id": "12900000-0000-4000-8000-000000000001",
+                "nombre": "Libre H-19"
+            },
+            "grupo": {
+                "id": "14900000-0000-4000-8000-00000000000a",
+                "nombre": "A"
+            },
+            "jornada": {
+                "numero": 2,
+                "faseFinal": false
+            },
+            "equipoLocal": {
+                "id": "15900000-0000-4000-8000-000000000001",
+                "nombre": "Halcones"
+            },
+            "equipoVisitante": {
+                "id": "15900000-0000-4000-8000-000000000003",
+                "nombre": "Pumas"
+            },
+            "cancha": {
+                "nombre": "Unidad Deportiva · Cancha 1 (H-19)"
+            }
+        },
+        {
+            "id": "18900000-0000-4000-8000-000000000006",
+            "inicio": "2026-12-05T10:00:00-06:00",
+            "estado": "PROGRAMADO",
+            "categoria": {
+                "id": "12900000-0000-4000-8000-000000000001",
+                "nombre": "Libre H-19"
+            },
+            "grupo": {
+                "id": "14900000-0000-4000-8000-00000000000a",
+                "nombre": "A"
+            },
+            "jornada": {
+                "numero": 2,
+                "faseFinal": false
+            },
+            "equipoLocal": {
+                "id": "15900000-0000-4000-8000-000000000002",
+                "nombre": "Toros"
+            },
+            "equipoVisitante": {
+                "id": "15900000-0000-4000-8000-000000000004",
+                "nombre": "Lobos"
+            },
+            "cancha": {
+                "nombre": "Unidad Deportiva · Cancha 2 (H-19)"
+            }
+        },
+        {
+            "id": "18900000-0000-4000-8000-000000000009",
+            "inicio": "2026-12-05T12:30:00-06:00",
+            "estado": "PROGRAMADO",
+            "categoria": {
+                "id": "12900000-0000-4000-8000-000000000001",
+                "nombre": "Libre H-19"
+            },
+            "grupo": {
+                "id": "14900000-0000-4000-8000-00000000000b",
+                "nombre": "B"
+            },
+            "jornada": {
+                "numero": 2,
+                "faseFinal": false
+            },
+            "equipoLocal": {
+                "id": "15900000-0000-4000-8000-000000000006",
+                "nombre": "Coyotes"
+            },
+            "equipoVisitante": {
+                "id": "15900000-0000-4000-8000-000000000005",
+                "nombre": "Venados"
+            },
+            "cancha": {
+                "nombre": "Unidad Deportiva · Cancha 1 (H-19)"
+            }
+        },
+        {
+            "id": "18900000-0000-4000-8000-00000000000a",
+            "inicio": "2026-12-06T12:30:00-06:00",
+            "estado": "PROGRAMADO",
+            "categoria": {
+                "id": "12900000-0000-4000-8000-000000000002",
+                "nombre": "Veteranos H-19"
+            },
+            "grupo": {
+                "id": "14900000-0000-4000-8000-00000000000c",
+                "nombre": "Único"
+            },
+            "jornada": {
+                "numero": 2,
+                "faseFinal": false
+            },
+            "equipoLocal": {
+                "id": "15900000-0000-4000-8000-000000000008",
+                "nombre": "Toros Veteranos"
+            },
+            "equipoVisitante": {
+                "id": "15900000-0000-4000-8000-000000000007",
+                "nombre": "Halcones Veteranos"
+            },
+            "cancha": {
+                "nombre": "Unidad Deportiva · Cancha 2 (H-19)"
+            }
+        }
+    ]
+}
+
+### CA-1b Semana del 30/11 al 06/12
+GET /api/v1/publico/programacion?desde=2026-11-30&hasta=2026-12-06
+rango 2026-11-30 a 2026-12-06
+  2026-12-05T10:00:00-06:00 Libre H-19/A J2 Halcones vs Pumas · PROGRAMADO · Unidad Deportiva · Cancha 1 (H-19)
+  2026-12-05T10:00:00-06:00 Libre H-19/A J2 Toros vs Lobos · PROGRAMADO · Unidad Deportiva · Cancha 2 (H-19)
+  2026-12-05T12:30:00-06:00 Libre H-19/B J2 Coyotes vs Venados · PROGRAMADO · Unidad Deportiva · Cancha 1 (H-19)
+  2026-12-06T12:30:00-06:00 Veteranos H-19/Único J2 Toros Veteranos vs Halcones Veteranos · PROGRAMADO · Unidad Deportiva · Cancha 2 (H-19)
+  total: 4
+
+### CA-1c Programación del grupo A (J3 en REVISION y J4 en BORRADOR no aparecen)
+GET /api/v1/publico/programacion?grupoId=14900000-0000-4000-8000-00000000000a
+rango 2026-11-30 a 2026-12-06
+  2026-12-05T10:00:00-06:00 Libre H-19/A J2 Halcones vs Pumas · PROGRAMADO · Unidad Deportiva · Cancha 1 (H-19)
+  2026-12-05T10:00:00-06:00 Libre H-19/A J2 Toros vs Lobos · PROGRAMADO · Unidad Deportiva · Cancha 2 (H-19)
+  total: 2
+
+## CA-2 · Resultados oficiales
+### CA-2a Resultados de los últimos 7 días (sin filtros)
+GET /api/v1/publico/resultados
+HTTP/1.1 200 
+Cache-Control: max-age=60, public
+{
+    "desde": "2026-11-25",
+    "hasta": "2026-12-01",
+    "resultados": [
+        {
+            "partidoId": "18900000-0000-4000-8000-000000000003",
+            "inicio": "2026-11-29T09:00:00-06:00",
+            "categoria": {
+                "id": "12900000-0000-4000-8000-000000000001",
+                "nombre": "Libre H-19"
+            },
+            "grupo": {
+                "id": "14900000-0000-4000-8000-00000000000b",
+                "nombre": "B"
+            },
+            "jornada": {
+                "numero": 1,
+                "faseFinal": false
+            },
+            "equipoLocal": {
+                "id": "15900000-0000-4000-8000-000000000005",
+                "nombre": "Venados"
+            },
+            "equipoVisitante": {
+                "id": "15900000-0000-4000-8000-000000000006",
+                "nombre": "Coyotes"
+            },
+            "marcador": {
+                "golesLocal": 1,
+                "golesVisitante": 1,
+                "porDefault": false
+            },
+            "version": 1,
+            "corregido": false,
+            "oficialDesde": "2026-11-29T12:00:00-06:00"
+        },
+        {
+            "partidoId": "18900000-0000-4000-8000-000000000001",
+            "inicio": "2026-11-28T10:00:00-06:00",
+            "categoria": {
+                "id": "12900000-0000-4000-8000-000000000001",
+                "nombre": "Libre H-19"
+            },
+            "grupo": {
+                "id": "14900000-0000-4000-8000-00000000000a",
+                "nombre": "A"
+            },
+            "jornada": {
+                "numero": 1,
+                "faseFinal": false
+            },
+            "equipoLocal": {
+                "id": "15900000-0000-4000-8000-000000000001",
+                "nombre": "Halcones"
+            },
+            "equipoVisitante": {
+                "id": "15900000-0000-4000-8000-000000000002",
+                "nombre": "Toros"
+            },
+            "marcador": {
+                "golesLocal": 2,
+                "golesVisitante": 1,
+                "porDefault": false
+            },
+            "version": 1,
+            "corregido": false,
+            "oficialDesde": "2026-11-28T13:00:00-06:00"
+        },
+        {
+            "partidoId": "18900000-0000-4000-8000-000000000002",
+            "inicio": "2026-11-28T10:00:00-06:00",
+            "categoria": {
+                "id": "12900000-0000-4000-8000-000000000001",
+                "nombre": "Libre H-19"
+            },
+            "grupo": {
+                "id": "14900000-0000-4000-8000-00000000000a",
+                "nombre": "A"
+            },
+            "jornada": {
+                "numero": 1,
+                "faseFinal": false
+            },
+            "equipoLocal": {
+                "id": "15900000-0000-4000-8000-000000000003",
+                "nombre": "Pumas"
+            },
+            "equipoVisitante": {
+                "id": "15900000-0000-4000-8000-000000000004",
+                "nombre": "Lobos"
+            },
+            "marcador": {
+                "golesLocal": 2,
+                "golesVisitante": 0,
+                "porDefault": true
+            },
+            "version": 1,
+            "corregido": false,
+            "oficialDesde": "2026-11-28T13:10:00-06:00"
+        }
+    ]
+}
+
+### CA-2b Tabla del grupo A
+GET /api/v1/publico/grupos/14900000-0000-4000-8000-00000000000a/tabla
+HTTP/1.1 200 
+Cache-Control: max-age=60, public
+{
+    "temporada": {
+        "id": "11900000-0000-4000-8000-000000000001",
+        "nombre": "Temporada prueba H-19"
+    },
+    "categoria": {
+        "id": "12900000-0000-4000-8000-000000000001",
+        "nombre": "Libre H-19"
+    },
+    "grupo": {
+        "id": "14900000-0000-4000-8000-00000000000a",
+        "nombre": "A"
+    },
+    "parametrosDemo": true,
+    "filas": [
+        {
+            "posicion": 1,
+            "equipo": {
+                "id": "15900000-0000-4000-8000-000000000003",
+                "nombre": "Pumas"
+            },
+            "pj": 1,
+            "pg": 1,
+            "pe": 0,
+            "pp": 0,
+            "gf": 2,
+            "gc": 0,
+            "dg": 2,
+            "puntos": 3
+        },
+        {
+            "posicion": 2,
+            "equipo": {
+                "id": "15900000-0000-4000-8000-000000000001",
+                "nombre": "Halcones"
+            },
+            "pj": 1,
+            "pg": 1,
+            "pe": 0,
+            "pp": 0,
+            "gf": 2,
+            "gc": 1,
+            "dg": 1,
+            "puntos": 3
+        },
+        {
+            "posicion": 3,
+            "equipo": {
+                "id": "15900000-0000-4000-8000-000000000002",
+                "nombre": "Toros"
+            },
+            "pj": 1,
+            "pg": 0,
+            "pe": 0,
+            "pp": 1,
+            "gf": 1,
+            "gc": 2,
+            "dg": -1,
+            "puntos": 0
+        },
+        {
+            "posicion": 4,
+            "equipo": {
+                "id": "15900000-0000-4000-8000-000000000004",
+                "nombre": "Lobos"
+            },
+            "pj": 1,
+            "pg": 0,
+            "pe": 0,
+            "pp": 1,
+            "gf": 0,
+            "gc": 2,
+            "dg": -2,
+            "puntos": 0
+        }
+    ]
+}
+
+## CA-3 · Filtros
+### CA-3a Programación por categoría Veteranos
+GET /api/v1/publico/programacion?categoriaId=12900000-0000-4000-8000-000000000002
+rango 2026-11-30 a 2026-12-06
+  2026-12-06T12:30:00-06:00 Veteranos H-19/Único J2 Toros Veteranos vs Halcones Veteranos · PROGRAMADO · Unidad Deportiva · Cancha 2 (H-19)
+  total: 1
+
+### CA-3b Programación por categoría Libre y grupo B
+GET /api/v1/publico/programacion?categoriaId=12900000-0000-4000-8000-000000000001&grupoId=14900000-0000-4000-8000-00000000000b
+rango 2026-11-30 a 2026-12-06
+  2026-12-05T12:30:00-06:00 Libre H-19/B J2 Coyotes vs Venados · PROGRAMADO · Unidad Deportiva · Cancha 1 (H-19)
+  total: 1
+
+### CA-3c Programación por equipo Halcones (local o visitante)
+GET /api/v1/publico/programacion?equipoId=15900000-0000-4000-8000-000000000001
+rango 2026-11-30 a 2026-12-06
+  2026-12-05T10:00:00-06:00 Libre H-19/A J2 Halcones vs Pumas · PROGRAMADO · Unidad Deportiva · Cancha 1 (H-19)
+  total: 1
+
+### CA-3d Resultados por grupo B
+GET /api/v1/publico/resultados?grupoId=14900000-0000-4000-8000-00000000000b
+rango 2026-11-25 a 2026-12-01
+  2026-11-29T09:00:00-06:00 Libre H-19/B J1 Venados 1-1 Coyotes · porDefault=False · v1
+  total: 1
+
+### CA-3e Resultados por equipo Lobos
+GET /api/v1/publico/resultados?equipoId=15900000-0000-4000-8000-000000000004
+rango 2026-11-25 a 2026-12-01
+  2026-11-28T10:00:00-06:00 Libre H-19/A J1 Pumas 2-0 Lobos · porDefault=True · v1
+  total: 1
+
+### CA-3f Resultados por categoría Veteranos (P4 sin cédula aprobada)
+GET /api/v1/publico/resultados?categoriaId=12900000-0000-4000-8000-000000000002
+rango 2026-11-25 a 2026-12-01
+  total: 0
+
+### CA-3g Semana anterior (navegador de semana)
+GET /api/v1/publico/programacion?desde=2026-11-23&hasta=2026-11-29
+rango 2026-11-23 a 2026-11-29
+  2026-11-28T10:00:00-06:00 Libre H-19/A J1 Halcones vs Toros · FINALIZADO · Unidad Deportiva · Cancha 1 (H-19)
+  2026-11-28T10:00:00-06:00 Libre H-19/A J1 Pumas vs Lobos · FINALIZADO · Unidad Deportiva · Cancha 2 (H-19)
+  2026-11-29T09:00:00-06:00 Libre H-19/B J1 Venados vs Coyotes · FINALIZADO · Unidad Deportiva · Cancha 1 (H-19)
+  2026-11-29T11:00:00-06:00 Veteranos H-19/Único J1 Halcones Veteranos vs Toros Veteranos · EN_CURSO · Unidad Deportiva · Cancha 2 (H-19)
+  total: 4
+
+## CA-4 · Sin sesión y sin datos personales
+### CA-4a Token inválido: se ignora
+GET /api/v1/publico/resultados?equipoId=15900000-0000-4000-8000-000000000004  (Authorization: Bearer token-invalido)
+HTTP/1.1 200 
+Cache-Control: max-age=60, public
+{
+    "desde": "2026-11-25",
+    "hasta": "2026-12-01",
+    "resultados": [
+        {
+            "partidoId": "18900000-0000-4000-8000-000000000002",
+            "inicio": "2026-11-28T10:00:00-06:00",
+            "categoria": {
+                "id": "12900000-0000-4000-8000-000000000001",
+                "nombre": "Libre H-19"
+            },
+            "grupo": {
+                "id": "14900000-0000-4000-8000-00000000000a",
+                "nombre": "A"
+            },
+            "jornada": {
+                "numero": 1,
+                "faseFinal": false
+            },
+            "equipoLocal": {
+                "id": "15900000-0000-4000-8000-000000000003",
+                "nombre": "Pumas"
+            },
+            "equipoVisitante": {
+                "id": "15900000-0000-4000-8000-000000000004",
+                "nombre": "Lobos"
+            },
+            "marcador": {
+                "golesLocal": 2,
+                "golesVisitante": 0,
+                "porDefault": true
+            },
+            "version": 1,
+            "corregido": false,
+            "oficialDesde": "2026-11-28T13:10:00-06:00"
+        }
+    ]
+}
+
+### CA-4b Solo lectura
+POST /api/v1/publico/resultados
+HTTP/1.1 405 
+Allow: GET
+Cache-Control: no-store
+{
+    "type": "https://siglim.mx/errores/metodo-no-permitido",
+    "title": "Método no permitido",
+    "status": 405,
+    "detail": "El portal público es de solo lectura.",
+    "instance": "/api/v1/publico/resultados",
+    "codigo": "METODO_NO_PERMITIDO"
+}
+
+### CA-4c Grupo inexistente
+GET /api/v1/publico/grupos/00000000-0000-4000-8000-000000000000/tabla
+HTTP/1.1 404 
+Cache-Control: no-store
+{
+    "detail": "El recurso no existe o no tienes acceso a él.",
+    "instance": "/api/v1/publico/grupos/00000000-0000-4000-8000-000000000000/tabla",
+    "status": 404,
+    "title": "Recurso no encontrado",
+    "type": "https://siglim.mx/errores/no-encontrado",
+    "codigo": "NO_ENCONTRADO"
+}
+
+### CA-4d UUID mal formado
+GET /api/v1/publico/programacion?grupoId=no-es-uuid
+HTTP/1.1 400 
+Cache-Control: no-store
+{
+    "detail": "La solicitud no es válida. Revisa los datos enviados.",
+    "instance": "/api/v1/publico/programacion",
+    "status": 400,
+    "title": "Solicitud inválida",
+    "type": "https://siglim.mx/errores/validacion",
+    "codigo": "VALIDACION"
+}
+
+### CA-4e Rango de más de 31 días
+GET /api/v1/publico/programacion?desde=2026-11-01&hasta=2026-12-31
+HTTP/1.1 400 
+Cache-Control: no-store
+{
+    "detail": "Consulta un rango de 31 días como máximo.",
+    "instance": "/api/v1/publico/programacion",
+    "status": 400,
+    "title": "Solicitud inválida",
+    "type": "https://siglim.mx/errores/validacion",
+    "codigo": "VALIDACION",
+    "errores": [
+        {
+            "campo": "hasta",
+            "mensaje": "Consulta un rango de 31 días como máximo."
+        }
+    ]
+}
+
+### CA-4f Búsqueda de datos personales en todas las respuestas
+  PUJR900101HMNRRN05       0 coincidencias
+  Ramiro                   0 coincidencias
+  h19.test                 0 coincidencias
+  4430000019               0 coincidencias
+  1990-01-01               0 coincidencias
+  Capturista de prueba     0 coincidencias
+  Árbitro de prueba       0 coincidencias
+  Programador de prueba    0 coincidencias
+  Presidente de prueba     0 coincidencias
+  curp                     0 coincidencias
+  correo                   0 coincidencias
+  telefono                 0 coincidencias
+  capturista               0 coincidencias
+  aprobadaPor              0 coincidencias
+  origen                   0 coincidencias

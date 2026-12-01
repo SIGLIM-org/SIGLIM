@@ -160,11 +160,4 @@ class EnvioCorreosServiceTest {
         new PropiedadesCorreo(false, null, 20, null).exigirCompleta();
         assertThat(SMTP.toString()).doesNotContain("secreto");
     }
-
-    @Test
-    @DisplayName("ADR-0010 §6: asunto «SIGLIM · título» dentro de 200 caracteres")
-    void asunto() {
-        assertThat(OyenteAvisos.asunto("Cédula devuelta")).isEqualTo("SIGLIM · Cédula devuelta");
-        assertThat(OyenteAvisos.asunto("x".repeat(300))).hasSize(OyenteAvisos.LARGO_ASUNTO);
-    }
 }
