@@ -25,7 +25,11 @@ import org.springframework.web.bind.annotation.RestController;
  * responde {@code 200} con la designación ya sin vigencia. Las consultas llevan
  * {@code Cache-Control: no-store} porque dependen de la sesión.
  *
- * <p>Refs: H-14.1, RF-023, RF-115, DEC-201 a DEC-205
+ * <p>El historial (B-10.1) usa {@code GET} en {@code /arbitros/{id}/designaciones} y en
+ * {@code /partidos/{id}/designaciones}, el mismo recurso del {@code POST} de designar, y responde la
+ * envoltura de paginación (DEC-260).
+ *
+ * <p>Refs: H-14.1, B-10.1, RF-023, RF-024, RF-115, DEC-201 a DEC-205, DEC-260 a DEC-262
  */
 @RestController
 class DesignacionController {
@@ -75,5 +79,31 @@ class DesignacionController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(servicio.listarPropias(new FiltroMisDesignaciones(desde, hasta, pagina, tamano)));
+    }
+
+    /** Historial de designaciones del árbitro, vigentes y sin vigencia, con ámbito (B-10.1, DEC-260). */
+    @GetMapping("/api/v1/arbitros/{id}/designaciones")
+    ResponseEntity<Pagina<HistorialDesignacionDto>> historialPorArbitro(@PathVariable UUID id,
+            @RequestParam(required = false) Boolean vigente,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime desde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime hasta,
+            @RequestParam(defaultValue = "0") int pagina,
+            @RequestParam(defaultValue = "20") int tamano) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(servicio.historialPorArbitro(id,
+                        new FiltroHistorialDesignaciones(vigente, desde, hasta, pagina, tamano)));
+    }
+
+    /** Historial de designaciones del partido, vigentes y sin vigencia, con ámbito (B-10.1, DEC-260). */
+    @GetMapping("/api/v1/partidos/{id}/designaciones")
+    ResponseEntity<Pagina<HistorialDesignacionDto>> historialPorPartido(@PathVariable UUID id,
+            @RequestParam(required = false) Boolean vigente,
+            @RequestParam(defaultValue = "0") int pagina,
+            @RequestParam(defaultValue = "20") int tamano) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(servicio.historialPorPartido(id,
+                        new FiltroHistorialDesignaciones(vigente, null, null, pagina, tamano)));
     }
 }
