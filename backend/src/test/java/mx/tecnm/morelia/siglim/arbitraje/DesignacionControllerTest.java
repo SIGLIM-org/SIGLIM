@@ -273,7 +273,129 @@ class DesignacionControllerTest {
         assertThat(resultado).bodyJson().extractingPath("$.totalPaginas").isEqualTo(2);
     }
 
+    // ── Historial de designaciones (B-10.1) ─────────────────────────────────────────────────────
+
+    private static HistorialDesignacionDto historial() {
+        ReferenciaDto ref = new ReferenciaDto(UUID.randomUUID(), "X");
+        return new HistorialDesignacionDto(DESIGNACION, FuncionArbitral.CENTRAL, true, false, INICIO, null,
+                ARBITRO_DTO, new HistorialDesignacionDto.PartidoDto(PARTIDO, INICIO, EstadoPartido.CANCELADO,
+                        ref, ref, ref, ref, ref,
+                        new HistorialDesignacionDto.JornadaDto(JORNADA, 3, EstadoJornada.BORRADOR)));
+    }
+
+    @Test
+    @DisplayName("B-10.1 · RF-024: GET /arbitros/{id}/designaciones pasa filtros y responde la envoltura con no-store")
+    void historialPorArbitro() {
+        FiltroHistorialDesignaciones filtro = new FiltroHistorialDesignaciones(false, INICIO, INICIO.plusDays(7), 1, 5);
+        given(servicio.historialPorArbitro(ARBITRO, filtro)).willReturn(Pagina.de(List.of(historial()), 1, 5, 6));
+
+        MvcTestResult resultado = mvc.get()
+                .uri("/api/v1/arbitros/" + ARBITRO + "/designaciones?vigente=false"
+                        + "&desde=2030-08-10T10:00:00-06:00&hasta=2030-08-17T10:00:00-06:00&pagina=1&tamano=5")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+
+        assertThat(resultado).hasStatusOk().hasHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].id").isEqualTo(DESIGNACION.toString());
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].funcion").isEqualTo("CENTRAL");
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].vigente").isEqualTo(true);
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].automatica").isEqualTo(false);
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].designadoEn")
+                .isEqualTo("2030-08-10T10:00:00-06:00");
+        assertThat(resultado).bodyJson().hasPathSatisfying("$.contenido[0].motivoCambio",
+                valor -> assertThat(valor).isNull());
+        assertThat(resultado).bodyJson().hasPathSatisfying("$.contenido[0].arbitro.nombre",
+                valor -> assertThat(valor).isNull());
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].arbitro.club.nombre").isEqualTo("Club Halcones");
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].partido.estado").isEqualTo("CANCELADO");
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].partido.jornada.numero").isEqualTo(3);
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].partido.jornada.estadoPublicacion")
+                .isEqualTo("BORRADOR");
+        assertThat(resultado).bodyJson().doesNotHavePath("$.contenido[0].designadoPor");
+        assertThat(resultado).bodyJson().extractingPath("$.totalElementos").isEqualTo(6);
+        assertThat(resultado).bodyJson().extractingPath("$.totalPaginas").isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("B-10.1 · RF-024: GET /partidos/{id}/designaciones responde la envoltura con no-store")
+    void historialPorPartido() {
+        FiltroHistorialDesignaciones filtro = new FiltroHistorialDesignaciones(null, null, null, 0, 20);
+        given(servicio.historialPorPartido(PARTIDO, filtro)).willReturn(Pagina.de(List.of(historial()), 0, 20, 1));
+
+        MvcTestResult resultado = mvc.get().uri("/api/v1/partidos/" + PARTIDO + "/designaciones")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+
+        assertThat(resultado).hasStatusOk().hasHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].partido.id").isEqualTo(PARTIDO.toString());
+        assertThat(resultado).bodyJson().extractingPath("$.totalElementos").isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("B-10.1 · DEC-261: tamano=0, un rango inválido o vigente no booleano responden 400 VALIDACION")
+    void historialInvalido() {
+        given(servicio.historialPorArbitro(eq(ARBITRO), any(FiltroHistorialDesignaciones.class)))
+                .willAnswer(invocacion -> {
+                    invocacion.getArgument(1, FiltroHistorialDesignaciones.class).validar();
+                    return Pagina.de(List.of(), 0, 20, 0);
+                });
+        given(servicio.historialPorPartido(eq(PARTIDO), any(FiltroHistorialDesignaciones.class)))
+                .willAnswer(invocacion -> {
+                    invocacion.getArgument(1, FiltroHistorialDesignaciones.class).validar();
+                    return Pagina.de(List.of(), 0, 20, 0);
+                });
+
+        MvcTestResult tamanoArbitro = mvc.get().uri("/api/v1/arbitros/" + ARBITRO + "/designaciones?tamano=0")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+        MvcTestResult tamanoPartido = mvc.get().uri("/api/v1/partidos/" + PARTIDO + "/designaciones?tamano=0")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+        MvcTestResult rango = mvc.get()
+                .uri("/api/v1/arbitros/" + ARBITRO + "/designaciones"
+                        + "?desde=2030-08-17T10:00:00-06:00&hasta=2030-08-10T10:00:00-06:00")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+        MvcTestResult vigente = mvc.get().uri("/api/v1/partidos/" + PARTIDO + "/designaciones?vigente=talvez")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+
+        for (MvcTestResult resultado : List.of(tamanoArbitro, tamanoPartido, rango, vigente)) {
+            assertThat(resultado).hasStatus(HttpStatus.BAD_REQUEST);
+            assertThat(resultado).bodyJson().extractingPath("$.codigo").isEqualTo(ErroresTecnicos.VALIDACION);
+        }
+    }
+
+    @Test
+    @DisplayName("B-10.1 · RF-024: el GET del historial no cambia el POST de designar en la misma ruta")
+    void historialNoRompeElPost() {
+        given(servicio.designar(eq(PARTIDO), any(DesignarArbitroRequest.class))).willReturn(DESIGNADA);
+
+        MvcTestResult resultado = mvc.post().uri("/api/v1/partidos/" + PARTIDO + "/designaciones")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion)
+                .contentType(MediaType.APPLICATION_JSON).content(CUERPO).exchange();
+
+        assertThat(resultado).hasStatus(HttpStatus.CREATED);
+        Mockito.verify(servicio, Mockito.never()).historialPorPartido(any(), any());
+    }
+
     // ── 401, 403 y 404 de cada endpoint (convenciones de API §10) ───────────────────────────────
+
+    @TestFactory
+    @DisplayName("B-10.1 · RNF-003: seguridad de GET /api/v1/arbitros/{id}/designaciones")
+    Stream<DynamicTest> seguridadHistorialArbitro() {
+        return ArnesAutorizacionEndpoint.para(mvc)
+                .peticion(HttpMethod.GET, "/api/v1/arbitros/{id}/designaciones", ARBITRO)
+                .dobles(servicio)
+                .simularDenegacion(error -> given(servicio.historialPorArbitro(eq(ARBITRO),
+                        any(FiltroHistorialDesignaciones.class))).willThrow(error))
+                .pruebas();
+    }
+
+    @TestFactory
+    @DisplayName("B-10.1 · RNF-003: seguridad de GET /api/v1/partidos/{id}/designaciones")
+    Stream<DynamicTest> seguridadHistorialPartido() {
+        return ArnesAutorizacionEndpoint.para(mvc)
+                .peticion(HttpMethod.GET, "/api/v1/partidos/{id}/designaciones", PARTIDO)
+                .dobles(servicio)
+                .simularDenegacion(error -> given(servicio.historialPorPartido(eq(PARTIDO),
+                        any(FiltroHistorialDesignaciones.class))).willThrow(error))
+                .pruebas();
+    }
 
     @TestFactory
     @DisplayName("RNF-003: seguridad de GET /api/v1/designaciones")

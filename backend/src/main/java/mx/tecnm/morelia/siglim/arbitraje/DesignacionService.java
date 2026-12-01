@@ -23,12 +23,14 @@ import mx.tecnm.morelia.siglim.compartido.error.RecursoNoEncontradoException;
 import mx.tecnm.morelia.siglim.compartido.error.ReglaNegocioException;
 import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion;
+import mx.tecnm.morelia.siglim.seguridad.Autorizacion.AlcanceAutorizacion;
 import mx.tecnm.morelia.siglim.seguridad.ObjetivoAutorizacion;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Designación de árbitros a los partidos de una jornada y «Mis designaciones» (RF-023, H-14.1).
+ * Designación de árbitros a los partidos de una jornada, «Mis designaciones» (RF-023, H-14.1) y el
+ * historial de designaciones (RF-024, B-10.1).
  *
  * <ul>
  *   <li><b>Quién designa (Apéndice E).</b> La Comisión de Arbitraje con
@@ -59,17 +61,25 @@ import org.springframework.transaction.annotation.Transactional;
  *       {@code arbitraje.designacion:CONSULTAR} ({@code 403 VAL-015} si ninguna) y filtra
  *       <b>siempre</b> por {@code es_titular} de la persona del árbitro, sea cual sea el ámbito:
  *       solo designaciones vigentes en jornadas {@code PUBLICADO}.</li>
+ *   <li><b>Historial (B-10.1, RF-024, DEC-260 a DEC-262).</b> Por árbitro y por partido, paginado,
+ *       con las designaciones vigentes y sin vigencia de partidos en cualquier estado, de la más
+ *       reciente a la más antigua. Orden: {@code 400 VALIDACION} → {@code 403 VAL-015} si ninguna
+ *       asignación otorga {@code CONSULTAR} → {@code 404} si el árbitro o el partido no existen o
+ *       quedan fuera del ámbito, sin distinguirlos. Ámbito: liga, todo; club, los árbitros de sus
+ *       clubes; propio, el árbitro titular; sin ámbito de liga, solo jornadas {@code PUBLICADO}
+ *       <b>[PROPUESTA]</b>. Es consulta: no se audita.</li>
  *   <li><b>Auditoría (RF-093).</b> {@code DESIGNAR_ARBITRO}, {@code SUSTITUIR_ARBITRO} y
  *       {@code RETIRAR_DESIGNACION} en {@code M-05} sobre {@code designaciones}, con
  *       {@code partidoId}, {@code arbitroId}, {@code funcion} y, si aplica,
  *       {@code designacionAnteriorId} y {@code motivo}; sin nombres ni CURP.</li>
  * </ul>
  *
- * <p>El filtro {@code arbitroId} de {@code GET /designaciones} y el historial de designaciones
- * (RF-024) llegan con B-10.
+ * <p>{@code GET /designaciones?jornadaId=} no tiene filtro {@code arbitroId}: el historial de un
+ * árbitro o de un partido se consulta en sus sub-recursos (DEC-260).
  *
- * <p>Refs: H-14.1, RF-023, RF-039, RF-093, RF-113, RF-115, RN-005, RN-021, VAL-015, VAL-019, UI-025,
- * CU-020, DEC-181, DEC-201, DEC-202, DEC-203, DEC-204, DEC-205, ADR-0007
+ * <p>Refs: H-14.1, B-10.1, RF-023, RF-024, RF-039, RF-093, RF-113, RF-115, RN-005, RN-021, VAL-015,
+ * VAL-019, VAL-024, UI-025, CU-020, DEC-181, DEC-201, DEC-202, DEC-203, DEC-204, DEC-205, DEC-260,
+ * DEC-261, DEC-262, ADR-0007
  */
 @Service
 public class DesignacionService {
@@ -254,6 +264,51 @@ public class DesignacionService {
         filtro.validar();
         return Pagina.de(designaciones.misDesignaciones(ligaId, filtro), filtro.pagina(), filtro.tamano(),
                 designaciones.contarMisDesignaciones(ligaId, filtro));
+    }
+
+    // ── Historial de designaciones (B-10.1) ─────────────────────────────────────────────────────
+
+    /**
+     * Historial de designaciones de un árbitro, vigentes y sin vigencia, de la más reciente a la más
+     * antigua (RF-024, DEC-260 a DEC-262). Orden de errores: {@code 400 VALIDACION} →
+     * {@code 403 VAL-015} → {@code 404} si el árbitro no existe en la liga o queda fuera del ámbito,
+     * con el mismo mensaje (VAL-024).
+     *
+     * @throws ReglaNegocioException        400 {@code VALIDACION} o 403 {@code VAL-015}
+     * @throws RecursoNoEncontradoException 404 si el árbitro no existe o no es visible
+     */
+    @Transactional(readOnly = true)
+    public Pagina<HistorialDesignacionDto> historialPorArbitro(UUID arbitroId, FiltroHistorialDesignaciones filtro) {
+        filtro.validar();
+        AlcanceAutorizacion alcance = autorizacion.alcance(CONSULTAR);
+        if (arbitroId == null || !designaciones.existeArbitroVisible(ligaId, arbitroId, alcance)) {
+            throw new RecursoNoEncontradoException("Árbitro " + arbitroId);
+        }
+        return Pagina.de(designaciones.historialPorArbitro(ligaId, arbitroId, filtro, alcance), filtro.pagina(),
+                filtro.tamano(), designaciones.contarHistorialPorArbitro(ligaId, arbitroId, filtro, alcance));
+    }
+
+    /**
+     * Historial de designaciones de un partido en cualquier estado, vigentes y sin vigencia, de la más
+     * reciente a la más antigua (RF-024, DEC-260 a DEC-262). Con ámbito de liga se ven todas; si no,
+     * solo las de los árbitros del ámbito en jornadas publicadas, y un partido del que no se ve ninguna
+     * responde {@code 404} igual que uno inexistente (DEC-261 <b>[PROPUESTA]</b>).
+     *
+     * @throws ReglaNegocioException        400 {@code VALIDACION} o 403 {@code VAL-015}
+     * @throws RecursoNoEncontradoException 404 si el partido no existe en la liga o no se ve ninguna
+     *                                      de sus designaciones
+     */
+    @Transactional(readOnly = true)
+    public Pagina<HistorialDesignacionDto> historialPorPartido(UUID partidoId, FiltroHistorialDesignaciones filtro) {
+        filtro.validar();
+        AlcanceAutorizacion alcance = autorizacion.alcance(CONSULTAR);
+        buscarPartido(partidoId);
+        if (!alcance.todaLaLiga()
+                && designaciones.contarHistorialPorPartido(ligaId, partidoId, filtro.sinFiltros(), alcance) == 0) {
+            throw noExistePartido(partidoId);
+        }
+        return Pagina.de(designaciones.historialPorPartido(ligaId, partidoId, filtro, alcance), filtro.pagina(),
+                filtro.tamano(), designaciones.contarHistorialPorPartido(ligaId, partidoId, filtro, alcance));
     }
 
     // ── Apoyo ───────────────────────────────────────────────────────────────────────────────────

@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.42 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.43 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -90,7 +90,8 @@ Versión 5.42 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../
 | 5.39 | 30 de noviembre de 2026 | B-18.1: §6.9 evidencias del expediente: `POST /expedientes/{id}/evidencias` (`multipart/form-data`: `archivo`; `201` sin `Location`; `disciplina.expediente:RESOLVER`), `GET /expedientes/{id}/evidencias` y `GET /expedientes/{id}/evidencias/{evidenciaId}/enlace` (URL prefirmada de 60 s; `disciplina.expediente:CONSULTAR`), con `Cache-Control: no-store`. **[PROPUESTA]** solo el ámbito `LIGA` carga y consulta (`CLUB` o `PROPIO` responde `404`) y solo admiten evidencias los expedientes `ABIERTO`, `EN_REVISION` y `EN_RECURSO` (`409 RF-059`); temporada cerrada `409 RF-003`; `400`, `413` y `415` del almacenamiento. Auditoría `CARGAR_EVIDENCIA` y `CONSULTAR_EVIDENCIA` en `M-09` sin URL ni datos de S3 (RF-059, RNF-018). |
 | 5.40 | 30 de noviembre de 2026 | H-27.2: §6.9 «Revisión y resolución de expedientes»: `GET /expedientes` y `GET /expedientes/{id}` (ámbito por las partes del expediente: involucrados, club de alineación y sujetos sancionados), `POST /expedientes` (manual, folio `EXP-<año>-<consecutivo>`), `POST /expedientes/{id}/revision`, `POST /expedientes/{id}/resoluciones` (orden de errores; `422 VAL-012` sin artículo, `422 VAL-013` fuera del catálogo, `422 RF-058` sujeto no involucrado, `422 RF-063` vigencia; vigencia por omisión desde la fecha de la resolución) y `GET /sanciones?vigente=&sujeto=&temporadaId=` con su ámbito. Auditoría `ABRIR_EXPEDIENTE`, `INICIAR_REVISION_EXPEDIENTE` y `RESOLVER_EXPEDIENTE`. |
 | 5.41 | 30 de noviembre de 2026 | H-19.1: §8 con el contrato de los cuatro endpoints `N` del portal (DEC-246 a DEC-251): cadena de seguridad propia en la que el token se ignora y la consulta corre siempre como `siglim_publico`, solo `GET` (otro método, `405`); `GET /publico/temporada` (la `ACTIVA` o la `CERRADA` más reciente, de `v_publica_estructura`; `404` sin ninguna); `GET /publico/programacion` (días inclusive en la zona de la liga, por defecto la semana de lunes a domingo, máximo 31 días **[PROPUESTA]**, `equipoId` como local o visitante, sin `CANCELADO` **[PROPUESTA]**); `GET /publico/resultados` (por defecto los últimos 7 días **[PROPUESTA]**, del más reciente al más antiguo, con `marcador`, `version`, `corregido` y `oficialDesde`); `GET /publico/grupos/{id}/tabla` (`404` si el grupo no es de una temporada publicada; filas de `calcular_tabla` sin expulsiones); errores de validación y `Cache-Control: public, max-age=60` en las respuestas correctas y `no-store` en los errores. |
-| 5.42 | 30 de noviembre de 2026 | B-28.1: §6.12 con el contrato de `GET /reportes/{rep}` para REP-001 a REP-014 (DEC-243): rutas, filtros por reporte, respuesta tabular común, exportación a Excel y PDF por `Accept` (DEC-242), ámbito de club por reporte y datos personales (DEC-244), límites de página y de exportación (DEC-245) y orden de errores. |
+| 5.42 | 30 de noviembre de 2026 | B-10.1: §6.5 «Historial de designaciones»: `GET /arbitros/{id}/designaciones?vigente=&desde=&hasta=&pagina=&tamano=` y `GET /partidos/{id}/designaciones?vigente=&pagina=&tamano=` (RF-024, DEC-260 a DEC-262), con la envoltura de paginación, `Cache-Control: no-store`, designaciones vigentes y sin vigencia de partidos en cualquier estado por `designadoEn` descendente, el árbitro con nombre según la política de personas (DEC-78) y el partido con su jornada; ámbito `LIGA` todo, `CLUB` los árbitros de sus clubes y `PROPIO` el árbitro titular, y sin ámbito `LIGA` solo jornadas `PUBLICADO` **[PROPUESTA]**; orden de errores `400 VALIDACION` → `403 VAL-015` → `404` sin distinguir inexistente de fuera de ámbito, y `404` para un partido sin designaciones visibles **[PROPUESTA]**. `GET /designaciones?jornadaId=` no cambia y ya no anuncia el filtro `arbitroId`. |
+| 5.43 | 30 de noviembre de 2026 | B-28.1: §6.12 con el contrato de `GET /reportes/{rep}` para REP-001 a REP-014 (DEC-243): rutas, filtros por reporte, respuesta tabular común, exportación a Excel y PDF por `Accept` (DEC-242), ámbito de club por reporte y datos personales (DEC-244), límites de página y de exportación (DEC-245) y orden de errores. |
 
 ## Índice
 
@@ -2018,7 +2019,9 @@ club, el equipo, el estado ni los ids de ese registro (DEC-88, DEC-90).
 | `POST /arbitros/{id}/validacion` | Validar o rechazar | `arbitraje.arbitro:VALIDAR` | RF-113 | N |
 | `GET /clubes/{id}/cuota-arbitros` | Árbitros presentados frente a los requeridos | `arbitraje.arbitro:CONSULTAR` | RF-114 | B |
 | `GET /arbitros/{id}/disponibilidad?desde=&hasta=` · `POST` · `DELETE …/{disponibilidadId}` | Disponibilidad por fecha y horario; el `POST` responde `201` sin `Location` y el `DELETE`, `204` | `arbitraje.disponibilidad:EDITAR` | RF-022 | B |
-| `GET /designaciones?jornadaId=` | Partidos de la jornada con sus designaciones vigentes y el avance; el filtro `arbitroId` llega con B-10 | `arbitraje.designacion:CONSULTAR` | RF-023 | N |
+| `GET /designaciones?jornadaId=` | Partidos de la jornada con sus designaciones vigentes y el avance; el historial por árbitro o por partido está en sus sub-recursos (DEC-260) | `arbitraje.designacion:CONSULTAR` | RF-023 | N |
+| `GET /arbitros/{id}/designaciones?vigente=&desde=&hasta=&pagina=&tamano=` | Historial de designaciones del árbitro, vigentes y sin vigencia, paginado (DEC-260 a DEC-262) | `arbitraje.designacion:CONSULTAR` | RF-024 | N |
+| `GET /partidos/{id}/designaciones?vigente=&pagina=&tamano=` | Historial de designaciones del partido, vigentes y sin vigencia, paginado (DEC-260 a DEC-262) | `arbitraje.designacion:CONSULTAR` | RF-024 | N |
 | `GET /partidos/{id}/arbitros-candidatos` | Árbitros validados con su elegibilidad, advertencias y carga (DEC-204) | `arbitraje.designacion:EDITAR` | RF-023, RF-039, RF-115 | N |
 | `POST /partidos/{id}/designaciones` | Designar central o asistente; sustituir al central con motivo; `422 VAL-019` si el árbitro es de un club del partido | `arbitraje.designacion:EDITAR` | RF-023, RF-115, RF-039 | N |
 | `POST /designaciones/{id}/retiro` | Retirar una designación con motivo (DEC-203) | `arbitraje.designacion:EDITAR` | RF-023 | N |
@@ -2107,8 +2110,10 @@ obligatorio (`400 VALIDACION`); una jornada inexistente o de otra liga responde 
 
 Los partidos van por `inicio` e `id` y **excluyen** los `CANCELADO` (DEC-181); solo se muestran las
 designaciones vigentes. `central` es `null` si no hay. `designable` es verdadero si el partido está
-`PROGRAMADO` o `REPROGRAMADO`. `asistentesCompletos` cuenta los partidos con sus dos asistentes. El
-filtro `arbitroId` y el historial de designaciones (RF-024) llegan con B-10.
+`PROGRAMADO` o `REPROGRAMADO`. `asistentesCompletos` cuenta los partidos con sus dos asistentes. No
+tiene filtro `arbitroId`: el historial de designaciones (RF-024) se consulta en
+`GET /arbitros/{id}/designaciones` y `GET /partidos/{id}/designaciones` (ver «Historial de
+designaciones» abajo, DEC-260).
 
 `GET /api/v1/partidos/{id}/arbitros-candidatos` exige `arbitraje.designacion:EDITAR` después del
 `404` del partido (otra liga o inexistente). Responde `200` con los árbitros `VALIDADO` de la liga
@@ -2172,6 +2177,46 @@ designaciones sin vigencia y ya no aparecen). `desde` y `hasta` son opcionales s
 `{ "designacionId", "funcion", "partido": { "id", "inicio", "finBloque", "estado", "cancha",
 "equipoLocal", "equipoVisitante", "categoria", "grupo", "jornada": { "id", "numero" } },
 "cedula": { "id", "estado" } | null }`.
+
+**Historial de designaciones (B-10.1, RF-024, DEC-260 a DEC-262).**
+`GET /api/v1/arbitros/{id}/designaciones?vigente=&desde=&hasta=&pagina=0&tamano=20` y
+`GET /api/v1/partidos/{id}/designaciones?vigente=&pagina=0&tamano=20` (el mismo recurso del `POST`
+de designar) responden `200` con `Cache-Control: no-store` y la envoltura de paginación (§4). Cada
+elemento:
+
+```json
+{
+  "id": "…", "funcion": "CENTRAL", "vigente": false, "automatica": false,
+  "designadoEn": "2030-08-03T12:15:00-06:00", "motivoCambio": "El árbitro central se lesionó",
+  "arbitro": { "id": "…", "nombre": "…", "club": { "id": "…", "nombre": "…" } },
+  "partido": { "id": "…", "inicio": "2030-08-10T10:00:00-06:00", "estado": "CANCELADO",
+               "cancha": { "id": "…", "nombre": "…" },
+               "equipoLocal": { "id": "…", "nombre": "…" }, "equipoVisitante": { "id": "…", "nombre": "…" },
+               "categoria": { "id": "…", "nombre": "…" }, "grupo": { "id": "…", "nombre": "…" },
+               "jornada": { "id": "…", "numero": 3, "estadoPublicacion": "PUBLICADO" } }
+}
+```
+
+`motivoCambio` es `null` mientras la designación sigue vigente y `arbitro.nombre` es `null` si la
+política de `personas` no deja verlo (DEC-78). Las fechas van en `America/Mexico_City`. No se
+exponen CURP, datos de contacto ni quién designó, ni una fecha de término: la tabla no la guarda y
+la sustitución se ve por la designación siguiente y su motivo (DEC-262 **[PROPUESTA]**).
+
+- **Contenido (DEC-262).** Designaciones vigentes y sin vigencia (RN-005), de partidos en cualquier
+  estado, incluidos los `CANCELADO`, por `designadoEn` descendente e `id` descendente. `vigente` es
+  opcional (`true` o `false`); `desde` y `hasta`, solo por árbitro, son opcionales sobre el `inicio`
+  del partido (`[desde, hasta)`). El `COUNT` usa exactamente la misma condición. Sin índices nuevos.
+- **Ámbito (DEC-261).** Con ámbito `LIGA` se ve todo; con ámbito `CLUB`, las designaciones de los
+  árbitros de sus clubes; con ámbito `PROPIO`, solo las del árbitro titular de la sesión
+  (`es_titular`). Sin ámbito `LIGA`, solo designaciones de jornadas `PUBLICADO`, porque las de
+  borrador aún no se informan **[PROPUESTA]**. Por partido, sin ámbito `LIGA` solo se listan las
+  designaciones visibles por esa condición.
+- **Orden de errores (DEC-261).** `400 VALIDACION` (página negativa, `tamano` fuera de 1 a 100,
+  `vigente` que no es booleano, `hasta` no posterior a `desde`) → `403 VAL-015` si ninguna
+  asignación otorga `arbitraje.designacion:CONSULTAR` → `404` si el árbitro o el partido no existen
+  en la liga o quedan fuera del ámbito, con la misma respuesta (VAL-024). Un partido del que no se ve
+  ninguna designación también responde `404` **[PROPUESTA]**; con ámbito `LIGA`, un partido sin
+  designaciones responde una página vacía.
 
 **Cuota de árbitros del club (B-08.1, RF-114, RN-042, DEC-17, DEC-72).**
 `GET /clubes/{id}/cuota-arbitros?temporadaId=` exige `arbitraje.arbitro:CONSULTAR` sobre el club

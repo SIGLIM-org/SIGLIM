@@ -16,6 +16,7 @@ import mx.tecnm.morelia.siglim.arbitraje.DesignacionDto.ArbitroDesignadoDto;
 import mx.tecnm.morelia.siglim.arbitraje.DesignacionesJornadaDto.JornadaDto;
 import mx.tecnm.morelia.siglim.programacion.EstadoJornada;
 import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
+import mx.tecnm.morelia.siglim.seguridad.Autorizacion.AlcanceAutorizacion;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
 import org.springframework.jdbc.support.SqlArrayValue;
@@ -37,9 +38,14 @@ import org.springframework.stereotype.Repository;
  *       después todos los árbitros validados por {@code id}.</li>
  *   <li><b>Nombre.</b> {@code LEFT JOIN personas}: va {@code null} si RLS la oculta (DEC-78).</li>
  *   <li><b>Fechas</b> en {@code America/Mexico_City}.</li>
+ *   <li><b>Historial (B-10.1).</b> Un solo {@code FROM} con la condición de liga, ámbito y filtros
+ *       ({@code HISTORIAL}) para el listado y su {@code COUNT}; el ámbito sobre el árbitro
+ *       ({@code AMBITO_ARBITRO}) es el mismo que decide su {@code 404} (DEC-261). Sin índices
+ *       nuevos (DEC-262).</li>
  * </ul>
  *
- * <p>Refs: H-14.1, H-34.1, RF-023, RF-039, RF-115, VAL-019, DEC-201 a DEC-205, DEC-215, ADR-0014
+ * <p>Refs: H-14.1, H-34.1, B-10.1, RF-023, RF-024, RF-039, RF-115, VAL-019, DEC-201 a DEC-205, DEC-215,
+ * DEC-260 a DEC-262, ADR-0014
  */
 @Repository
 class DesignacionRepository {
@@ -86,6 +92,63 @@ class DesignacionRepository {
                AND siglim.es_titular(a.persona_id)
                AND (CAST(:desde AS timestamptz) IS NULL OR p.inicio >= :desde)
                AND (CAST(:hasta AS timestamptz) IS NULL OR p.inicio < :hasta)
+            """;
+
+    /**
+     * Ámbito sobre el árbitro {@code a} (DEC-261): toda la liga, los árbitros de los clubes del ámbito
+     * o, con ámbito propio, el árbitro cuya persona es la del titular de la sesión. Parámetros
+     * {@code :todaLaLiga}, {@code :clubes} y {@code :propio} de {@link #conAlcance}.
+     */
+    private static final String AMBITO_ARBITRO =
+            " (:todaLaLiga OR a.club_id = ANY(:clubes) OR (:propio AND siglim.es_titular(a.persona_id))) ";
+
+    /** Columnas del historial (B-10.1); el nombre del árbitro, con la misma proyección que {@link #DESIGNACION}. */
+    private static final String COLUMNAS_HISTORIAL = """
+            SELECT d.id, d.funcion, d.vigente, d.automatica, d.designado_en, d.motivo_cambio,
+                   a.id AS arbitro_id,
+                   CASE WHEN pe.id IS NULL THEN NULL
+                        ELSE concat_ws(' ', pe.nombre, pe.apellido_paterno, pe.apellido_materno) END AS arbitro_nombre,
+                   cl.id AS club_id, cl.nombre AS club_nombre,
+                   p.id AS partido_id, p.inicio, p.estado,
+                   ca.id AS cancha_id, ca.nombre AS cancha_nombre,
+                   el.id AS local_id, el.nombre AS local_nombre,
+                   ev.id AS visitante_id, ev.nombre AS visitante_nombre,
+                   cat.id AS categoria_id, cat.nombre AS categoria_nombre,
+                   g.id AS grupo_id, g.nombre AS grupo_nombre,
+                   j.id AS jornada_id, j.numero AS jornada_numero, j.estado_publicacion
+            """;
+
+    /**
+     * {@code FROM} y condición común del historial y de su {@code COUNT} (DEC-261, DEC-262): liga,
+     * ámbito (sin toda la liga, solo jornadas {@code PUBLICADO} <b>[PROPUESTA]</b>), {@code vigente} y el
+     * rango {@code [desde, hasta)} sobre el inicio del partido. Partidos en cualquier estado.
+     */
+    private static final String HISTORIAL = """
+              FROM designaciones d
+              JOIN arbitros a ON a.id = d.arbitro_id
+              JOIN clubes cl ON cl.id = a.club_id
+              LEFT JOIN personas pe ON pe.id = a.persona_id
+              JOIN partidos p ON p.id = d.partido_id
+              JOIN jornadas j ON j.id = p.jornada_id
+              JOIN grupos g ON g.id = j.grupo_id
+              JOIN categorias_temporada ct ON ct.id = g.categoria_temporada_id
+              JOIN categorias cat ON cat.id = ct.categoria_id
+              JOIN temporadas t ON t.id = ct.temporada_id
+              JOIN equipos el ON el.id = p.equipo_local_id
+              JOIN equipos ev ON ev.id = p.equipo_visitante_id
+              JOIN canchas ca ON ca.id = p.cancha_id
+             WHERE t.liga_id = :liga
+               AND (:todaLaLiga OR (j.estado_publicacion = 'PUBLICADO' AND """ + AMBITO_ARBITRO + """
+            ))
+               AND (CAST(:vigente AS boolean) IS NULL OR d.vigente = :vigente)
+               AND (CAST(:desde AS timestamptz) IS NULL OR p.inicio >= :desde)
+               AND (CAST(:hasta AS timestamptz) IS NULL OR p.inicio < :hasta)
+            """;
+
+    /** Orden y página del historial: de la más reciente a la más antigua (DEC-262). */
+    private static final String PAGINA_HISTORIAL = """
+             ORDER BY d.designado_en DESC, d.id DESC
+             LIMIT :limite OFFSET :desplazamiento
             """;
 
     private final JdbcClient jdbc;
@@ -378,7 +441,113 @@ class DesignacionRepository {
                 .param("hasta", filtro.hasta(), Types.TIMESTAMP_WITH_TIMEZONE);
     }
 
+    // ── Historial de designaciones (B-10.1) ─────────────────────────────────────────────────────
+
+    /**
+     * {@code true} si el árbitro es de un club de la liga y el alcance lo ve (DEC-261). Inexistente y
+     * fuera de ámbito dan lo mismo: el servicio responde {@code 404} sin distinguirlos (VAL-024).
+     */
+    boolean existeArbitroVisible(UUID ligaId, UUID arbitroId, AlcanceAutorizacion alcance) {
+        return conAlcance(jdbc.sql("""
+                        SELECT EXISTS (SELECT 1
+                                         FROM arbitros a
+                                         JOIN clubes cl ON cl.id = a.club_id
+                                        WHERE a.id = :arbitro AND cl.liga_id = :liga
+                                          AND """ + AMBITO_ARBITRO + """
+                        )
+                        """), ligaId, alcance)
+                .param("arbitro", arbitroId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** Designaciones del árbitro visibles por el alcance, de la más reciente a la más antigua. */
+    List<HistorialDesignacionDto> historialPorArbitro(UUID ligaId, UUID arbitroId, FiltroHistorialDesignaciones filtro,
+            AlcanceAutorizacion alcance) {
+        return paginado(conHistorial(jdbc.sql(COLUMNAS_HISTORIAL + HISTORIAL + " AND d.arbitro_id = :arbitro"
+                        + PAGINA_HISTORIAL), ligaId, filtro, alcance), filtro)
+                .param("arbitro", arbitroId)
+                .query(DesignacionRepository::aHistorial)
+                .list();
+    }
+
+    /** Total con la misma condición que {@link #historialPorArbitro}. */
+    long contarHistorialPorArbitro(UUID ligaId, UUID arbitroId, FiltroHistorialDesignaciones filtro,
+            AlcanceAutorizacion alcance) {
+        return conHistorial(jdbc.sql("SELECT count(*)" + HISTORIAL + " AND d.arbitro_id = :arbitro"), ligaId, filtro,
+                        alcance)
+                .param("arbitro", arbitroId)
+                .query(Long.class)
+                .single();
+    }
+
+    /** Designaciones del partido visibles por el alcance, de la más reciente a la más antigua. */
+    List<HistorialDesignacionDto> historialPorPartido(UUID ligaId, UUID partidoId, FiltroHistorialDesignaciones filtro,
+            AlcanceAutorizacion alcance) {
+        return paginado(conHistorial(jdbc.sql(COLUMNAS_HISTORIAL + HISTORIAL + " AND d.partido_id = :partido"
+                        + PAGINA_HISTORIAL), ligaId, filtro, alcance), filtro)
+                .param("partido", partidoId)
+                .query(DesignacionRepository::aHistorial)
+                .list();
+    }
+
+    /** Total con la misma condición que {@link #historialPorPartido}. */
+    long contarHistorialPorPartido(UUID ligaId, UUID partidoId, FiltroHistorialDesignaciones filtro,
+            AlcanceAutorizacion alcance) {
+        return conHistorial(jdbc.sql("SELECT count(*)" + HISTORIAL + " AND d.partido_id = :partido"), ligaId, filtro,
+                        alcance)
+                .param("partido", partidoId)
+                .query(Long.class)
+                .single();
+    }
+
+    private static StatementSpec conHistorial(StatementSpec sentencia, UUID ligaId, FiltroHistorialDesignaciones filtro,
+            AlcanceAutorizacion alcance) {
+        return conAlcance(sentencia, ligaId, alcance)
+                .param("vigente", filtro.vigente(), Types.BOOLEAN)
+                .param("desde", filtro.desde(), Types.TIMESTAMP_WITH_TIMEZONE)
+                .param("hasta", filtro.hasta(), Types.TIMESTAMP_WITH_TIMEZONE);
+    }
+
+    private static StatementSpec conAlcance(StatementSpec sentencia, UUID ligaId, AlcanceAutorizacion alcance) {
+        return sentencia
+                .param("liga", ligaId)
+                .param("todaLaLiga", alcance.todaLaLiga())
+                .param("propio", alcance.propio())
+                .param("clubes", new SqlArrayValue("uuid", alcance.clubes().toArray()));
+    }
+
+    private static StatementSpec paginado(StatementSpec sentencia, FiltroHistorialDesignaciones filtro) {
+        return sentencia
+                .param("limite", filtro.tamano())
+                .param("desplazamiento", (long) filtro.pagina() * filtro.tamano());
+    }
+
     // ── Mapeo ───────────────────────────────────────────────────────────────────────────────────
+
+    private static HistorialDesignacionDto aHistorial(ResultSet fila, int numero) throws SQLException {
+        return new HistorialDesignacionDto(
+                fila.getObject("id", UUID.class),
+                FuncionArbitral.valueOf(fila.getString("funcion")),
+                fila.getBoolean("vigente"),
+                fila.getBoolean("automatica"),
+                enZonaDeNegocio(fila.getObject("designado_en", OffsetDateTime.class)),
+                fila.getString("motivo_cambio"),
+                new ArbitroDesignadoDto(fila.getObject("arbitro_id", UUID.class), fila.getString("arbitro_nombre"),
+                        referencia(fila, "club")),
+                new HistorialDesignacionDto.PartidoDto(
+                        fila.getObject("partido_id", UUID.class),
+                        enZonaDeNegocio(fila.getObject("inicio", OffsetDateTime.class)),
+                        EstadoPartido.valueOf(fila.getString("estado")),
+                        referencia(fila, "cancha"),
+                        referencia(fila, "local"),
+                        referencia(fila, "visitante"),
+                        referencia(fila, "categoria"),
+                        referencia(fila, "grupo"),
+                        new HistorialDesignacionDto.JornadaDto(fila.getObject("jornada_id", UUID.class),
+                                fila.getInt("jornada_numero"),
+                                EstadoJornada.valueOf(fila.getString("estado_publicacion")))));
+    }
 
     private static DesignacionDto aDesignacion(ResultSet fila, int numero) throws SQLException {
         return new DesignacionDto(
