@@ -1,0 +1,13 @@
+# H-17.4 · Pruebas automáticas relacionadas (2026-11-30 18:03, develop en f015020)
+
+## Backend (./mvnw verify con -Dtest y -Dit.test; Java 25, Testcontainers con postgres:17-alpine)
+CedulaServiceTest  tests="56" errors="0" skipped="0" failures="0"  (reporte de las 18:01)
+CedulaControllerTest  tests="98" errors="0" skipped="0" failures="0"  (reporte de las 18:01)
+PlazoCedulasServiceTest  tests="6" errors="0" skipped="0" failures="0"  (reporte de las 18:02)
+CedulasIT  tests="24" errors="0" skipped="0" failures="0"  (reporte de las 18:02)
+PlazoCedulasIT  tests="8" errors="0" skipped="0" failures="0"  (reporte de las 18:03)
+Resultado: BUILD SUCCESS (salida 0) en las dos corridas.
+
+## Frontend (npx vitest run src/features/partidos/cedula)
+ Test Files  5 passed (5)
+      Tests  48 passed (48)
