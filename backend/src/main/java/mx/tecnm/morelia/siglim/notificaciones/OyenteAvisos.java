@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import mx.tecnm.morelia.siglim.compartido.config.PropiedadesInvitacion;
 import mx.tecnm.morelia.siglim.notificaciones.NotificacionRepository.DatosJornada;
 import mx.tecnm.morelia.siglim.notificaciones.NotificacionRepository.DatosPartido;
 import mx.tecnm.morelia.siglim.partidos.eventos.CedulaDevuelta;
@@ -42,11 +43,14 @@ import org.springframework.transaction.annotation.Transactional;
  *       ({@code /app/partidos/{id}/validacion}, F-27), la bandeja filtrada de la Comisión
  *       ({@code /app/cedulas?plazoVencido=true}, F-28) y la captura ({@code /app/partidos/{id}/cedula},
  *       F-26). Los avisos ya guardados conservan el suyo.</li>
- *   <li><b>Sin correo.</b> RF-143 es backlog (B-32): no se escribe en {@code correos_salientes}.</li>
+ *   <li><b>Correo (B-32.1, RF-143, DEC-263).</b> Con {@code siglim.correo.habilitado}, cada aviso encola su
+ *       correo en {@code correos_salientes} en la misma transacción, para los perfiles activos con correo;
+ *       {@link EnvioCorreosService} lo envía después. Asunto «SIGLIM · título», el texto del aviso y el
+ *       enlace absoluto al trámite <b>[PROPUESTA]</b>, hasta las plantillas de B-32.2.</li>
  * </ul>
  *
- * <p>Refs: H-25.1, H-17.2, RF-121, RF-122, RF-123, RF-124, RF-141, RF-142, RNF-004, RNF-012, DEC-230,
- * DEC-231, DEC-232, ADR-0006, ADR-0007, ADR-0010
+ * <p>Refs: H-25.1, H-17.2, B-32.1, RF-121, RF-122, RF-123, RF-124, RF-141, RF-142, RF-143, RNF-004, RNF-012, DEC-230,
+ * DEC-231, DEC-232, DEC-263, ADR-0006, ADR-0007, ADR-0010
  */
 @Component
 class OyenteAvisos {
@@ -61,10 +65,19 @@ class OyenteAvisos {
     private static final DateTimeFormatter FECHA_Y_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final Locale MEXICO = Locale.forLanguageTag("es-MX");
 
-    private final NotificacionRepository notificaciones;
+    static final int LARGO_ASUNTO = 200;
 
-    OyenteAvisos(NotificacionRepository notificaciones) {
+    private final NotificacionRepository notificaciones;
+    private final CorreoSalienteRepository correos;
+    private final boolean conCorreo;
+    private final String origenFrontend;
+
+    OyenteAvisos(NotificacionRepository notificaciones, CorreoSalienteRepository correos,
+            PropiedadesCorreo propiedadesCorreo, PropiedadesInvitacion propiedadesInvitacion) {
         this.notificaciones = notificaciones;
+        this.correos = correos;
+        this.conCorreo = propiedadesCorreo.habilitado();
+        this.origenFrontend = propiedadesInvitacion.origenFrontend();
     }
 
     /**
@@ -84,7 +97,7 @@ class OyenteAvisos {
         if (evento.plazoVenceEn() != null) {
             cuerpo += " antes del " + fechaYHora(evento.plazoVenceEn());
         }
-        notificaciones.insertar(arbitros, EventoAviso.CEDULA_PENDIENTE, "Cédula pendiente de validación",
+        avisar(arbitros, EventoAviso.CEDULA_PENDIENTE, "Cédula pendiente de validación",
                 cuerpo + ".", enlaceValidacion(evento.partidoId()));
         return arbitros.size();
     }
@@ -107,11 +120,11 @@ class OyenteAvisos {
         }
         String partido = partido(evento.ligaId(), evento.partidoId());
         String titulo = "Cédula con plazo vencido";
-        notificaciones.insertar(comision, EventoAviso.CEDULA_VENCIDA, titulo,
+        avisar(comision, EventoAviso.CEDULA_VENCIDA, titulo,
                 "Venció el plazo del árbitro para validar la cédula de " + partido
                         + ". La Comisión de Arbitraje ya puede aprobarla.",
                 "/app/cedulas?plazoVencido=true");
-        notificaciones.insertar(arbitros, EventoAviso.CEDULA_VENCIDA, titulo,
+        avisar(arbitros, EventoAviso.CEDULA_VENCIDA, titulo,
                 "Venció tu plazo para validar la cédula de " + partido
                         + ". Aún puedes validarla; la Comisión de Arbitraje ya puede aprobarla.",
                 enlaceValidacion(evento.partidoId()));
@@ -136,7 +149,7 @@ class OyenteAvisos {
         }
         String cuerpo = "El árbitro devolvió la cédula de " + partido(evento.ligaId(), evento.partidoId())
                 + " con observaciones. Revísalas, reábrela y vuelve a enviarla.";
-        notificaciones.insertar(destinatarios, EventoAviso.CEDULA_DEVUELTA, "Cédula devuelta", cuerpo,
+        avisar(destinatarios, EventoAviso.CEDULA_DEVUELTA, "Cédula devuelta", cuerpo,
                 "/app/partidos/" + evento.partidoId() + "/cedula");
         return destinatarios.size();
     }
@@ -153,7 +166,7 @@ class OyenteAvisos {
                 PERMISO_COBROS);
         String cuerpo = "Venció un cobro de " + tipo(evento.tipo()) + " por " + monto(evento.monto())
                 + " MXN con fecha límite del " + evento.fechaLimite().format(FECHA) + ".";
-        notificaciones.insertar(directivas, EventoAviso.COBRO_VENCIDO, "Cobro vencido", cuerpo, "/app/tesoreria");
+        avisar(directivas, EventoAviso.COBRO_VENCIDO, "Cobro vencido", cuerpo, "/app/tesoreria");
         return directivas.size();
     }
 
@@ -173,9 +186,29 @@ class OyenteAvisos {
                 PERMISO_JORNADAS);
         String cuerpo = "Se publicó la jornada " + jornada.numero() + " de " + jornada.categoria() + " – "
                 + jornada.grupo() + ". Consulta tus partidos.";
-        notificaciones.insertar(directivas, EventoAviso.PROGRAMACION_PUBLICADA, "Programación publicada", cuerpo,
+        avisar(directivas, EventoAviso.PROGRAMACION_PUBLICADA, "Programación publicada", cuerpo,
                 "/app/programacion/jornadas");
         return directivas.size();
+    }
+
+    /** Escribe el aviso y, con el correo habilitado, encola su correo en la misma transacción (B-32.1). */
+    private void avisar(List<UUID> destinatarios, EventoAviso evento, String titulo, String cuerpo, String enlace) {
+        List<UUID> avisos = notificaciones.insertar(destinatarios, evento, titulo, cuerpo, enlace);
+        if (conCorreo) {
+            correos.encolar(avisos, asunto(titulo), cuerpoCorreo(cuerpo, enlace));
+        }
+    }
+
+    /** «SIGLIM · título», dentro del largo de {@code correos_salientes.asunto}. */
+    static String asunto(String titulo) {
+        String asunto = "SIGLIM · " + titulo;
+        return asunto.length() <= LARGO_ASUNTO ? asunto : asunto.substring(0, LARGO_ASUNTO);
+    }
+
+    /** El texto del aviso y el enlace absoluto al trámite [PROPUESTA]; las plantillas son de B-32.2. */
+    String cuerpoCorreo(String cuerpo, String enlace) {
+        return cuerpo + "\n\nConsulta el trámite en SIGLIM: " + origenFrontend + enlace
+                + "\n\nEste aviso lo envía SIGLIM, Liga Municipal de Futbol Amateur Morelia. No respondas a este correo.";
     }
 
     /** «Local vs Visitante (jornada N)», o «tu partido» si no se encuentra. */

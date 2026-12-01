@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -17,6 +18,7 @@ import java.util.function.Supplier;
 import javax.sql.DataSource;
 import mx.tecnm.morelia.siglim.BaseDatosPrueba;
 import mx.tecnm.morelia.siglim.PartidosPrueba;
+import mx.tecnm.morelia.siglim.compartido.config.PropiedadesInvitacion;
 import mx.tecnm.morelia.siglim.compartido.contexto.AutenticacionSiglim;
 import mx.tecnm.morelia.siglim.compartido.contexto.EjecutorSistema;
 import mx.tecnm.morelia.siglim.compartido.error.RecursoNoEncontradoException;
@@ -75,6 +77,18 @@ class NotificacionesIT extends BaseDatosPrueba {
 
     @Autowired
     private DataSource fuenteDatos;
+
+    @Autowired
+    private NotificacionRepository repositorioAvisos;
+
+    @Autowired
+    private CorreoSalienteRepository repositorioCorreos;
+
+    @Autowired
+    private PropiedadesInvitacion propiedadesInvitacion;
+
+    @Autowired
+    private EjecutorSistema ejecutorSistema;
 
     /** Árbitros que crea la prueba: se borran al final para no alterar los listados de ArbitrosIT. */
     private final List<UUID> arbitrosCreados = new ArrayList<>();
@@ -464,6 +478,166 @@ class NotificacionesIT extends BaseDatosPrueba {
                     .isInstanceOfSatisfying(ReglaNegocioException.class,
                             error -> assertThat(error.codigo()).isEqualTo("VALIDACION"));
         }
+    }
+
+    // ── Correo de los avisos (B-32.1) ─────────────────────────────────────────────────────────
+
+    @Nested
+    @DisplayName("Correo de los avisos: bandeja de salida y despacho (B-32.1, RF-143, ADR-0010)")
+    class CorreoDeLosAvisos {
+
+        /** El oyente con el correo habilitado; el del contexto lo tiene apagado, como en desarrollo. */
+        private OyenteAvisos oyenteConCorreo() {
+            return new OyenteAvisos(repositorioAvisos, repositorioCorreos,
+                    new PropiedadesCorreo(true, "avisos@siglim.test", 20, null), propiedadesInvitacion);
+        }
+
+        private EnvioCorreosService despachador(EnvioCorreo envio) {
+            return new EnvioCorreosService(repositorioCorreos, envio, ejecutorSistema, transacciones,
+                    Clock.systemUTC(), new PropiedadesCorreo(false, null, 100, null), false);
+        }
+
+        @Test
+        @DisplayName("DEC-263: la devolución del árbitro (ámbito PROPIO) encola el correo del capturista, ligado a su aviso y con el enlace absoluto")
+        void encolaAunqueRlsOculteElPerfil() {
+            UUID partido = partido();
+            UUID capturista = perfilConRol("CAPTURISTA");
+            String correo = conCorreo(capturista);
+            UUID otroCapturista = perfilConRol("CAPTURISTA");
+            conCorreo(otroCapturista);
+
+            comoUsuario(perfilDeArbitro(designar(partido, "CENTRAL")), () -> oyenteConCorreo()
+                    .alDevolverCedula(new CedulaDevuelta(LIGA, UUID.randomUUID(), partido, capturista)));
+
+            assertThat(correos(capturista)).singleElement().satisfies(fila -> {
+                assertThat(fila.destinatario()).isEqualTo(correo);
+                assertThat(fila.asunto()).isEqualTo("SIGLIM · Cédula devuelta");
+                assertThat(fila.cuerpo()).startsWith("El árbitro devolvió la cédula de Local vs Visitante (jornada 1)")
+                        .contains("Consulta el trámite en SIGLIM: " + propiedadesInvitacion.origenFrontend()
+                                + "/app/partidos/" + partido + "/cedula");
+                assertThat(fila.estado()).isEqualTo("PENDIENTE");
+                assertThat(fila.intentos()).isZero();
+            });
+            assertThat(correos(otroCapturista)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("DEC-263: sin correo en el perfil o con el correo apagado se escribe el aviso pero no se encola nada")
+        void sinCorreoNoEncola() {
+            UUID partido = partido();
+            UUID sinCorreo = perfilConRol("CAPTURISTA");
+            UUID conCorreoApagado = perfilConRol("CAPTURISTA");
+            conCorreo(conCorreoApagado);
+            UUID arbitro = perfilDeArbitro(designar(partido, "CENTRAL"));
+
+            comoUsuario(arbitro, () -> oyenteConCorreo()
+                    .alDevolverCedula(new CedulaDevuelta(LIGA, UUID.randomUUID(), partido, sinCorreo)));
+            comoUsuario(arbitro, () -> oyente
+                    .alDevolverCedula(new CedulaDevuelta(LIGA, UUID.randomUUID(), partido, conCorreoApagado)));
+
+            assertThat(avisos(sinCorreo)).hasSize(1);
+            assertThat(avisos(conCorreoApagado)).hasSize(1);
+            assertThat(correos(sinCorreo)).isEmpty();
+            assertThat(correos(conCorreoApagado)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("RNF-004 · ADR-0010 §1: si la operación se revierte, no quedan ni el aviso ni su correo")
+        void reversionSinCorreo() {
+            UUID partido = partido();
+            UUID capturista = perfilConRol("CAPTURISTA");
+            conCorreo(capturista);
+            UUID arbitro = perfilDeArbitro(designar(partido, "CENTRAL"));
+            iniciarSesion(arbitro);
+
+            new TransactionTemplate(transacciones).executeWithoutResult(estado -> {
+                oyenteConCorreo().alDevolverCedula(new CedulaDevuelta(LIGA, UUID.randomUUID(), partido, capturista));
+                estado.setRollbackOnly();
+            });
+
+            assertThat(avisos(capturista)).isEmpty();
+            assertThat(correos(capturista)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("ADR-0010 §2 · DEC-264: como el perfil Sistema envía lo pendiente, reprograma un fallo y deja FALLIDO el quinto, sin el correo en el error")
+        void despachaYReintenta() {
+            String exito = "exito-" + UUID.randomUUID() + "@siglim.test";
+            String falla = "falla-" + UUID.randomUUID() + "@siglim.test";
+            String ultimo = "ultimo-" + UUID.randomUUID() + "@siglim.test";
+            UUID enviado = correoPendiente(exito, 0);
+            UUID reintento = correoPendiente(falla, 0);
+            UUID agotado = correoPendiente(ultimo, 4);
+            List<String> entregados = new ArrayList<>();
+            OffsetDateTime antes = OffsetDateTime.now();
+            // La tarea corre en el planificador, sin petición HTTP ni sesión (EjecutorSistema).
+            RequestContextHolder.resetRequestAttributes();
+            SecurityContextHolder.clearContext();
+
+            despachador((destinatario, asunto, cuerpo) -> {
+                if (destinatario.equals(falla) || destinatario.equals(ultimo)) {
+                    throw new IllegalStateException("550 Message rejected: Email address is not verified: " + destinatario);
+                }
+                entregados.add(destinatario);
+            }).enviarPendientes();
+
+            assertThat(entregados).contains(exito).doesNotContain(falla, ultimo);
+            assertThat(fila(enviado)).satisfies(fila -> {
+                assertThat(fila.estado()).isEqualTo("ENVIADO");
+                assertThat(fila.intentos()).isEqualTo(1);
+                assertThat(fila.enviadoEn()).isNotNull();
+            });
+            assertThat(fila(reintento)).satisfies(fila -> {
+                assertThat(fila.estado()).isEqualTo("PENDIENTE");
+                assertThat(fila.intentos()).isEqualTo(1);
+                assertThat(fila.proximoIntentoEn()).isAfter(antes.plusSeconds(50));
+                assertThat(fila.ultimoError()).isEqualTo("IllegalStateException: 550 Message rejected: Email address "
+                        + "is not verified: <correo>");
+            });
+            assertThat(fila(agotado)).satisfies(fila -> {
+                assertThat(fila.estado()).isEqualTo("FALLIDO");
+                assertThat(fila.intentos()).isEqualTo(5);
+                assertThat(fila.ultimoError()).doesNotContain(ultimo);
+            });
+        }
+
+        private String conCorreo(UUID perfil) {
+            String correo = "perfil-" + UUID.randomUUID() + "@siglim.test";
+            jdbc.sql("UPDATE siglim.perfiles SET correo = :correo WHERE id = :id")
+                    .param("correo", correo).param("id", perfil).update();
+            return correo;
+        }
+
+        private UUID correoPendiente(String destinatario, int intentos) {
+            return jdbc.sql("""
+                            INSERT INTO siglim.correos_salientes (destinatario, asunto, cuerpo, intentos, proximo_intento_en)
+                            VALUES (:destinatario, 'SIGLIM · Prueba', 'Cuerpo de prueba', :intentos, now() - interval '1 minute')
+                            RETURNING id
+                            """).param("destinatario", destinatario).param("intentos", intentos)
+                    .query(UUID.class).single();
+        }
+
+        private List<Correo> correos(UUID perfil) {
+            return jdbc.sql("""
+                            SELECT c.destinatario, c.asunto, c.cuerpo, CAST(c.estado AS text) AS estado, c.intentos,
+                                   c.proximo_intento_en, c.ultimo_error, c.enviado_en
+                              FROM siglim.correos_salientes c
+                              JOIN siglim.notificaciones n ON n.id = c.notificacion_id
+                             WHERE n.perfil_id = :perfil
+                            """).param("perfil", perfil).query(Correo.class).list();
+        }
+
+        private Correo fila(UUID id) {
+            return jdbc.sql("""
+                            SELECT destinatario, asunto, cuerpo, CAST(estado AS text) AS estado, intentos,
+                                   proximo_intento_en, ultimo_error, enviado_en
+                              FROM siglim.correos_salientes WHERE id = :id
+                            """).param("id", id).query(Correo.class).single();
+        }
+    }
+
+    private record Correo(String destinatario, String asunto, String cuerpo, String estado, int intentos,
+            OffsetDateTime proximoIntentoEn, String ultimoError, OffsetDateTime enviadoEn) {
     }
 
     // ── Apoyo ─────────────────────────────────────────────────────────────────────────────────

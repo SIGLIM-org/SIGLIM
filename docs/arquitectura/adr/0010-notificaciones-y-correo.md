@@ -65,3 +65,15 @@ Supabase Auth (invitaciones y restablecimiento de contraseña) y para el despach
 salida de esta ADR. Las credenciales van solo en `backend/.env` y en el panel de Supabase, nunca en
 archivos versionados. Riesgo aceptado: sin dominio propio no se configuran SPF, DKIM ni DMARC (punto
 5 de la decisión; PEN-037), así que algunos correos pueden llegar a spam.
+
+## Actualización (1-dic-2026, B-32.1, DEC-263 y DEC-264)
+
+Los avisos de la aplicación se envían por correo con **Amazon SES en modo *sandbox*** por SMTP
+(us-east-2, cuenta de AWS del proyecto); Brevo queda solo para Supabase Auth (DEC-68). El mecanismo de
+esta ADR no cambia: el aviso encola su correo en `correos_salientes` en la misma transacción, con la
+función `SECURITY DEFINER` `encolar_correos_aviso` (migración `20261201090000_encolar_correos_aviso.sql`),
+y la tarea `EnvioCorreosService` lo despacha como el perfil Sistema, uno por transacción, con reintentos a
+los 1, 2, 4 y 8 minutos y `FALLIDO` al quinto fallo. Todo se apaga con `SIGLIM_CORREO_HABILITADO=false`,
+el valor por defecto. En *sandbox* SES solo entrega a correos verificados (200 al día, 1 por segundo);
+la operación real con la Liga requiere pedir a AWS la salida del *sandbox* y un dominio verificado
+(PEN-037). `spring-boot-starter-mail` ya forma parte del backend.

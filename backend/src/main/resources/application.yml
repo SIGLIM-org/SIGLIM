@@ -71,6 +71,22 @@ siglim:
       # [PROPUESTA] ADR-0009 §5: cada 5 minutos; marca plazo_vencido de las cédulas cuyo plazo ya pasó
       # (RF-124, DEC-227). También corre al arrancar.
       cron: "0 */5 * * * *"
+    envio-correos:
+      habilitada: true
+      # [PROPUESTA] ADR-0010 §2: cada minuto, a los 30 s; despacha la bandeja de salida (DEC-264).
+      cron: "30 * * * * *"
+  # Avisos por correo (B-32.1, RF-143, ADR-0010): Amazon SES por SMTP en modo sandbox (DEC-263).
+  # Apagado por defecto: sin SIGLIM_CORREO_HABILITADO=true no se encola ni se envía nada.
+  correo:
+    habilitado: ${SIGLIM_CORREO_HABILITADO:false}
+    remitente: ${SIGLIM_CORREO_REMITENTE:}
+    lote: 20                 # [PROPUESTA] correos por ejecución (SES sandbox: 1 por segundo)
+    smtp:
+      host: ${SIGLIM_SMTP_HOST:}
+      puerto: ${SIGLIM_SMTP_PUERTO:587}
+      usuario: ${SIGLIM_SMTP_USUARIO:}
+      contrasena: ${SIGLIM_SMTP_CONTRASENA:}
+      tiempo-espera: 10s     # [PROPUESTA] conexión, lectura y escritura
   # Cobros automáticos al publicar la jornada (B-30, RF-136).
   tesoreria:
     cobros-automaticos:
