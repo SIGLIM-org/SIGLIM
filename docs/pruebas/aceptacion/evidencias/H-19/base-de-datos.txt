@@ -1,0 +1,44 @@
+Prueba de aceptación H-19.3 · consultas a la base local efímera (PostgreSQL 17, 20 migraciones)
+Ejecutado el 2026-12-01 con psql dentro del contenedor. Las salidas de error se colocan bajo la
+consulta que las produjo.
+
+-- 1. Estado de las jornadas sembradas (como dueño del esquema)
+SELECT g.nombre AS grupo, j.numero, j.estado_publicacion, count(p.*) AS partidos
+  FROM siglim.jornadas j JOIN siglim.grupos g ON g.id = j.grupo_id LEFT JOIN siglim.partidos p ON p.jornada_id = j.id
+ WHERE j.id::text LIKE '179%' GROUP BY 1,2,3 ORDER BY 1,2;
+ grupo | numero | estado_publicacion | partidos
+-------+--------+--------------------+----------
+ A     |      1 | PUBLICADO          |        2
+ A     |      2 | PUBLICADO          |        2
+ A     |      3 | REVISION           |        1
+ A     |      4 | BORRADOR           |        1
+ B     |      1 | PUBLICADO          |        1
+ B     |      2 | PUBLICADO          |        1
+ Único |      1 | PUBLICADO          |        1
+ Único |      2 | PUBLICADO          |        1
+(8 rows)
+
+SET ROLE siglim_publico;
+
+-- 2. VAL-014: la vista pública no tiene ningún partido de J3 (REVISION) ni de J4 (BORRADOR) del grupo A
+SELECT grupo, jornada, count(*) FROM siglim.v_publica_programacion
+ WHERE temporada_id = '11900000-0000-4000-8000-000000000001' GROUP BY 1,2 ORDER BY 1,2;
+ grupo | jornada | count
+-------+---------+-------
+ A     |       1 |     2
+ A     |       2 |     2
+ B     |       1 |     1
+ B     |       2 |     1
+ Único |       1 |     1
+ Único |       2 |     1
+(6 rows)
+
+-- 3. RNF-012 · ADR-0014: siglim_publico no lee tablas con datos personales ni tablas internas
+SELECT curp FROM siglim.personas LIMIT 1;
+ERROR:  permission denied for table personas
+SELECT count(*) FROM siglim.jornadas;
+ERROR:  permission denied for table jornadas
+SELECT count(*) FROM siglim.cedulas;
+ERROR:  permission denied for table cedulas
+
+RESET ROLE;
