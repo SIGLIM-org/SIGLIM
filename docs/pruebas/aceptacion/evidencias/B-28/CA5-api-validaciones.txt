@@ -1,0 +1,27 @@
+B-28.3 · CA-4 y CA-5 · Respuestas de la API (GET /api/v1/reportes/{rep}, Accept: application/json)
+Fecha: 2026-11-30 (America/Mexico_City) · develop en b874cd4 · llamadas con la sesión de la cuenta indicada; el token no se registra
+
+Cuenta Administrador (LIGA):
+  /reportes/no-existe                                   -> 404 NO_ENCONTRADO
+  /reportes/programacion?grupoId=<uuid>                 -> 400 VALIDACION «El reporte REP-001 no acepta el filtro «grupoId». Acepta: desde, hasta, categoriaId, canchaId.»
+  /reportes/programacion?desde=2026-12-07&hasta=2026-12-01 -> 400 VALIDACION ««desde» no puede ser posterior a «hasta».»
+  /reportes/programacion?desde=07-12-2026               -> 400 VALIDACION ««desde» no tiene un formato válido (AAAA-MM-DD).»
+
+  Los 13 reportes sin filtros (tamano=100): todos 200. Revisión automática de columnas y valores:
+  ninguna columna curp/correo/email/telefono/nacimiento y ningún valor con forma de CURP o de correo.
+    REP-001 8 filas · REP-002 0 · REP-003 18 · REP-004 0 · REP-005 0 · REP-006 1 · REP-007 16
+    REP-008 0 · REP-009 4 · REP-010 317 · REP-012 22 · REP-013 3 · REP-014 2
+
+Cuenta Directiva de Real Patzcuaro (CLUB, sin auditoria.registro:CONSULTAR):
+  /reportes/auditoria                                   -> 403 VAL-015
+  En la pantalla, la lista de reportes no incluye REP-010.
+
+Cuenta Tesorero (LIGA, sin auditoria.registro:CONSULTAR):
+  /reportes/auditoria                                   -> 403 VAL-015
+  /reportes/adeudos                                     -> 200, 22 filas (toda la liga, igual que el Administrador)
+  En la pantalla, la lista de reportes no incluye REP-010; entrar por URL con ?reporte=auditoria muestra «No tienes permiso para consultar esto».
+
+Cuenta Capturista de prueba (LIGA, sin reportes.reporte:CONSULTAR ni EXPORTAR):
+  /reportes/programacion (Accept: application/json)     -> 403 VAL-015
+  /reportes/programacion (Accept: application/pdf)      -> 403
+  El menú solo muestra Inicio y Partidos (sin Administración); /app/administracion/reportes muestra «Error 403 · No tienes permiso para esta acción».
