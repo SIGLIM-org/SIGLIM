@@ -77,3 +77,8 @@ los 1, 2, 4 y 8 minutos y `FALLIDO` al quinto fallo. Todo se apaga con `SIGLIM_C
 el valor por defecto. En *sandbox* SES solo entrega a correos verificados (200 al día, 1 por segundo);
 la operación real con la Liga requiere pedir a AWS la salida del *sandbox* y un dominio verificado
 (PEN-037). `spring-boot-starter-mail` ya forma parte del backend.
+
+Plantillas (B-32.2, DEC-269): cada evento tiene su plantilla en español y texto plano en
+`notificaciones.PlantillaCorreo`, con el texto del aviso, la acción y el enlace absoluto al trámite, sin
+datos personales. La configuración de SES (identidades verificadas y credenciales SMTP) y la nota de costos
+están en [`backend/README.md`](../../../backend/README.md).
