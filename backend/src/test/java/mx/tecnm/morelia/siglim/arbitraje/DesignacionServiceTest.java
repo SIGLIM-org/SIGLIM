@@ -426,6 +426,129 @@ class DesignacionServiceTest {
         verifyNoInteractions(designaciones);
     }
 
+    // ── Historial de designaciones (B-10.1) ─────────────────────────────────────────────────────
+
+    private static final AlcanceAutorizacion LIGA_COMPLETA = new AlcanceAutorizacion(true, java.util.Set.of(), false);
+    private static final AlcanceAutorizacion PROPIO = new AlcanceAutorizacion(false, java.util.Set.of(), true);
+
+    @Test
+    @DisplayName("B-10.1 · DEC-261: orden de errores 400 VALIDACION antes que 403 VAL-015 en los dos historiales")
+    void historialValidaAntesQueElPermiso() {
+        given(autorizacion.alcance(CONSULTAR)).willThrow(Autorizacion.sinPermiso());
+
+        assertThatThrownBy(() -> servicio.historialPorArbitro(ARBITRO, filtroHistorial(0, 0)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.BAD_REQUEST, ErroresTecnicos.VALIDACION));
+        assertThatThrownBy(() -> servicio.historialPorPartido(PARTIDO, filtroHistorial(-1, 20)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.BAD_REQUEST, ErroresTecnicos.VALIDACION));
+        assertThatThrownBy(() -> servicio.historialPorArbitro(ARBITRO,
+                new FiltroHistorialDesignaciones(null, INICIO, INICIO, 0, 20)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.BAD_REQUEST, ErroresTecnicos.VALIDACION));
+        verifyNoInteractions(autorizacion, designaciones);
+
+        assertThatThrownBy(() -> servicio.historialPorArbitro(ARBITRO, filtroHistorial(0, 20)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.FORBIDDEN, "VAL-015"));
+        assertThatThrownBy(() -> servicio.historialPorPartido(PARTIDO, filtroHistorial(0, 20)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.FORBIDDEN, "VAL-015"));
+        verifyNoInteractions(designaciones);
+    }
+
+    @Test
+    @DisplayName("B-10.1 · VAL-024: árbitro fuera de ámbito responde 404 con el mismo mensaje que uno inexistente")
+    void historialArbitroFueraDeAmbito() {
+        given(autorizacion.alcance(CONSULTAR)).willReturn(PROPIO);
+        given(designaciones.existeArbitroVisible(LIGA, ARBITRO, PROPIO)).willReturn(false);
+        given(designaciones.existeArbitroVisible(LIGA, OTRO_ARBITRO, PROPIO)).willReturn(false);
+
+        Throwable fueraDeAmbito = org.assertj.core.api.Assertions.catchThrowable(
+                () -> servicio.historialPorArbitro(ARBITRO, filtroHistorial(0, 20)));
+        Throwable inexistente = org.assertj.core.api.Assertions.catchThrowable(
+                () -> servicio.historialPorArbitro(OTRO_ARBITRO, filtroHistorial(0, 20)));
+
+        assertThat(fueraDeAmbito).isInstanceOf(RecursoNoEncontradoException.class);
+        assertThat(inexistente).isInstanceOf(RecursoNoEncontradoException.class);
+        assertThat(fueraDeAmbito.getMessage().replace(ARBITRO.toString(), "?"))
+                .isEqualTo(inexistente.getMessage().replace(OTRO_ARBITRO.toString(), "?"));
+        verify(designaciones, never()).historialPorArbitro(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("B-10.1 · RF-024: el historial del árbitro pagina con el conteo de la misma condición")
+    void historialArbitroPagina() {
+        FiltroHistorialDesignaciones filtro = new FiltroHistorialDesignaciones(false, INICIO, INICIO.plusDays(7), 1, 5);
+        given(autorizacion.alcance(CONSULTAR)).willReturn(LIGA_COMPLETA);
+        given(designaciones.existeArbitroVisible(LIGA, ARBITRO, LIGA_COMPLETA)).willReturn(true);
+        given(designaciones.historialPorArbitro(LIGA, ARBITRO, filtro, LIGA_COMPLETA)).willReturn(List.of(historial()));
+        given(designaciones.contarHistorialPorArbitro(LIGA, ARBITRO, filtro, LIGA_COMPLETA)).willReturn(6L);
+
+        var pagina = servicio.historialPorArbitro(ARBITRO, filtro);
+
+        assertThat(pagina.contenido()).hasSize(1);
+        assertThat(pagina.pagina()).isEqualTo(1);
+        assertThat(pagina.tamano()).isEqualTo(5);
+        assertThat(pagina.totalElementos()).isEqualTo(6);
+        assertThat(pagina.totalPaginas()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("B-10.1 · DEC-261: partido inexistente o sin designaciones visibles responde 404")
+    void historialPartidoSinFilasVisibles() {
+        given(autorizacion.alcance(CONSULTAR)).willReturn(PROPIO);
+        given(designaciones.buscarPartido(LIGA, PARTIDO))
+                .willReturn(Optional.of(new PartidoDesignable(PARTIDO, EstadoPartido.CANCELADO)));
+        given(designaciones.contarHistorialPorPartido(LIGA, PARTIDO, filtroHistorial(0, 1), PROPIO)).willReturn(0L);
+
+        assertThatThrownBy(() -> servicio.historialPorPartido(PARTIDO, new FiltroHistorialDesignaciones(true, null, null, 0, 20)))
+                .isInstanceOf(RecursoNoEncontradoException.class);
+        verify(designaciones, never()).historialPorPartido(any(), any(), any(), any());
+
+        given(designaciones.buscarPartido(LIGA, PARTIDO)).willReturn(Optional.empty());
+        assertThatThrownBy(() -> servicio.historialPorPartido(PARTIDO, filtroHistorial(0, 20)))
+                .isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
+    @Test
+    @DisplayName("B-10.1 · DEC-261: con ámbito de liga el partido sin designaciones responde página vacía, no 404")
+    void historialPartidoLiga() {
+        FiltroHistorialDesignaciones filtro = filtroHistorial(0, 20);
+        given(autorizacion.alcance(CONSULTAR)).willReturn(LIGA_COMPLETA);
+        given(designaciones.buscarPartido(LIGA, PARTIDO))
+                .willReturn(Optional.of(new PartidoDesignable(PARTIDO, EstadoPartido.PROGRAMADO)));
+        given(designaciones.historialPorPartido(LIGA, PARTIDO, filtro, LIGA_COMPLETA)).willReturn(List.of());
+        given(designaciones.contarHistorialPorPartido(LIGA, PARTIDO, filtro, LIGA_COMPLETA)).willReturn(0L);
+
+        assertThat(servicio.historialPorPartido(PARTIDO, filtro).totalElementos()).isZero();
+        verify(designaciones).contarHistorialPorPartido(LIGA, PARTIDO, filtro, LIGA_COMPLETA);
+    }
+
+    @Test
+    @DisplayName("B-10.1 · RF-024: el historial del partido visible pagina con el conteo filtrado")
+    void historialPartidoPropio() {
+        FiltroHistorialDesignaciones filtro = new FiltroHistorialDesignaciones(false, null, null, 0, 1);
+        given(autorizacion.alcance(CONSULTAR)).willReturn(PROPIO);
+        given(designaciones.buscarPartido(LIGA, PARTIDO))
+                .willReturn(Optional.of(new PartidoDesignable(PARTIDO, EstadoPartido.PROGRAMADO)));
+        given(designaciones.contarHistorialPorPartido(LIGA, PARTIDO, filtroHistorial(0, 1), PROPIO)).willReturn(3L);
+        given(designaciones.historialPorPartido(LIGA, PARTIDO, filtro, PROPIO)).willReturn(List.of(historial()));
+        given(designaciones.contarHistorialPorPartido(LIGA, PARTIDO, filtro, PROPIO)).willReturn(2L);
+
+        var pagina = servicio.historialPorPartido(PARTIDO, filtro);
+
+        assertThat(pagina.totalElementos()).isEqualTo(2);
+        assertThat(pagina.totalPaginas()).isEqualTo(2);
+    }
+
+    private static FiltroHistorialDesignaciones filtroHistorial(int pagina, int tamano) {
+        return new FiltroHistorialDesignaciones(null, null, null, pagina, tamano);
+    }
+
+    private static HistorialDesignacionDto historial() {
+        ReferenciaDto ref = new ReferenciaDto(UUID.randomUUID(), "X");
+        return new HistorialDesignacionDto(DESIGNACION, FuncionArbitral.CENTRAL, false, false, INICIO,
+                "El árbitro avisó que no puede asistir", new ArbitroDesignadoDto(ARBITRO, null, ref),
+                new HistorialDesignacionDto.PartidoDto(PARTIDO, INICIO, EstadoPartido.PROGRAMADO, ref, ref, ref, ref,
+                        ref, new HistorialDesignacionDto.JornadaDto(JORNADA, 1, EstadoJornada.PUBLICADO)));
+    }
+
     // ── Apoyo ───────────────────────────────────────────────────────────────────────────────────
 
     private static DesignarArbitroRequest peticion(FuncionArbitral funcion) {
