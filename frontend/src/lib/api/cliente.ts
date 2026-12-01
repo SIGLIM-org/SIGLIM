@@ -166,6 +166,53 @@ export async function peticion<T>(
   return (texto ? JSON.parse(texto) : undefined) as T
 }
 
+/** Archivo descargado de la API y el nombre que propone `Content-Disposition`. */
+export type ArchivoDescargado = {
+  contenido: Blob
+  nombre?: string
+}
+
+function nombreDeDisposicion(disposicion: string | null): string | undefined {
+  return disposicion?.match(/filename="?([^";]+)"?/i)?.[1]
+}
+
+/**
+ * Descarga un archivo con el token de la sesión, pidiendo el formato con `Accept` (p. ej. la
+ * exportación de reportes, convenciones §6.12). Los errores llegan como `ApiError`, igual que en
+ * `peticion`.
+ */
+export async function descargar(ruta: string, tipo: string): Promise<ArchivoDescargado> {
+  const cabeceras = new Headers({ Accept: tipo })
+  const token = await tokenActual()
+
+  if (token) {
+    cabeceras.set('Authorization', `Bearer ${token}`)
+  }
+
+  let respuesta: Response
+
+  try {
+    respuesta = await fetch(construirUrl(ruta), { method: 'GET', headers: cabeceras })
+  } catch {
+    throw new ApiError({
+      title: 'Servicio no disponible',
+      status: 503,
+      detail:
+        'No se pudo conectar con el servicio. Revisa tu conexión e intenta de nuevo.',
+      codigo: 'SERVICIO_NO_DISPONIBLE',
+    })
+  }
+
+  if (!respuesta.ok) {
+    throw new ApiError(await leerProblema(respuesta))
+  }
+
+  return {
+    contenido: await respuesta.blob(),
+    nombre: nombreDeDisposicion(respuesta.headers.get('Content-Disposition')),
+  }
+}
+
 export const api = {
   get<T>(ruta: string, opciones?: OpcionesPeticion): Promise<T> {
     return peticion<T>(ruta, { ...opciones, metodo: 'GET' })

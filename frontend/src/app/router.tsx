@@ -458,6 +458,15 @@ export const rutas: RouteObject[] = [
                 HydrateFallback: CargandoPagina,
               },
               {
+                path: '/app/administracion/reportes',
+                lazy: async () => {
+                  const { PantallaReportes } = await import('@/features/reportes/PantallaReportes')
+
+                  return { Component: PantallaReportes }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
                 path: '/app/administracion/auditoria',
                 lazy: async () => {
                   const { PantallaAuditoria } = await import(
