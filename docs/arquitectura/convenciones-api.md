@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.43 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.44 · 1 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -92,6 +92,7 @@ Versión 5.43 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../
 | 5.41 | 30 de noviembre de 2026 | H-19.1: §8 con el contrato de los cuatro endpoints `N` del portal (DEC-246 a DEC-251): cadena de seguridad propia en la que el token se ignora y la consulta corre siempre como `siglim_publico`, solo `GET` (otro método, `405`); `GET /publico/temporada` (la `ACTIVA` o la `CERRADA` más reciente, de `v_publica_estructura`; `404` sin ninguna); `GET /publico/programacion` (días inclusive en la zona de la liga, por defecto la semana de lunes a domingo, máximo 31 días **[PROPUESTA]**, `equipoId` como local o visitante, sin `CANCELADO` **[PROPUESTA]**); `GET /publico/resultados` (por defecto los últimos 7 días **[PROPUESTA]**, del más reciente al más antiguo, con `marcador`, `version`, `corregido` y `oficialDesde`); `GET /publico/grupos/{id}/tabla` (`404` si el grupo no es de una temporada publicada; filas de `calcular_tabla` sin expulsiones); errores de validación y `Cache-Control: public, max-age=60` en las respuestas correctas y `no-store` en los errores. |
 | 5.42 | 30 de noviembre de 2026 | B-10.1: §6.5 «Historial de designaciones»: `GET /arbitros/{id}/designaciones?vigente=&desde=&hasta=&pagina=&tamano=` y `GET /partidos/{id}/designaciones?vigente=&pagina=&tamano=` (RF-024, DEC-260 a DEC-262), con la envoltura de paginación, `Cache-Control: no-store`, designaciones vigentes y sin vigencia de partidos en cualquier estado por `designadoEn` descendente, el árbitro con nombre según la política de personas (DEC-78) y el partido con su jornada; ámbito `LIGA` todo, `CLUB` los árbitros de sus clubes y `PROPIO` el árbitro titular, y sin ámbito `LIGA` solo jornadas `PUBLICADO` **[PROPUESTA]**; orden de errores `400 VALIDACION` → `403 VAL-015` → `404` sin distinguir inexistente de fuera de ámbito, y `404` para un partido sin designaciones visibles **[PROPUESTA]**. `GET /designaciones?jornadaId=` no cambia y ya no anuncia el filtro `arbitroId`. |
 | 5.43 | 30 de noviembre de 2026 | B-28.1: §6.12 con el contrato de `GET /reportes/{rep}` para REP-001 a REP-014 (DEC-243): rutas, filtros por reporte, respuesta tabular común, exportación a Excel y PDF por `Accept` (DEC-242), ámbito de club por reporte y datos personales (DEC-244), límites de página y de exportación (DEC-245) y orden de errores. |
+| 5.44 | 1 de diciembre de 2026 | H-18.1: §6.8 «Tabla de posiciones interna y sorteo»: `GET /grupos/{id}/tabla` (filas de `calcular_tabla` con expulsiones, `definidoPor` por fila, `indicadores.efectividad` aparte como indicador calculado, `parametros` con `version`, `esDemo` y `admiteSorteo`, y `empatesPendientes`; ámbito `LIGA`, `CLUB` y `PROPIO` como el reporte de tabla **[PROPUESTA]**) y `POST /grupos/{id}/sorteos` (`{ equipos, motivo }` con todos los equipos de un empate pendiente; `201` con la tabla resuelta; `400 VALIDACION`, `400 RN-021`, `409 VAL-011`, `409 RF-050`; auditoría `REGISTRAR_SORTEO`). |
 
 ## Índice
 
@@ -3055,8 +3056,75 @@ historial de la cédula, no a la auditoría.
 
 **Evento de dominio `CedulaAprobada(ligaId, cedulaId, partidoId, resultadoId, porComision)`.** Se
 publica dentro de la transacción, después de la auditoría. Lo escucha `disciplina.AperturaExpedientes`
-(H-27.1, §6.9) en la misma transacción; H-18 (tabla) lo escuchará después (ADR-0006). H-17.1 no agrega tipos de aviso: el de cédula devuelta
+(H-27.1, §6.9) en la misma transacción. La tabla (H-18) no lo escucha: se calcula en cada consulta (RN-022). H-17.1 no agrega tipos de aviso: el de cédula devuelta
 que lista RF-142 sigue pendiente, como indica §6.14 (avisar al capturista queda anotado como mejora).
+
+#### Tabla de posiciones interna y sorteo (H-18.1, RF-049, RF-050, RF-053, RF-055, VAL-011, DEC-27)
+
+La tabla **se calcula** en cada consulta con `calcular_tabla()` y la versión vigente de los
+parámetros; no se guarda ni escucha eventos (RN-022): un resultado oficial nuevo o corregido se ve
+en la siguiente consulta. Las dos respuestas llevan `Cache-Control: no-store`.
+
+**`GET /grupos/{id}/tabla`** (`partidos.partido:CONSULTAR`). `LIGA` ve todos los grupos de la liga;
+`CLUB`, los grupos donde juega alguno de sus equipos; `PROPIO`, los grupos donde la persona de la
+sesión (o un menor bajo su tutela) tiene un registro no rechazado **[PROPUESTA]**, como el reporte
+de tabla (§6.12). Un grupo inexistente, de otra liga o fuera de ámbito responde `404 NO_ENCONTRADO`.
+
+```json
+{
+  "grupo": { "id": "…", "nombre": "A" },
+  "temporada": { "id": "…", "nombre": "Temporada 2031" },
+  "categoria": { "id": "…", "nombre": "Libre Primera" },
+  "parametros": {
+    "version": 3, "esDemo": true, "puntosVictoria": 3, "puntosEmpate": 1, "puntosDerrota": 0,
+    "criteriosDesempate": ["PUNTOS", "DIFERENCIA_GOLES", "GOLES_FAVOR", "ENFRENTAMIENTO_DIRECTO", "MENOS_EXPULSIONES", "SORTEO"],
+    "admiteSorteo": true
+  },
+  "filas": [
+    { "posicion": 1, "equipo": { "id": "…", "nombre": "Alfa" }, "pj": 3, "pg": 1, "pe": 1, "pp": 1,
+      "gf": 2, "gc": 2, "dg": 0, "puntos": 4, "expulsiones": 0,
+      "definidoPor": "ENFRENTAMIENTO_DIRECTO", "ordenSorteo": null,
+      "indicadores": { "efectividad": 44.4 } }
+  ],
+  "empatesPendientes": [ { "posicion": 1, "equipos": [ { "id": "…", "nombre": "Beta" } ] } ]
+}
+```
+
+- `filas` en el orden de la función: posición y, solo para presentar, nombre. Un empate total
+  comparte `posicion`; el nombre nunca decide una posición (RF-050).
+- `definidoPor`: el criterio que separó al equipo de los que tenían sus mismos puntos (el tooltip
+  de F-29). `null` si no empató en puntos o si el empate persiste. El backend repite el
+  refinamiento de la función solo para explicarlo; la posición siempre es la de `calcular_tabla`.
+- PJ a puntos y `expulsiones` son **dato oficial** (resultados y cédulas aprobadas);
+  `indicadores` agrupa lo **calculado** (RF-055): `efectividad` = puntos / (PJ × puntos por
+  victoria) × 100 con un decimal, `null` sin partidos **[PROPUESTA]**.
+- `parametros.esDemo` rotula «No oficial» los valores de demostración (DEC-65, DEC-72);
+  `parametros` es `null` y `filas` va vacía si la temporada no tiene parámetros.
+- `empatesPendientes`: posiciones compartidas por dos o más equipos que ya jugaron al menos un
+  partido **[PROPUESTA]** (al inicio todos empatan sin jugar y no hay nada que sortear).
+
+**`POST /grupos/{id}/sorteos`** (`partidos.sorteo:REGISTRAR`, ámbito `LIGA`; el Presidente).
+
+```json
+{ "equipos": ["<id del 1.º>", "<id del 2.º>", "<id del 3.º>"], "motivo": "Sorteo con moneda ante los delegados" }
+```
+
+`equipos` son **todos** los equipos de un empate pendiente en el orden que salió del sorteo (el
+primero queda arriba). Guarda un renglón por equipo en `sorteos_desempate` con `orden` consecutivo
+después del último usado en el grupo (`orden` es único por grupo) y `registrado_por` = sesión;
+audita `REGISTRAR_SORTEO` en `M-08` sobre `sorteos_desempate` (`entidad_id` = grupo) con el motivo y
+`{ posicion, equipos, versionParametros }`. Bloquea el grupo para que dos sorteos simultáneos se
+registren uno después del otro. Responde `201` con `Location: /api/v1/grupos/{id}/tabla` y la tabla
+que ya aplica el sorteo. Orden de errores:
+
+| Caso | Respuesta |
+| --- | --- |
+| Sin el permiso | `403 VAL-015` |
+| `equipos` ausente, con menos de dos, con nulos o repetidos | `400 VALIDACION` |
+| `motivo` ausente o fuera de 10 a 500 caracteres | `400 RN-021` |
+| Grupo inexistente o de otra liga | `404 NO_ENCONTRADO` |
+| `SORTEO` no está entre los criterios vigentes (no cambiaría la tabla) | `409 RF-050` |
+| Los equipos no son exactamente uno de los empates pendientes | `409 VAL-011` con `empatesPendientes` |
 
 ### 6.9 M-09 Disciplina
 
