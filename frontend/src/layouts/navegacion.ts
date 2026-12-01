@@ -287,6 +287,12 @@ export const seccionesApp: SeccionApp[] = [
         descripcion: 'Redacción, aprobación y publicación de comunicados.',
       },
       {
+        nombre: 'Reportes',
+        ruta: '/app/administracion/reportes',
+        permiso: 'reportes.reporte:CONSULTAR',
+        descripcion: 'Reportes REP-001 a REP-014 con filtros y descarga en Excel o PDF.',
+      },
+      {
         nombre: 'Auditoría',
         ruta: '/app/administracion/auditoria',
         permiso: 'auditoria.registro:CONSULTAR',
