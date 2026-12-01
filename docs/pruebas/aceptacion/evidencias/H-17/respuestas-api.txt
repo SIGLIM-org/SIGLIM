@@ -1,0 +1,307 @@
+# H-17.4 · Respuestas de la API (base local efímera, 2026-11-30)
+# Cuentas: 0 Capturista, 1 Árbitra central designada (PROPIO), 2 Comisión de Arbitraje. Contraseñas y tokens no se registran.
+
+### Preparación P1 · abrir la cédula
+> POST /api/v1/partidos/d174b001-0000-4000-8000-000000000001/cedula  (cuenta: Capturista de prueba)
+> {}
+< HTTP 201
+{
+### Preparación P1 · alineaciones
+> PUT /api/v1/cedulas/94168ab5-cd7a-4ec3-bc50-1c122217052f/alineaciones  (cuenta: Capturista de prueba)
+> {"jugadores":[{"registroJugadorId":"d1747001-0000-4000-8000-000000000001","equipoId":"d1746001-0000-4000-8000-000000000001","numeroPlayera":9,"titular":true},{"registroJugadorId":"d1747002-0000-4000-8000-000000000001","equipoId":"d1746001-0000-4000-8000-000000000001","numeroPlayera":10,"titular":true},{"registroJugadorId":"d1747003-0000-4000-8000-000000000001","equipoId":"d1746002-0000-4000-8000-000000000001","numeroPlayera":7,"titular":true},{"registroJugadorId":"d1747004-0000-4000-8000-000000000001","equipoId":"d1746002-0000-4000-8000-000000000001","numeroPlayera":8,"titular":true}]}
+### Preparación P1 · marcador 2-1
+> PUT /api/v1/cedulas/94168ab5-cd7a-4ec3-bc50-1c122217052f/marcador  (cuenta: Capturista de prueba)
+> {"golesLocal":2,"golesVisitante":1}
+### Preparación P1 · envío a validación
+< HTTP 200
+    "estado": "EN_CURSO"
+  "estado": "PENDIENTE_VALIDACION",
+  "plazoVenceEn": "2026-11-30T17:57:37.463513-06:00",
+
+### Preparación P2 · abrir la cédula
+> POST /api/v1/partidos/d174b002-0000-4000-8000-000000000001/cedula  (cuenta: Capturista de prueba)
+> {}
+< HTTP 201
+{
+### Preparación P2 · alineaciones
+> PUT /api/v1/cedulas/a4e83426-abd5-4148-b5e0-aa4d136ed51e/alineaciones  (cuenta: Capturista de prueba)
+> {"jugadores":[{"registroJugadorId":"d1747005-0000-4000-8000-000000000001","equipoId":"d1746003-0000-4000-8000-000000000001","numeroPlayera":9,"titular":true},{"registroJugadorId":"d1747006-0000-4000-8000-000000000001","equipoId":"d1746003-0000-4000-8000-000000000001","numeroPlayera":10,"titular":true},{"registroJugadorId":"d1747007-0000-4000-8000-000000000001","equipoId":"d1746004-0000-4000-8000-000000000001","numeroPlayera":7,"titular":true},{"registroJugadorId":"d1747008-0000-4000-8000-000000000001","equipoId":"d1746004-0000-4000-8000-000000000001","numeroPlayera":8,"titular":true}]}
+### Preparación P2 · marcador 0-0
+> PUT /api/v1/cedulas/a4e83426-abd5-4148-b5e0-aa4d136ed51e/marcador  (cuenta: Capturista de prueba)
+> {"golesLocal":0,"golesVisitante":0}
+### Preparación P2 · envío a validación
+< HTTP 200
+    "estado": "EN_CURSO"
+  "estado": "PENDIENTE_VALIDACION",
+  "plazoVenceEn": "2026-11-30T17:57:39.96061-06:00",
+
+### Preparación P3 · abrir la cédula
+> POST /api/v1/partidos/d174b003-0000-4000-8000-000000000001/cedula  (cuenta: Capturista de prueba)
+> {}
+< HTTP 201
+{
+### Preparación P3 · alineaciones
+> PUT /api/v1/cedulas/03221f81-e6be-40be-8770-1d19abc5c740/alineaciones  (cuenta: Capturista de prueba)
+> {"jugadores":[{"registroJugadorId":"d1747001-0000-4000-8000-000000000001","equipoId":"d1746001-0000-4000-8000-000000000001","numeroPlayera":9,"titular":true},{"registroJugadorId":"d1747002-0000-4000-8000-000000000001","equipoId":"d1746001-0000-4000-8000-000000000001","numeroPlayera":10,"titular":true},{"registroJugadorId":"d1747005-0000-4000-8000-000000000001","equipoId":"d1746003-0000-4000-8000-000000000001","numeroPlayera":7,"titular":true},{"registroJugadorId":"d1747006-0000-4000-8000-000000000001","equipoId":"d1746003-0000-4000-8000-000000000001","numeroPlayera":8,"titular":true}]}
+### Preparación P3 · marcador 1-3
+> PUT /api/v1/cedulas/03221f81-e6be-40be-8770-1d19abc5c740/marcador  (cuenta: Capturista de prueba)
+> {"golesLocal":1,"golesVisitante":3}
+### Preparación P3 · envío a validación
+< HTTP 200
+    "estado": "EN_CURSO"
+  "estado": "PENDIENTE_VALIDACION",
+  "plazoVenceEn": "2026-11-30T17:57:42.311425-06:00",
+
+### Preparación P4 · abrir la cédula
+> POST /api/v1/partidos/d174b004-0000-4000-8000-000000000001/cedula  (cuenta: Capturista de prueba)
+> {}
+< HTTP 201
+{
+### Preparación P4 · alineaciones
+> PUT /api/v1/cedulas/0b25661d-88ce-4356-803c-77d2b567fa67/alineaciones  (cuenta: Capturista de prueba)
+> {"jugadores":[{"registroJugadorId":"d1747003-0000-4000-8000-000000000001","equipoId":"d1746002-0000-4000-8000-000000000001","numeroPlayera":9,"titular":true},{"registroJugadorId":"d1747004-0000-4000-8000-000000000001","equipoId":"d1746002-0000-4000-8000-000000000001","numeroPlayera":10,"titular":true},{"registroJugadorId":"d1747007-0000-4000-8000-000000000001","equipoId":"d1746004-0000-4000-8000-000000000001","numeroPlayera":7,"titular":true},{"registroJugadorId":"d1747008-0000-4000-8000-000000000001","equipoId":"d1746004-0000-4000-8000-000000000001","numeroPlayera":8,"titular":true}]}
+### Preparación P4 · marcador 2-2
+> PUT /api/v1/cedulas/0b25661d-88ce-4356-803c-77d2b567fa67/marcador  (cuenta: Capturista de prueba)
+> {"golesLocal":2,"golesVisitante":2}
+### Preparación P4 · envío a validación
+< HTTP 200
+    "estado": "EN_CURSO"
+  "estado": "PENDIENTE_VALIDACION",
+  "plazoVenceEn": "2026-11-30T17:57:44.529046-06:00",
+
+
+### CA-4a · P4 (Toros vs Lobos): la Comisión aprueba antes de que venza el plazo
+> POST /api/v1/cedulas/0b25661d-88ce-4356-803c-77d2b567fa67/aprobacion  (cuenta: Comisión de prueba)
+> {}
+< HTTP 409
+{
+  "codigo": "RF-124",
+  "detail": "La Comisión puede aprobar a partir del 30/11/2026 a las 17:57.",
+  "plazoVenceEn": "2026-11-30T17:57:44.529046-06:00"
+}
+(respuesta recortada)
+
+### CA-3 · P3 (Halcones vs Pumas): quien capturó la cédula intenta aprobarla
+> POST /api/v1/cedulas/03221f81-e6be-40be-8770-1d19abc5c740/aprobacion  (cuenta: Capturista de prueba)
+> {}
+< HTTP 403
+{
+  "codigo": "VAL-021",
+  "detail": "Quien capturó la cédula no puede aprobarla."
+}
+(respuesta recortada)
+
+### CA-2a · P2 (Pumas vs Lobos): la árbitra devuelve sin observaciones
+> POST /api/v1/cedulas/a4e83426-abd5-4148-b5e0-aa4d136ed51e/devolucion  (cuenta: Árbitra de prueba (Marta López))
+> {}
+< HTTP 400
+{
+  "codigo": "RF-123",
+  "detail": "Explica qué debe corregirse con 10 a 1000 caracteres: el Capturista las verá al reabrir la cédula.",
+  "errores": [
+    {
+      "campo": "observaciones",
+      "mensaje": "Son obligatorias."
+    }
+  ]
+}
+(respuesta recortada)
+
+### CA-2b · P2: la árbitra devuelve con observaciones
+> POST /api/v1/cedulas/a4e83426-abd5-4148-b5e0-aa4d136ed51e/devolucion  (cuenta: Árbitra de prueba (Marta López))
+> {"observaciones":"Falta el gol del visitante en el minuto 80"}
+< HTTP 200
+{
+  "estado": "DEVUELTA",
+  "plazoVencido": false,
+  "plazoVenceEn": "2026-11-30T17:57:39.96061-06:00",
+  "devueltaObservaciones": "Falta el gol del visitante en el minuto 80",
+  "aprobadaEn": null,
+  "aprobadaPorComision": false,
+  "partido": {
+    "estado": "EN_CURSO"
+  },
+  "marcador": {
+    "golesLocal": 0,
+    "golesVisitante": 0,
+    "penalesLocal": null,
+    "penalesVisitante": null,
+    "noPresentado": null,
+    "porDefault": false,
+    "valorDemo": false
+  }
+}
+(respuesta recortada)
+
+### CA-2c · P2: el Capturista reabre la cédula devuelta
+> POST /api/v1/cedulas/a4e83426-abd5-4148-b5e0-aa4d136ed51e/reapertura  (cuenta: Capturista de prueba)
+> {}
+< HTTP 200
+{
+  "estado": "EN_CAPTURA",
+  "plazoVencido": false,
+  "plazoVenceEn": "2026-11-30T17:57:39.96061-06:00",
+  "devueltaObservaciones": "Falta el gol del visitante en el minuto 80",
+  "aprobadaEn": null,
+  "aprobadaPorComision": false,
+  "partido": {
+    "estado": "EN_CURSO"
+  },
+  "marcador": {
+    "golesLocal": 0,
+    "golesVisitante": 0,
+    "penalesLocal": null,
+    "penalesVisitante": null,
+    "noPresentado": null,
+    "porDefault": false,
+    "valorDemo": false
+  }
+}
+(respuesta recortada)
+
+### CA-1a · P1 (Halcones vs Toros): la árbitra central aprueba
+> POST /api/v1/cedulas/94168ab5-cd7a-4ec3-bc50-1c122217052f/aprobacion  (cuenta: Árbitra de prueba (Marta López))
+> {}
+< HTTP 200
+{
+  "estado": "APROBADA",
+  "plazoVencido": false,
+  "plazoVenceEn": "2026-11-30T17:57:37.463513-06:00",
+  "devueltaObservaciones": null,
+  "aprobadaEn": "2026-11-30T17:56:11.575092-06:00",
+  "aprobadaPorComision": false,
+  "aprobadaPor": {
+    "id": "d17400ff-0000-4000-8000-000000000002",
+    "nombre": "Árbitra de prueba"
+  },
+  "partido": {
+    "estado": "FINALIZADO"
+  },
+  "marcador": {
+    "golesLocal": 2,
+    "golesVisitante": 1,
+    "penalesLocal": null,
+    "penalesVisitante": null,
+    "noPresentado": null,
+    "porDefault": false,
+    "valorDemo": false
+  }
+}
+(respuesta recortada)
+
+### CA-1b · P1: el partido quedó FINALIZADO
+> GET /api/v1/partidos/d174b001-0000-4000-8000-000000000001  (cuenta: Capturista de prueba)
+< HTTP 200
+{
+  "estado": "FINALIZADO",
+  "resultado": {
+    "golesLocal": 2,
+    "golesVisitante": 1,
+    "penalesLocal": null,
+    "penalesVisitante": null,
+    "porDefault": false,
+    "version": 1
+  }
+}
+(respuesta recortada)
+
+### CA-1c · P1: el resultado oficial aparece en el portal (sin sesión)
+> GET /api/v1/publico/resultados  (sin token)
+< HTTP 200
+[
+  {
+    "partidoId": "d174b001-0000-4000-8000-000000000001",
+    "inicio": "2026-11-30T08:00:00-06:00",
+    "categoria": {
+      "id": "d1742000-0000-4000-8000-000000000001",
+      "nombre": "Libre (prueba H-17)"
+    },
+    "grupo": {
+      "id": "d1744000-0000-4000-8000-000000000001",
+      "nombre": "A"
+    },
+    "jornada": {
+      "numero": 1,
+      "faseFinal": false
+    },
+    "equipoLocal": {
+      "id": "d1746001-0000-4000-8000-000000000001",
+      "nombre": "Halcones"
+    },
+    "equipoVisitante": {
+      "id": "d1746002-0000-4000-8000-000000000001",
+      "nombre": "Toros"
+    },
+    "marcador": {
+      "golesLocal": 2,
+      "golesVisitante": 1,
+      "porDefault": false
+    },
+    "version": 1,
+    "corregido": false,
+    "oficialDesde": "2026-11-30T17:56:11.575092-06:00"
+  }
+]
+(solo el partido Halcones vs Toros de la prueba)
+
+### CA-5a · No hay otra ruta para registrar un resultado
+> POST /api/v1/partidos/d174b003-0000-4000-8000-000000000001/resultados  (cuenta: Comisión de prueba)
+> {"golesLocal":3,"golesVisitante":0}
+< HTTP 404
+
+
+### CA-4b · P4 (Toros vs Lobos): ya vencido el plazo, la Comisión aprobó desde F-28; así quedó la cédula
+> GET /api/v1/partidos/d174b004-0000-4000-8000-000000000001/cedula  (cuenta: Comisión de prueba)
+< HTTP 200
+{
+  "estado": "APROBADA",
+  "plazoVencido": true,
+  "plazoVenceEn": "2026-11-30T17:57:44.529046-06:00",
+  "aprobadaEn": "2026-11-30T17:58:25.616407-06:00",
+  "aprobadaPorComision": true,
+  "aprobadaPor": {
+    "id": "d17400ff-0000-4000-8000-000000000003",
+    "nombre": "Comisión de prueba"
+  },
+  "partido": {
+    "estado": "FINALIZADO"
+  },
+  "marcador": {
+    "golesLocal": 2,
+    "golesVisitante": 2,
+    "penalesLocal": null,
+    "penalesVisitante": null,
+    "noPresentado": null,
+    "porDefault": false,
+    "valorDemo": false
+  }
+}
+(respuesta recortada)
+
+### CA-4c · P3 (Halcones vs Pumas): con el plazo vencido, quien capturó sigue sin poder aprobar
+> POST /api/v1/cedulas/03221f81-e6be-40be-8770-1d19abc5c740/aprobacion  (cuenta: Capturista de prueba)
+> {}
+< HTTP 403
+{
+  "codigo": "VAL-021",
+  "detail": "Quien capturó la cédula no puede aprobarla."
+}
+(respuesta recortada)
+
+### CA-5b · Ni siquiera la base acepta un resultado de cédula sin cédula aprobada (P3, rol siglim_app)
+> SET ROLE siglim_app; INSERT INTO siglim.resultados (partido_id, cedula_id, goles_local, goles_visitante, origen, registrado_por, motivo) SELECT partido_id, id, 3, 0, 'CEDULA', 'd17400ff-0000-4000-8000-000000000003', 'Intento directo' FROM siglim.cedulas WHERE partido_id = 'd174b003-0000-4000-8000-000000000001';
+SET
+ERROR:  RF-048: El resultado oficial por cédula requiere una cédula aprobada del partido.
+HINT:  RF-048
+CONTEXT:  PL/pgSQL function error_negocio(text,text) line 3 at RAISE
+SQL statement "SELECT siglim.error_negocio('RF-048', 'El resultado oficial por cédula requiere una cédula aprobada del partido.')"
+PL/pgSQL function tg_resultados_version() line 5 at PERFORM
+
+### CA-5c · Tampoco se puede cambiar el marcador de una cédula ya aprobada (P1, rol siglim_app)
+> SET ROLE siglim_app; UPDATE siglim.cedulas SET goles_local = 5 WHERE partido_id = 'd174b001-0000-4000-8000-000000000001';
+SET
+ERROR:  RF-048: Una cédula aprobada no se modifica; el resultado solo cambia por resolución.
+HINT:  RF-048
+CONTEXT:  PL/pgSQL function error_negocio(text,text) line 3 at RAISE
+SQL statement "SELECT siglim.error_negocio('RF-048', 'Una cédula aprobada no se modifica; el resultado solo cambia por resolución.')"
+PL/pgSQL function tg_cedulas_validar() line 18 at PERFORM
