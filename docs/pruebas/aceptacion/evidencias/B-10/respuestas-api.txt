@@ -1,0 +1,1254 @@
+# B-10.3 · Respuestas de la API del historial de designaciones
+# Corrida del 2026-12-01 sobre develop en cef58ce, con backend y PostgreSQL 17 locales y efímeros
+# (Auth simulado). Datos ficticios. Los tokens no se registran; las cuentas se nombran por su rol.
+#
+# Identificadores de la semilla:
+#   Árbitros  e1…0001 Arturo Central (Club Águilas, cuenta de árbitro PROPIO)
+#             e1…0002 Bruno Asistente (Club Águilas)
+#             e1…0003 Carlos Toros (Club Venados)
+#   Partidos  18…0001 P1 Halcones vs Toros (jornada 1, PUBLICADO)
+#             18…0002 P2 Pumas vs Lobos   (jornada 1, PUBLICADO)
+#             18…0003 P3 Halcones vs Pumas (jornada 2, BORRADOR)
+#   Inexistente 00000000-0000-4000-8000-0000000000ff
+
+## 1. Preparación: designaciones hechas por la Comisión de Arbitraje (ámbito LIGA)
+
+### P1 · Bruno central
+POST /api/v1/partidos/18000000-0000-4000-8000-000000000001/designaciones
+Cuerpo: {"arbitroId":"e1000000-0000-4000-8000-000000000002","funcion":"CENTRAL"}
+HTTP/1.1 201 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "id": "319313e9-ad0f-461c-a6a6-e592de2209c2",
+    "partidoId": "18000000-0000-4000-8000-000000000001",
+    "arbitro": {
+        "id": "e1000000-0000-4000-8000-000000000002",
+        "nombre": "Bruno Asistente",
+        "club": {
+            "id": "c1000000-0000-4000-8000-000000000005",
+            "nombre": "Club Águilas B-10"
+        }
+    },
+    "funcion": "CENTRAL",
+    "vigente": true,
+    "automatica": false,
+    "designadoEn": "2026-12-01T10:10:09.641618-06:00"
+}
+
+### P1 · Carlos asistente
+POST /api/v1/partidos/18000000-0000-4000-8000-000000000001/designaciones
+Cuerpo: {"arbitroId":"e1000000-0000-4000-8000-000000000003","funcion":"ASISTENTE"}
+HTTP/1.1 201 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "id": "97de1213-cb37-4676-b34c-6b283e9e950d",
+    "partidoId": "18000000-0000-4000-8000-000000000001",
+    "arbitro": {
+        "id": "e1000000-0000-4000-8000-000000000003",
+        "nombre": "Carlos Toros",
+        "club": {
+            "id": "c1000000-0000-4000-8000-000000000006",
+            "nombre": "Club Venados B-10"
+        }
+    },
+    "funcion": "ASISTENTE",
+    "vigente": true,
+    "automatica": false,
+    "designadoEn": "2026-12-01T10:10:09.75988-06:00"
+}
+
+### P1 · sustituir el central: Arturo en lugar de Bruno, con motivo
+POST /api/v1/partidos/18000000-0000-4000-8000-000000000001/designaciones
+Cuerpo: {"arbitroId":"e1000000-0000-4000-8000-000000000001","funcion":"CENTRAL","motivo":"El árbitro central se lesionó en el calentamiento"}
+HTTP/1.1 201 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "id": "c0ebeba6-506b-4ac3-866d-e8f043422c11",
+    "partidoId": "18000000-0000-4000-8000-000000000001",
+    "arbitro": {
+        "id": "e1000000-0000-4000-8000-000000000001",
+        "nombre": "Arturo Central",
+        "club": {
+            "id": "c1000000-0000-4000-8000-000000000005",
+            "nombre": "Club Águilas B-10"
+        }
+    },
+    "funcion": "CENTRAL",
+    "vigente": true,
+    "automatica": false,
+    "designadoEn": "2026-12-01T10:10:10.842823-06:00"
+}
+
+### P1 · retirar al asistente Carlos, con motivo
+POST /api/v1/designaciones/97de1213-cb37-4676-b34c-6b283e9e950d/retiro
+Cuerpo: {"motivo":"El asistente avisó que no puede asistir"}
+HTTP/1.1 200 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "id": "97de1213-cb37-4676-b34c-6b283e9e950d",
+    "partidoId": "18000000-0000-4000-8000-000000000001",
+    "arbitro": {
+        "id": "e1000000-0000-4000-8000-000000000003",
+        "nombre": "Carlos Toros",
+        "club": {
+            "id": "c1000000-0000-4000-8000-000000000006",
+            "nombre": "Club Venados B-10"
+        }
+    },
+    "funcion": "ASISTENTE",
+    "vigente": false,
+    "automatica": false,
+    "designadoEn": "2026-12-01T10:10:09.75988-06:00",
+    "motivoCambio": "El asistente avisó que no puede asistir"
+}
+
+### P2 · Carlos central
+POST /api/v1/partidos/18000000-0000-4000-8000-000000000002/designaciones
+Cuerpo: {"arbitroId":"e1000000-0000-4000-8000-000000000003","funcion":"CENTRAL"}
+HTTP/1.1 201 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "id": "5d9c1c76-8f24-4ad5-8a33-36c2f73ecfec",
+    "partidoId": "18000000-0000-4000-8000-000000000002",
+    "arbitro": {
+        "id": "e1000000-0000-4000-8000-000000000003",
+        "nombre": "Carlos Toros",
+        "club": {
+            "id": "c1000000-0000-4000-8000-000000000006",
+            "nombre": "Club Venados B-10"
+        }
+    },
+    "funcion": "CENTRAL",
+    "vigente": true,
+    "automatica": false,
+    "designadoEn": "2026-12-01T10:10:18.895767-06:00"
+}
+
+### P2 · Bruno asistente
+POST /api/v1/partidos/18000000-0000-4000-8000-000000000002/designaciones
+Cuerpo: {"arbitroId":"e1000000-0000-4000-8000-000000000002","funcion":"ASISTENTE"}
+HTTP/1.1 201 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "id": "75e86071-6107-4eeb-b5e4-4b6cd7b51f3d",
+    "partidoId": "18000000-0000-4000-8000-000000000002",
+    "arbitro": {
+        "id": "e1000000-0000-4000-8000-000000000002",
+        "nombre": "Bruno Asistente",
+        "club": {
+            "id": "c1000000-0000-4000-8000-000000000005",
+            "nombre": "Club Águilas B-10"
+        }
+    },
+    "funcion": "ASISTENTE",
+    "vigente": true,
+    "automatica": false,
+    "designadoEn": "2026-12-01T10:10:20.000538-06:00"
+}
+
+### P3 (jornada 2 en BORRADOR) · Arturo central
+POST /api/v1/partidos/18000000-0000-4000-8000-000000000003/designaciones
+Cuerpo: {"arbitroId":"e1000000-0000-4000-8000-000000000001","funcion":"CENTRAL"}
+HTTP/1.1 201 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "id": "96292885-13b6-4534-9664-816309e9c4e6",
+    "partidoId": "18000000-0000-4000-8000-000000000003",
+    "arbitro": {
+        "id": "e1000000-0000-4000-8000-000000000001",
+        "nombre": "Arturo Central",
+        "club": {
+            "id": "c1000000-0000-4000-8000-000000000005",
+            "nombre": "Club Águilas B-10"
+        }
+    },
+    "funcion": "CENTRAL",
+    "vigente": true,
+    "automatica": false,
+    "designadoEn": "2026-12-01T10:10:21.108813-06:00"
+}
+
+## 2. CA-1 · Consulta por árbitro (Comisión, ámbito LIGA)
+
+### Historial de Bruno
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000002/designaciones
+HTTP/1.1 200 
+Cache-Control: no-store
+{
+    "contenido": [
+        {
+            "id": "75e86071-6107-4eeb-b5e4-4b6cd7b51f3d",
+            "funcion": "ASISTENTE",
+            "vigente": true,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:20.000538-06:00",
+            "motivoCambio": null,
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000002",
+                "nombre": "Bruno Asistente",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000005",
+                    "nombre": "Club Águilas B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000002",
+                "inicio": "2026-12-05T12:30:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000003",
+                    "nombre": "Pumas Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000004",
+                    "nombre": "Lobos Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        },
+        {
+            "id": "319313e9-ad0f-461c-a6a6-e592de2209c2",
+            "funcion": "CENTRAL",
+            "vigente": false,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:09.641618-06:00",
+            "motivoCambio": "El árbitro central se lesionó en el calentamiento",
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000002",
+                "nombre": "Bruno Asistente",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000005",
+                    "nombre": "Club Águilas B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000001",
+                "inicio": "2026-12-05T10:00:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000001",
+                    "nombre": "Halcones Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000002",
+                    "nombre": "Toros Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        }
+    ],
+    "pagina": 0,
+    "tamano": 20,
+    "totalElementos": 2,
+    "totalPaginas": 1
+}
+
+### Historial de Arturo (incluye la jornada 2 en BORRADOR)
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000001/designaciones
+HTTP/1.1 200 
+Cache-Control: no-store
+{
+    "contenido": [
+        {
+            "id": "96292885-13b6-4534-9664-816309e9c4e6",
+            "funcion": "CENTRAL",
+            "vigente": true,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:21.108813-06:00",
+            "motivoCambio": null,
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000001",
+                "nombre": "Arturo Central",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000005",
+                    "nombre": "Club Águilas B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000003",
+                "inicio": "2026-12-12T10:00:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000001",
+                    "nombre": "Halcones Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000003",
+                    "nombre": "Pumas Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000002",
+                    "numero": 2,
+                    "estadoPublicacion": "BORRADOR"
+                }
+            }
+        },
+        {
+            "id": "c0ebeba6-506b-4ac3-866d-e8f043422c11",
+            "funcion": "CENTRAL",
+            "vigente": true,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:10.842823-06:00",
+            "motivoCambio": null,
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000001",
+                "nombre": "Arturo Central",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000005",
+                    "nombre": "Club Águilas B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000001",
+                "inicio": "2026-12-05T10:00:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000001",
+                    "nombre": "Halcones Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000002",
+                    "nombre": "Toros Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        }
+    ],
+    "pagina": 0,
+    "tamano": 20,
+    "totalElementos": 2,
+    "totalPaginas": 1
+}
+
+### Historial de Bruno, solo sin vigencia
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000002/designaciones?vigente=false
+HTTP/1.1 200 
+Cache-Control: no-store
+{
+    "contenido": [
+        {
+            "id": "319313e9-ad0f-461c-a6a6-e592de2209c2",
+            "funcion": "CENTRAL",
+            "vigente": false,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:09.641618-06:00",
+            "motivoCambio": "El árbitro central se lesionó en el calentamiento",
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000002",
+                "nombre": "Bruno Asistente",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000005",
+                    "nombre": "Club Águilas B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000001",
+                "inicio": "2026-12-05T10:00:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000001",
+                    "nombre": "Halcones Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000002",
+                    "nombre": "Toros Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        }
+    ],
+    "pagina": 0,
+    "tamano": 20,
+    "totalElementos": 1,
+    "totalPaginas": 1
+}
+
+### Historial de Arturo, rango [2026-12-01, 2026-12-08) sobre el inicio del partido
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000001/designaciones?desde=2026-12-01T00:00:00-06:00&hasta=2026-12-08T00:00:00-06:00
+HTTP/1.1 200 
+Cache-Control: no-store
+{
+    "contenido": [
+        {
+            "id": "c0ebeba6-506b-4ac3-866d-e8f043422c11",
+            "funcion": "CENTRAL",
+            "vigente": true,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:10.842823-06:00",
+            "motivoCambio": null,
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000001",
+                "nombre": "Arturo Central",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000005",
+                    "nombre": "Club Águilas B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000001",
+                "inicio": "2026-12-05T10:00:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000001",
+                    "nombre": "Halcones Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000002",
+                    "nombre": "Toros Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        }
+    ],
+    "pagina": 0,
+    "tamano": 20,
+    "totalElementos": 1,
+    "totalPaginas": 1
+}
+
+### Historial de Bruno, página 0 de tamaño 1
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000002/designaciones?pagina=0&tamano=1
+HTTP/1.1 200 
+Cache-Control: no-store
+{
+    "contenido": [
+        {
+            "id": "75e86071-6107-4eeb-b5e4-4b6cd7b51f3d",
+            "funcion": "ASISTENTE",
+            "vigente": true,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:20.000538-06:00",
+            "motivoCambio": null,
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000002",
+                "nombre": "Bruno Asistente",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000005",
+                    "nombre": "Club Águilas B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000002",
+                "inicio": "2026-12-05T12:30:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000003",
+                    "nombre": "Pumas Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000004",
+                    "nombre": "Lobos Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        }
+    ],
+    "pagina": 0,
+    "tamano": 1,
+    "totalElementos": 2,
+    "totalPaginas": 2
+}
+
+## 3. CA-2 · Consulta por partido (Comisión, ámbito LIGA)
+
+### Historial del partido P1 Halcones vs Toros
+GET /api/v1/partidos/18000000-0000-4000-8000-000000000001/designaciones
+HTTP/1.1 200 
+Cache-Control: no-store
+{
+    "contenido": [
+        {
+            "id": "c0ebeba6-506b-4ac3-866d-e8f043422c11",
+            "funcion": "CENTRAL",
+            "vigente": true,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:10.842823-06:00",
+            "motivoCambio": null,
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000001",
+                "nombre": "Arturo Central",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000005",
+                    "nombre": "Club Águilas B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000001",
+                "inicio": "2026-12-05T10:00:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000001",
+                    "nombre": "Halcones Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000002",
+                    "nombre": "Toros Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        },
+        {
+            "id": "97de1213-cb37-4676-b34c-6b283e9e950d",
+            "funcion": "ASISTENTE",
+            "vigente": false,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:09.75988-06:00",
+            "motivoCambio": "El asistente avisó que no puede asistir",
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000003",
+                "nombre": "Carlos Toros",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000006",
+                    "nombre": "Club Venados B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000001",
+                "inicio": "2026-12-05T10:00:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000001",
+                    "nombre": "Halcones Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000002",
+                    "nombre": "Toros Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        },
+        {
+            "id": "319313e9-ad0f-461c-a6a6-e592de2209c2",
+            "funcion": "CENTRAL",
+            "vigente": false,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:09.641618-06:00",
+            "motivoCambio": "El árbitro central se lesionó en el calentamiento",
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000002",
+                "nombre": "Bruno Asistente",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000005",
+                    "nombre": "Club Águilas B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000001",
+                "inicio": "2026-12-05T10:00:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000001",
+                    "nombre": "Halcones Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000002",
+                    "nombre": "Toros Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        }
+    ],
+    "pagina": 0,
+    "tamano": 20,
+    "totalElementos": 3,
+    "totalPaginas": 1
+}
+
+### Historial del partido P1, solo vigentes
+GET /api/v1/partidos/18000000-0000-4000-8000-000000000001/designaciones?vigente=true
+HTTP/1.1 200 
+Cache-Control: no-store
+{
+    "contenido": [
+        {
+            "id": "c0ebeba6-506b-4ac3-866d-e8f043422c11",
+            "funcion": "CENTRAL",
+            "vigente": true,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:10.842823-06:00",
+            "motivoCambio": null,
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000001",
+                "nombre": "Arturo Central",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000005",
+                    "nombre": "Club Águilas B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000001",
+                "inicio": "2026-12-05T10:00:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000001",
+                    "nombre": "Halcones Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000002",
+                    "nombre": "Toros Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        }
+    ],
+    "pagina": 0,
+    "tamano": 20,
+    "totalElementos": 1,
+    "totalPaginas": 1
+}
+
+## 4. CA-3 · Árbitro titular (ámbito PROPIO)
+
+### Arturo consulta su propio historial
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000001/designaciones
+HTTP/1.1 200 
+Cache-Control: no-store
+{
+    "contenido": [
+        {
+            "id": "c0ebeba6-506b-4ac3-866d-e8f043422c11",
+            "funcion": "CENTRAL",
+            "vigente": true,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:10.842823-06:00",
+            "motivoCambio": null,
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000001",
+                "nombre": "Arturo Central",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000005",
+                    "nombre": "Club Águilas B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000001",
+                "inicio": "2026-12-05T10:00:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000001",
+                    "nombre": "Halcones Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000002",
+                    "nombre": "Toros Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        }
+    ],
+    "pagina": 0,
+    "tamano": 20,
+    "totalElementos": 1,
+    "totalPaginas": 1
+}
+
+### Arturo consulta el partido P1
+GET /api/v1/partidos/18000000-0000-4000-8000-000000000001/designaciones
+HTTP/1.1 200 
+Cache-Control: no-store
+{
+    "contenido": [
+        {
+            "id": "c0ebeba6-506b-4ac3-866d-e8f043422c11",
+            "funcion": "CENTRAL",
+            "vigente": true,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:10.842823-06:00",
+            "motivoCambio": null,
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000001",
+                "nombre": "Arturo Central",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000005",
+                    "nombre": "Club Águilas B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000001",
+                "inicio": "2026-12-05T10:00:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000001",
+                    "nombre": "Halcones Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000002",
+                    "nombre": "Toros Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        }
+    ],
+    "pagina": 0,
+    "tamano": 20,
+    "totalElementos": 1,
+    "totalPaginas": 1
+}
+
+## 5. CA-4 · Fuera de ámbito: 404 igual que inexistente
+
+### Arturo consulta el historial de Bruno (otro árbitro)
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000002/designaciones
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "El recurso no existe o no tienes acceso a él.",
+    "instance": "/api/v1/arbitros/e1000000-0000-4000-8000-000000000002/designaciones",
+    "status": 404,
+    "title": "Recurso no encontrado",
+    "type": "https://siglim.mx/errores/no-encontrado",
+    "codigo": "NO_ENCONTRADO"
+}
+
+### Arturo consulta un árbitro inexistente
+GET /api/v1/arbitros/00000000-0000-4000-8000-0000000000ff/designaciones
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "El recurso no existe o no tienes acceso a él.",
+    "instance": "/api/v1/arbitros/00000000-0000-4000-8000-0000000000ff/designaciones",
+    "status": 404,
+    "title": "Recurso no encontrado",
+    "type": "https://siglim.mx/errores/no-encontrado",
+    "codigo": "NO_ENCONTRADO"
+}
+
+### Arturo consulta P2 (no está designado)
+GET /api/v1/partidos/18000000-0000-4000-8000-000000000002/designaciones
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "El recurso no existe o no tienes acceso a él.",
+    "instance": "/api/v1/partidos/18000000-0000-4000-8000-000000000002/designaciones",
+    "status": 404,
+    "title": "Recurso no encontrado",
+    "type": "https://siglim.mx/errores/no-encontrado",
+    "codigo": "NO_ENCONTRADO"
+}
+
+### Arturo consulta P3 (está designado, pero la jornada 2 sigue en BORRADOR)
+GET /api/v1/partidos/18000000-0000-4000-8000-000000000003/designaciones
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "El recurso no existe o no tienes acceso a él.",
+    "instance": "/api/v1/partidos/18000000-0000-4000-8000-000000000003/designaciones",
+    "status": 404,
+    "title": "Recurso no encontrado",
+    "type": "https://siglim.mx/errores/no-encontrado",
+    "codigo": "NO_ENCONTRADO"
+}
+
+### Arturo consulta un partido inexistente
+GET /api/v1/partidos/00000000-0000-4000-8000-0000000000ff/designaciones
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "El recurso no existe o no tienes acceso a él.",
+    "instance": "/api/v1/partidos/00000000-0000-4000-8000-0000000000ff/designaciones",
+    "status": 404,
+    "title": "Recurso no encontrado",
+    "type": "https://siglim.mx/errores/no-encontrado",
+    "codigo": "NO_ENCONTRADO"
+}
+
+### Comisión con ámbito CLUB Venados: historial de Carlos (árbitro de su club)
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000003/designaciones
+HTTP/1.1 200 
+Cache-Control: no-store
+{
+    "contenido": [
+        {
+            "id": "5d9c1c76-8f24-4ad5-8a33-36c2f73ecfec",
+            "funcion": "CENTRAL",
+            "vigente": true,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:18.895767-06:00",
+            "motivoCambio": null,
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000003",
+                "nombre": "Carlos Toros",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000006",
+                    "nombre": "Club Venados B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000002",
+                "inicio": "2026-12-05T12:30:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000003",
+                    "nombre": "Pumas Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000004",
+                    "nombre": "Lobos Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        },
+        {
+            "id": "97de1213-cb37-4676-b34c-6b283e9e950d",
+            "funcion": "ASISTENTE",
+            "vigente": false,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:09.75988-06:00",
+            "motivoCambio": "El asistente avisó que no puede asistir",
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000003",
+                "nombre": "Carlos Toros",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000006",
+                    "nombre": "Club Venados B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000001",
+                "inicio": "2026-12-05T10:00:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000001",
+                    "nombre": "Halcones Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000002",
+                    "nombre": "Toros Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        }
+    ],
+    "pagina": 0,
+    "tamano": 20,
+    "totalElementos": 2,
+    "totalPaginas": 1
+}
+
+### Comisión con ámbito CLUB Venados: historial de Arturo (Club Águilas)
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000001/designaciones
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "El recurso no existe o no tienes acceso a él.",
+    "instance": "/api/v1/arbitros/e1000000-0000-4000-8000-000000000001/designaciones",
+    "status": 404,
+    "title": "Recurso no encontrado",
+    "type": "https://siglim.mx/errores/no-encontrado",
+    "codigo": "NO_ENCONTRADO"
+}
+
+### Comisión con ámbito CLUB Venados: árbitro inexistente
+GET /api/v1/arbitros/00000000-0000-4000-8000-0000000000ff/designaciones
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "El recurso no existe o no tienes acceso a él.",
+    "instance": "/api/v1/arbitros/00000000-0000-4000-8000-0000000000ff/designaciones",
+    "status": 404,
+    "title": "Recurso no encontrado",
+    "type": "https://siglim.mx/errores/no-encontrado",
+    "codigo": "NO_ENCONTRADO"
+}
+
+### Comisión con ámbito CLUB Venados: partido P1
+GET /api/v1/partidos/18000000-0000-4000-8000-000000000001/designaciones
+HTTP/1.1 200 
+Cache-Control: no-store
+{
+    "contenido": [
+        {
+            "id": "97de1213-cb37-4676-b34c-6b283e9e950d",
+            "funcion": "ASISTENTE",
+            "vigente": false,
+            "automatica": false,
+            "designadoEn": "2026-12-01T10:10:09.75988-06:00",
+            "motivoCambio": "El asistente avisó que no puede asistir",
+            "arbitro": {
+                "id": "e1000000-0000-4000-8000-000000000003",
+                "nombre": "Carlos Toros",
+                "club": {
+                    "id": "c1000000-0000-4000-8000-000000000006",
+                    "nombre": "Club Venados B-10"
+                }
+            },
+            "partido": {
+                "id": "18000000-0000-4000-8000-000000000001",
+                "inicio": "2026-12-05T10:00:00-06:00",
+                "estado": "PROGRAMADO",
+                "cancha": {
+                    "id": "16000000-0000-4000-8000-000000000001",
+                    "nombre": "Cancha Unidad Deportiva B-10"
+                },
+                "equipoLocal": {
+                    "id": "15000000-0000-4000-8000-000000000001",
+                    "nombre": "Halcones Primera"
+                },
+                "equipoVisitante": {
+                    "id": "15000000-0000-4000-8000-000000000002",
+                    "nombre": "Toros Primera"
+                },
+                "categoria": {
+                    "id": "12000000-0000-4000-8000-000000000001",
+                    "nombre": "Libre B-10"
+                },
+                "grupo": {
+                    "id": "14000000-0000-4000-8000-000000000001",
+                    "nombre": "A"
+                },
+                "jornada": {
+                    "id": "17000000-0000-4000-8000-000000000001",
+                    "numero": 1,
+                    "estadoPublicacion": "PUBLICADO"
+                }
+            }
+        }
+    ],
+    "pagina": 0,
+    "tamano": 20,
+    "totalElementos": 1,
+    "totalPaginas": 1
+}
+
+### Comisión con ámbito CLUB Venados: partido P3 (sin árbitros de su club)
+GET /api/v1/partidos/18000000-0000-4000-8000-000000000003/designaciones
+HTTP/1.1 404 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "El recurso no existe o no tienes acceso a él.",
+    "instance": "/api/v1/partidos/18000000-0000-4000-8000-000000000003/designaciones",
+    "status": 404,
+    "title": "Recurso no encontrado",
+    "type": "https://siglim.mx/errores/no-encontrado",
+    "codigo": "NO_ENCONTRADO"
+}
+
+## 6. CA-5 · Permiso y validaciones
+
+### Directiva Águilas (sin arbitraje.designacion:CONSULTAR): historial de Arturo, de su club
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000001/designaciones
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "Tu cuenta no tiene el permiso necesario para esta operación.",
+    "instance": "/api/v1/arbitros/e1000000-0000-4000-8000-000000000001/designaciones",
+    "status": 403,
+    "title": "Acción no permitida",
+    "type": "https://siglim.mx/errores/val-015",
+    "codigo": "VAL-015"
+}
+
+### Directiva Águilas: partido P1
+GET /api/v1/partidos/18000000-0000-4000-8000-000000000001/designaciones
+HTTP/1.1 403 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "Tu cuenta no tiene el permiso necesario para esta operación.",
+    "instance": "/api/v1/partidos/18000000-0000-4000-8000-000000000001/designaciones",
+    "status": 403,
+    "title": "Acción no permitida",
+    "type": "https://siglim.mx/errores/val-015",
+    "codigo": "VAL-015"
+}
+
+### Comisión: tamano=0
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000001/designaciones?tamano=0
+HTTP/1.1 400 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "La página empieza en 0 y el tamaño va de 1 a 100.",
+    "instance": "/api/v1/arbitros/e1000000-0000-4000-8000-000000000001/designaciones",
+    "status": 400,
+    "title": "Solicitud inválida",
+    "type": "https://siglim.mx/errores/validacion",
+    "codigo": "VALIDACION"
+}
+
+### Comisión: vigente=quiza
+GET /api/v1/partidos/18000000-0000-4000-8000-000000000001/designaciones?vigente=quiza
+HTTP/1.1 400 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "La solicitud no es válida. Revisa los datos enviados.",
+    "instance": "/api/v1/partidos/18000000-0000-4000-8000-000000000001/designaciones",
+    "status": 400,
+    "title": "Solicitud inválida",
+    "type": "https://siglim.mx/errores/validacion",
+    "codigo": "VALIDACION"
+}
+
+### Comisión: hasta antes de desde
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000001/designaciones?desde=2026-12-08T00:00:00-06:00&hasta=2026-12-01T00:00:00-06:00
+HTTP/1.1 400 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "La fecha «hasta» debe ser posterior a «desde».",
+    "instance": "/api/v1/arbitros/e1000000-0000-4000-8000-000000000001/designaciones",
+    "status": 400,
+    "title": "Solicitud inválida",
+    "type": "https://siglim.mx/errores/validacion",
+    "codigo": "VALIDACION"
+}
+
+### Árbitro Arturo: tamano=0 sobre Bruno (400 antes que 404)
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000002/designaciones?tamano=0
+HTTP/1.1 400 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "detail": "La página empieza en 0 y el tamaño va de 1 a 100.",
+    "instance": "/api/v1/arbitros/e1000000-0000-4000-8000-000000000002/designaciones",
+    "status": 400,
+    "title": "Solicitud inválida",
+    "type": "https://siglim.mx/errores/validacion",
+    "codigo": "VALIDACION"
+}
+
+### Sin token
+GET /api/v1/arbitros/e1000000-0000-4000-8000-000000000001/designaciones
+HTTP/1.1 401 
+Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+{
+    "type": "https://siglim.mx/errores/no-autenticado",
+    "title": "No autenticado",
+    "status": 401,
+    "detail": "Tu sesión expiró o no es válida. Vuelve a iniciar sesión.",
+    "instance": "/api/v1/arbitros/e1000000-0000-4000-8000-000000000001/designaciones",
+    "codigo": "NO_AUTENTICADO"
+}
+

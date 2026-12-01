@@ -1,0 +1,21 @@
+   hora   | modulo |       accion        |    entidad    |             usuario             |                      motivo                       
+----------+--------+---------------------+---------------+---------------------------------+---------------------------------------------------
+ 10:10:09 | M-05   | DESIGNAR_ARBITRO    | designaciones | Comisión de Arbitraje de prueba | 
+ 10:10:09 | M-05   | DESIGNAR_ARBITRO    | designaciones | Comisión de Arbitraje de prueba | 
+ 10:10:10 | M-05   | SUSTITUIR_ARBITRO   | designaciones | Comisión de Arbitraje de prueba | El árbitro central se lesionó en el calentamiento
+ 10:10:17 | M-05   | RETIRAR_DESIGNACION | designaciones | Comisión de Arbitraje de prueba | El asistente avisó que no puede asistir
+ 10:10:18 | M-05   | DESIGNAR_ARBITRO    | designaciones | Comisión de Arbitraje de prueba | 
+ 10:10:20 | M-05   | DESIGNAR_ARBITRO    | designaciones | Comisión de Arbitraje de prueba | 
+ 10:10:21 | M-05   | DESIGNAR_ARBITRO    | designaciones | Comisión de Arbitraje de prueba | 
+(7 rows)
+
+     arbitro     |              partido              |  funcion  | vigente |                   motivo_cambio                   | jornada | estado_publicacion 
+-----------------+-----------------------------------+-----------+---------+---------------------------------------------------+---------+--------------------
+ Bruno Asistente | Halcones Primera vs Toros Primera | CENTRAL   | f       | El árbitro central se lesionó en el calentamiento |       1 | PUBLICADO
+ Carlos Toros    | Halcones Primera vs Toros Primera | ASISTENTE | f       | El asistente avisó que no puede asistir           |       1 | PUBLICADO
+ Arturo Central  | Halcones Primera vs Toros Primera | CENTRAL   | t       |                                                   |       1 | PUBLICADO
+ Carlos Toros    | Pumas Primera vs Lobos Primera    | CENTRAL   | t       |                                                   |       1 | PUBLICADO
+ Bruno Asistente | Pumas Primera vs Lobos Primera    | ASISTENTE | t       |                                                   |       1 | PUBLICADO
+ Arturo Central  | Halcones Primera vs Pumas Primera | CENTRAL   | t       |                                                   |       2 | BORRADOR
+(6 rows)
+

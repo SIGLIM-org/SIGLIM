@@ -1,0 +1,25 @@
+B-10.3 · Pruebas automáticas sobre develop en cef58ce (2026-12-01, Java 25, Node 26)
+
+== Backend: ./mvnw -B verify ==
+Pruebas unitarias y de controlador (surefire): Tests run: 3546, Failures: 0, Errors: 0, Skipped: 0
+Pruebas de integración (failsafe):             Tests run: 486, Failures: 1, Errors: 0, Skipped: 1
+BUILD FAILURE (exit 1) por una sola prueba ajena a B-10:
+  ArbitrosIT.directivaSoloVeSuClub:173 — con la Comisión (LIGA) espera ver solo los 2 árbitros
+  que crea la prueba y recibe también los que dejaron otras clases *IT en el contenedor compartido
+  de Testcontainers (contaminación entre clases, no un defecto de B-10).
+  Repetida aislada: ./mvnw verify -Dit.test=ArbitrosIT,HistorialDesignacionesIT
+    ArbitrosIT                 tests=7  failures=0 errors=0
+    HistorialDesignacionesIT   tests=6  failures=0 errors=0
+    AsignacionFechaArbitrosIT  tests=5  failures=0 errors=0
+
+Clases de B-10 y su módulo en la corrida completa:
+  DesignacionControllerTest   Tests run: 50, Failures: 0
+  DesignacionServiceTest      Tests run: 31, Failures: 0
+  HistorialDesignacionesIT    Tests run: 6,  Failures: 0
+  DesignacionesIT             Tests run: 10, Failures: 0
+  DesignacionAutomaticaIT     Tests run: 5,  Failures: 0
+
+== Frontend ==
+npm run lint                     sin errores
+npx vitest run --maxWorkers=2    Test Files 116 passed (116) · Tests 1154 passed (1154)
+  incluye HistorialDesignaciones.test.tsx, PantallaDesignaciones.test.tsx y DisponibilidadArbitro.test.tsx
