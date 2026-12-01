@@ -85,3 +85,8 @@ export function coincideBusqueda(candidato: CandidatoArbitral, busqueda: string)
 function normalizar(texto: string): string {
   return texto.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 }
+
+/** «1 designación» o «N designaciones» del total del historial (DEC-264). */
+export function textoTotalDesignaciones(total: number): string {
+  return total === 1 ? '1 designación' : `${total} designaciones`
+}

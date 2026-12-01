@@ -19,6 +19,7 @@ import {
 } from '@/features/arbitraje/designaciones/etiquetas'
 import { lunesDeInstante } from '@/features/arbitraje/designaciones/fechas'
 import { ModalDesignarArbitro } from '@/features/arbitraje/designaciones/ModalDesignarArbitro'
+import { ModalHistorialPartido } from '@/features/arbitraje/designaciones/ModalHistorialPartido'
 import { RUTA_DESIGNACIONES } from '@/features/arbitraje/designaciones/rutas'
 import { TarjetaPartidoDesignacion } from '@/features/arbitraje/designaciones/TarjetaPartidoDesignacion'
 import type {
@@ -53,7 +54,8 @@ type Retirando = {
 /**
  * Jornada abierta en F-24 (H-14.2, UI-025, DEC-211): encabezado con categoría, grupo y estado de
  * publicación, avance de la designación y una tarjeta por partido en el orden del backend. Cada
- * designación se guarda al confirmarla; no hay «Guardar designaciones».
+ * designación se guarda al confirmarla; no hay «Guardar designaciones». «Historial» de cada tarjeta
+ * abre el historial del partido en un diálogo (B-10.2, DEC-263); solo se monta con consultar.
  */
 export function JornadaDesignaciones({ jornadaId, semana, editar }: Props) {
   const id = useId()
@@ -61,6 +63,8 @@ export function JornadaDesignaciones({ jornadaId, semana, editar }: Props) {
   const retirar = useRetirarDesignacion()
   const [designando, setDesignando] = useState<Designando | null>(null)
   const [retirando, setRetirando] = useState<Retirando | null>(null)
+  /** Partido cuyo historial está abierto (B-10.2, DEC-263). */
+  const [historial, setHistorial] = useState<PartidoDesignable | null>(null)
   const [errorRetiro, setErrorRetiro] = useState<string | null>(null)
   /** Confirmación de la última acción, en la tarjeta del partido que cambió. */
   const [mensaje, setMensaje] = useState<{ partidoId: string; texto: string } | null>(null)
@@ -184,6 +188,7 @@ export function JornadaDesignaciones({ jornadaId, semana, editar }: Props) {
                   setErrorRetiro(null)
                   setRetirando({ partido: elegido, designacion })
                 }}
+                onHistorial={setHistorial}
               />
             </li>
           ))}
@@ -205,6 +210,14 @@ export function JornadaDesignaciones({ jornadaId, semana, editar }: Props) {
               texto: `Se designó a ${nombre} como ${textoFuncion[funcion]} de ${nombrePartido(partido)}.`,
             })
           }}
+        />
+      )}
+
+      {historial && (
+        <ModalHistorialPartido
+          key={historial.id}
+          partido={historial}
+          onCerrar={() => setHistorial(null)}
         />
       )}
 

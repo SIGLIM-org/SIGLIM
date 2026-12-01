@@ -1,11 +1,24 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Building2, CalendarClock, CircleCheck, CircleSlash, Info, Trash2, X } from 'lucide-react'
+import { Link } from 'react-router'
+import {
+  Building2,
+  CalendarClock,
+  CircleCheck,
+  CircleSlash,
+  History,
+  Info,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { clasesBoton } from '@/components/ui/estilosBoton'
 import { ErrorConsulta } from '@/components/ui/ErrorConsulta'
 import { EstadoCarga } from '@/components/ui/EstadoCarga'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
 import { Insignia } from '@/components/ui/Insignia'
 import { useDisponibilidadArbitro } from '@/features/arbitraje/api'
+import { usePermisosDesignacion } from '@/features/arbitraje/designaciones/permisos'
+import { rutaHistorialArbitro } from '@/features/arbitraje/designaciones/rutas'
 import { etiquetaEstadoArbitro, inicialesArbitro } from '@/features/arbitraje/etiquetas'
 import {
   agruparPorDia,
@@ -24,11 +37,16 @@ type Props = {
 /**
  * Detalle del árbitro en F-20 (UI-007) con su sección «Disponibilidad» (B-09.2, RF-022). Solo se
  * abre con `arbitraje.disponibilidad:EDITAR`; el backend vuelve a decidir el ámbito de la persona.
+ * Con permiso de consultar las designaciones de toda la liga, un árbitro validado enlaza a su
+ * historial en F-24 (B-10.2, DEC-266).
+ *
+ * Refs: UI-007, RF-022, RF-024, B-09.2, B-10.2, DEC-266
  */
 export function DetalleArbitro({ arbitro, onCerrar }: Props) {
   const id = useId()
   const tituloRef = useRef<HTMLHeadingElement>(null)
   const estado = etiquetaEstadoArbitro[arbitro.estado]
+  const { consultar: consultarDesignaciones } = usePermisosDesignacion()
 
   useEffect(() => {
     tituloRef.current?.focus()
@@ -75,6 +93,16 @@ export function DetalleArbitro({ arbitro, onCerrar }: Props) {
           className="shrink-0 px-3"
         />
       </header>
+
+      {consultarDesignaciones && arbitro.estado === 'VALIDADO' && (
+        <Link
+          to={rutaHistorialArbitro(arbitro.id)}
+          className={`${clasesBoton('secundario')} self-start`}
+        >
+          <History aria-hidden="true" className="size-4 shrink-0" />
+          Ver historial de designaciones
+        </Link>
+      )}
 
       <SeccionDisponibilidad arbitro={arbitro} />
     </section>

@@ -3,6 +3,7 @@ import {
   Bot,
   CircleCheck,
   CircleDashed,
+  History,
   Lock,
   MapPin,
   Repeat2,
@@ -33,6 +34,8 @@ type Props = {
   mensaje?: string | null
   onDesignar: (partido: PartidoDesignable, funcion: FuncionArbitral, sustituye: Designacion | null) => void
   onRetirar: (partido: PartidoDesignable, designacion: Designacion) => void
+  /** Abre el historial del partido (B-10.2, DEC-263); sin él no se ofrece «Historial». */
+  onHistorial?: (partido: PartidoDesignable) => void
 }
 
 type Lugar = {
@@ -76,7 +79,9 @@ function estadoTerna(partido: PartidoDesignable) {
  * Partido de la jornada con su central y sus dos asistentes (F-24, UI-025). Solo con
  * `arbitraje.designacion:EDITAR` y un partido designable se ofrecen «Designar», «Cambiar» (el
  * central) y «Retirar» (DEC-211). En escritorio los tres lugares van en columnas, como el
- * prototipo; en móvil, apilados.
+ * prototipo; en móvil, apilados. Con `onHistorial` (quien consulta las designaciones de la liga)
+ * ofrece «Historial», también en partidos no designables, que abre su historial en un diálogo
+ * (B-10.2, DEC-263).
  */
 export function TarjetaPartidoDesignacion({
   partido,
@@ -84,6 +89,7 @@ export function TarjetaPartidoDesignacion({
   mensaje = null,
   onDesignar,
   onRetirar,
+  onHistorial,
 }: Props) {
   const id = useId()
   const tarjetaRef = useRef<HTMLElement>(null)
@@ -130,11 +136,24 @@ export function TarjetaPartidoDesignacion({
             </Insignia>
           )}
         </div>
-        <h3 id={`${id}-titulo`} className="break-words text-headline-sm text-text-main">
-          {partido.equipoLocal.nombre}{' '}
-          <span className="font-normal text-text-muted">vs</span>{' '}
-          {partido.equipoVisitante.nombre}
-        </h3>
+        <div className="flex items-start justify-between gap-3">
+          <h3 id={`${id}-titulo`} className="min-w-0 break-words text-headline-sm text-text-main">
+            {partido.equipoLocal.nombre}{' '}
+            <span className="font-normal text-text-muted">vs</span>{' '}
+            {partido.equipoVisitante.nombre}
+          </h3>
+          {onHistorial && (
+            <Button
+              variante="secundario"
+              icono={History}
+              aria-label={`Historial de designaciones de ${partidoTexto}`}
+              onClick={() => onHistorial(partido)}
+              className="shrink-0 px-3"
+            >
+              Historial
+            </Button>
+          )}
+        </div>
       </header>
 
       {!partido.designable && editar && (
