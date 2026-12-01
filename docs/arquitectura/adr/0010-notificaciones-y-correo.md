@@ -66,7 +66,7 @@ salida de esta ADR. Las credenciales van solo en `backend/.env` y en el panel de
 archivos versionados. Riesgo aceptado: sin dominio propio no se configuran SPF, DKIM ni DMARC (punto
 5 de la decisión; PEN-037), así que algunos correos pueden llegar a spam.
 
-## Actualización (1-dic-2026, B-32.1, DEC-263 y DEC-264)
+## Actualización (1-dic-2026, B-32.1, DEC-267 y DEC-268)
 
 Los avisos de la aplicación se envían por correo con **Amazon SES en modo *sandbox*** por SMTP
 (us-east-2, cuenta de AWS del proyecto); Brevo queda solo para Supabase Auth (DEC-68). El mecanismo de

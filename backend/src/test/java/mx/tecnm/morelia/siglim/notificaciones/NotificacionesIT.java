@@ -498,7 +498,7 @@ class NotificacionesIT extends BaseDatosPrueba {
         }
 
         @Test
-        @DisplayName("DEC-263: la devolución del árbitro (ámbito PROPIO) encola el correo del capturista, ligado a su aviso y con el enlace absoluto")
+        @DisplayName("DEC-267: la devolución del árbitro (ámbito PROPIO) encola el correo del capturista, ligado a su aviso y con el enlace absoluto")
         void encolaAunqueRlsOculteElPerfil() {
             UUID partido = partido();
             UUID capturista = perfilConRol("CAPTURISTA");
@@ -522,7 +522,7 @@ class NotificacionesIT extends BaseDatosPrueba {
         }
 
         @Test
-        @DisplayName("DEC-263: sin correo en el perfil o con el correo apagado se escribe el aviso pero no se encola nada")
+        @DisplayName("DEC-267: sin correo en el perfil o con el correo apagado se escribe el aviso pero no se encola nada")
         void sinCorreoNoEncola() {
             UUID partido = partido();
             UUID sinCorreo = perfilConRol("CAPTURISTA");
@@ -560,7 +560,7 @@ class NotificacionesIT extends BaseDatosPrueba {
         }
 
         @Test
-        @DisplayName("ADR-0010 §2 · DEC-264: como el perfil Sistema envía lo pendiente, reprograma un fallo y deja FALLIDO el quinto, sin el correo en el error")
+        @DisplayName("ADR-0010 §2 · DEC-268: como el perfil Sistema envía lo pendiente, reprograma un fallo y deja FALLIDO el quinto, sin el correo en el error")
         void despachaYReintenta() {
             String exito = "exito-" + UUID.randomUUID() + "@siglim.test";
             String falla = "falla-" + UUID.randomUUID() + "@siglim.test";

@@ -43,14 +43,14 @@ import org.springframework.transaction.annotation.Transactional;
  *       ({@code /app/partidos/{id}/validacion}, F-27), la bandeja filtrada de la Comisión
  *       ({@code /app/cedulas?plazoVencido=true}, F-28) y la captura ({@code /app/partidos/{id}/cedula},
  *       F-26). Los avisos ya guardados conservan el suyo.</li>
- *   <li><b>Correo (B-32.1, RF-143, DEC-263).</b> Con {@code siglim.correo.habilitado}, cada aviso encola su
+ *   <li><b>Correo (B-32.1, RF-143, DEC-267).</b> Con {@code siglim.correo.habilitado}, cada aviso encola su
  *       correo en {@code correos_salientes} en la misma transacción, para los perfiles activos con correo;
  *       {@link EnvioCorreosService} lo envía después. Asunto «SIGLIM · título», el texto del aviso y el
  *       enlace absoluto al trámite <b>[PROPUESTA]</b>, hasta las plantillas de B-32.2.</li>
  * </ul>
  *
  * <p>Refs: H-25.1, H-17.2, B-32.1, RF-121, RF-122, RF-123, RF-124, RF-141, RF-142, RF-143, RNF-004, RNF-012, DEC-230,
- * DEC-231, DEC-232, DEC-263, ADR-0006, ADR-0007, ADR-0010
+ * DEC-231, DEC-232, DEC-267, ADR-0006, ADR-0007, ADR-0010
  */
 @Component
 class OyenteAvisos {

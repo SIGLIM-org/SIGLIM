@@ -4,7 +4,7 @@
 -- Motivo: el correo de un aviso se encola en la transacción de quien publica el evento (ADR-0010 §1),
 -- igual que el aviso. Al devolver la cédula esa sesión es la del árbitro (rol ARBITRO, ámbito PROPIO), y la
 -- política perfiles_leer (id = usuario_actual() OR es_usuario_liga()) le oculta el perfil del capturista,
--- así que un INSERT ... SELECT correo FROM perfiles omitiría su correo sin error (DEC-233, DEC-263).
+-- así que un INSERT ... SELECT correo FROM perfiles omitiría su correo sin error (DEC-233, DEC-267).
 --
 -- Efecto:
 --   1. encolar_correos_aviso(uuid[], varchar, text): SECURITY DEFINER. Escribe en correos_salientes un
@@ -14,7 +14,7 @@
 --   2. No cambia ninguna tabla, política ni dato.
 --
 -- Regla: no se editan las migraciones ya aplicadas (supabase/README.md, ADR-0004).
--- Refs: B-32.1, RF-143, RNF-004, RNF-012, DEC-233, DEC-263, ADR-0010, ADR-0014
+-- Refs: B-32.1, RF-143, RNF-004, RNF-012, DEC-233, DEC-267, ADR-0010, ADR-0014
 -- =====================================================================================================
 
 CREATE FUNCTION siglim.encolar_correos_aviso(p_notificaciones uuid[], p_asunto varchar, p_cuerpo text)
@@ -39,7 +39,7 @@ BEGIN
 END $$;
 
 COMMENT ON FUNCTION siglim.encolar_correos_aviso(uuid[], varchar, text) IS
-  'Encola en correos_salientes el correo de los avisos creados en esta transacción para perfiles activos con correo, aunque RLS no muestre los perfiles (B-32.1, DEC-263). Devuelve cuántos encoló, nunca los correos (RNF-012).';
+  'Encola en correos_salientes el correo de los avisos creados en esta transacción para perfiles activos con correo, aunque RLS no muestre los perfiles (B-32.1, DEC-267). Devuelve cuántos encoló, nunca los correos (RNF-012).';
 
 REVOKE EXECUTE ON FUNCTION siglim.encolar_correos_aviso(uuid[], varchar, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION siglim.encolar_correos_aviso(uuid[], varchar, text) TO siglim_app;

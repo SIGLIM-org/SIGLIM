@@ -73,9 +73,9 @@ siglim:
       cron: "0 */5 * * * *"
     envio-correos:
       habilitada: true
-      # [PROPUESTA] ADR-0010 §2: cada minuto, a los 30 s; despacha la bandeja de salida (DEC-264).
+      # [PROPUESTA] ADR-0010 §2: cada minuto, a los 30 s; despacha la bandeja de salida (DEC-268).
       cron: "30 * * * * *"
-  # Avisos por correo (B-32.1, RF-143, ADR-0010): Amazon SES por SMTP en modo sandbox (DEC-263).
+  # Avisos por correo (B-32.1, RF-143, ADR-0010): Amazon SES por SMTP en modo sandbox (DEC-267).
   # Apagado por defecto: sin SIGLIM_CORREO_HABILITADO=true no se encola ni se envía nada.
   correo:
     habilitado: ${SIGLIM_CORREO_HABILITADO:false}

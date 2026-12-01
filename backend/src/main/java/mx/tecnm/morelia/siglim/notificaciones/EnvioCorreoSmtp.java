@@ -8,13 +8,13 @@ import org.springframework.stereotype.Component;
 
 /**
  * Envío por SMTP con {@link JavaMailSenderImpl} hacia Amazon SES en modo sandbox (B-32.1, ADR-0010 punto 3,
- * DEC-263).
+ * DEC-267).
  *
  * <p>El cliente se arma aquí con {@code siglim.correo.smtp} y no con la autoconfiguración de
  * {@code spring.mail}: así, con el correo apagado, no existe un {@code JavaMailSender} que el indicador de
  * salud de Actuator intente contactar. La conexión exige STARTTLS (SES no acepta SMTP sin cifrar).
  *
- * <p>Refs: B-32.1, RF-143, DEC-263, ADR-0010
+ * <p>Refs: B-32.1, RF-143, DEC-267, ADR-0010
  */
 @Component
 class EnvioCorreoSmtp implements EnvioCorreo {

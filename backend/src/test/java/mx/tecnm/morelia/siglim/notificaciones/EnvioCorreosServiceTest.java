@@ -80,7 +80,7 @@ class EnvioCorreosServiceTest {
     }
 
     @Test
-    @DisplayName("DEC-264 [PROPUESTA]: un fallo del proveedor reprograma el correo para 1 minuto después, sin el destinatario en el error")
+    @DisplayName("DEC-268 [PROPUESTA]: un fallo del proveedor reprograma el correo para 1 minuto después, sin el destinatario en el error")
     void falloReprograma() {
         CorreoPendiente correo = pendiente(0);
         given(correos.tomarSiguiente(AHORA)).willReturn(Optional.of(correo), Optional.empty());
@@ -110,7 +110,7 @@ class EnvioCorreosServiceTest {
     }
 
     @Test
-    @DisplayName("DEC-264 [PROPUESTA]: espera 1, 2, 4 y 8 minutos entre intentos")
+    @DisplayName("DEC-268 [PROPUESTA]: espera 1, 2, 4 y 8 minutos entre intentos")
     void esperaCreciente() {
         assertThat(EnvioCorreosService.espera(1)).isEqualTo(Duration.ofMinutes(1));
         assertThat(EnvioCorreosService.espera(2)).isEqualTo(Duration.ofMinutes(2));
@@ -130,7 +130,7 @@ class EnvioCorreosServiceTest {
     }
 
     @Test
-    @DisplayName("DEC-264 [PROPUESTA]: despacha como máximo el lote configurado por ejecución")
+    @DisplayName("DEC-268 [PROPUESTA]: despacha como máximo el lote configurado por ejecución")
     void respetaElLote() {
         given(correos.tomarSiguiente(AHORA)).willReturn(Optional.of(pendiente(0)));
 
@@ -141,7 +141,7 @@ class EnvioCorreosServiceTest {
     }
 
     @Test
-    @DisplayName("DEC-263: con el correo apagado o la tarea apagada, la ejecución programada no toca la bandeja")
+    @DisplayName("DEC-267: con el correo apagado o la tarea apagada, la ejecución programada no toca la bandeja")
     void apagadoNoEnvia() {
         servicio(20, false, true).ejecutarProgramada();
         servicio(20, true, false).ejecutarProgramada();
@@ -150,7 +150,7 @@ class EnvioCorreosServiceTest {
     }
 
     @Test
-    @DisplayName("DEC-263: habilitar el correo sin remitente o sin SMTP falla al arrancar con la variable que falta")
+    @DisplayName("DEC-267: habilitar el correo sin remitente o sin SMTP falla al arrancar con la variable que falta")
     void configuracionIncompleta() {
         assertThatThrownBy(() -> new PropiedadesCorreo(true, " ", 20, SMTP).exigirCompleta())
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("SIGLIM_CORREO_REMITENTE");

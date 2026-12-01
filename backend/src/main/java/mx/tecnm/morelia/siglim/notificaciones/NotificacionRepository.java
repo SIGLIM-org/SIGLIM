@@ -30,7 +30,7 @@ import org.springframework.stereotype.Repository;
  *       {@code SECURITY DEFINER} {@code perfil_activo}, no con un {@code JOIN} a {@code perfiles} (DEC-233).</li>
  * </ul>
  *
- * <p>Refs: H-25.1, H-17.2, B-32.1, RF-142, DEC-230, DEC-231, DEC-233, DEC-263, ADR-0007, ADR-0010, ADR-0014
+ * <p>Refs: H-25.1, H-17.2, B-32.1, RF-142, DEC-230, DEC-231, DEC-233, DEC-267, ADR-0007, ADR-0010, ADR-0014
  */
 @Repository
 class NotificacionRepository {
@@ -116,7 +116,7 @@ class NotificacionRepository {
 
     /**
      * Un aviso igual para cada destinatario, en la transacción del evento. El identificador se genera aquí
-     * para poder encolar el correo de cada aviso sin {@code RETURNING} (B-32.1, DEC-263).
+     * para poder encolar el correo de cada aviso sin {@code RETURNING} (B-32.1, DEC-267).
      *
      * @return los identificadores de los avisos escritos
      */

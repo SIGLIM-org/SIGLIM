@@ -14,13 +14,13 @@ import org.springframework.stereotype.Repository;
  * <ul>
  *   <li><b>Encolar.</b> Con la función {@code SECURITY DEFINER} {@code encolar_correos_aviso}: lee el correo
  *       de los perfiles aunque RLS no los muestre a la sesión que publica el evento y nunca lo devuelve
- *       (DEC-263, RNF-012).</li>
+ *       (DEC-267, RNF-012).</li>
  *   <li><b>Despachar.</b> Toma un correo pendiente y vencido con {@code FOR UPDATE SKIP LOCKED}: dos
  *       instancias del backend nunca envían el mismo. Corre como el perfil Sistema (RLS
  *       {@code correos_leer}/{@code correos_editar} exigen ámbito LIGA).</li>
  * </ul>
  *
- * <p>Refs: B-32.1, RF-143, RNF-012, DEC-263, DEC-264, ADR-0010, ADR-0014
+ * <p>Refs: B-32.1, RF-143, RNF-012, DEC-267, DEC-268, ADR-0010, ADR-0014
  */
 @Repository
 class CorreoSalienteRepository {

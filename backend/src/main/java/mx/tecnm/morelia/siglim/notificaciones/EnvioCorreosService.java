@@ -22,11 +22,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li><b>Sin bloquear la operación de negocio.</b> Los correos se encolan en la transacción del evento
  *       ({@link OyenteAvisos}) y esta tarea los envía después; si el proveedor falla, la cédula, el cobro o
  *       la jornada ya quedaron confirmados (RNF-004).</li>
- *   <li><b>Un correo por transacción (DEC-264).</b> Toma uno con {@code FOR UPDATE SKIP LOCKED}, lo envía y
+ *   <li><b>Un correo por transacción (DEC-268).</b> Toma uno con {@code FOR UPDATE SKIP LOCKED}, lo envía y
  *       lo marca en la misma transacción; hasta {@code siglim.correo.lote} por ejecución <b>[PROPUESTA]</b>.
  *       Si la base falla al marcarlo, el correo vuelve a {@code PENDIENTE} y puede repetirse una vez: se
  *       prefiere un duplicado a perder un aviso.</li>
- *   <li><b>Reintentos (ADR-0010 punto 2, DEC-264).</b> Ante un error del proveedor espera 1, 2, 4 y 8
+ *   <li><b>Reintentos (ADR-0010 punto 2, DEC-268).</b> Ante un error del proveedor espera 1, 2, 4 y 8
  *       minutos <b>[PROPUESTA]</b>; el quinto fallo lo deja {@code FALLIDO} para revisión.</li>
  *   <li><b>Sin datos personales (RNF-012).</b> Ni la bitácora ni {@code ultimo_error} llevan el
  *       destinatario: los correos del mensaje de error se reemplazan por {@value #CORREO_OCULTO}.</li>
@@ -38,7 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       {@link #enviarPendientes()} directamente.</li>
  * </ul>
  *
- * <p>Refs: B-32.1, RF-143, RNF-004, RNF-012, DEC-263, DEC-264, ADR-0009, ADR-0010
+ * <p>Refs: B-32.1, RF-143, RNF-004, RNF-012, DEC-267, DEC-268, ADR-0009, ADR-0010
  */
 @Service
 class EnvioCorreosService {

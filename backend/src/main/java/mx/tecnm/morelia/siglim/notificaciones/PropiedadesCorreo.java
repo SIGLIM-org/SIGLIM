@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * <p>Los valores vienen de variables de entorno documentadas en {@code backend/.env.example}. La contraseña
  * SMTP es secreta: solo vive en {@code backend/.env} y nunca se registra en la bitácora.
  *
- * @param habilitado si es {@code false} (por defecto) no se encola ni se envía ningún correo (DEC-263)
+ * @param habilitado si es {@code false} (por defecto) no se encola ni se envía ningún correo (DEC-267)
  * @param remitente  identidad verificada en Amazon SES desde la que se envía
  * @param lote       correos que despacha como máximo cada ejecución de la tarea <b>[PROPUESTA]</b>
  * @param smtp       servidor SMTP del proveedor

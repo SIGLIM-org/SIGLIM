@@ -187,18 +187,18 @@ SELECT prueba.verifica(
   siglim.siguiente_consecutivo_expediente(gen_random_uuid(), 'EXP-2026-') = 1,
   'H-27.1: el consecutivo es por liga');
 ROLLBACK;
--- Bandeja de salida de los avisos (B-32.1, DEC-263): encolar_correos_aviso escribe el correo de los avisos
+-- Bandeja de salida de los avisos (B-32.1, DEC-267): encolar_correos_aviso escribe el correo de los avisos
 -- de esta transacción aunque RLS oculte los perfiles a la sesión que publica el evento, sin devolver correos.
 SELECT prueba.verifica(
   (SELECT bool_and(p.prosecdef) AND count(*) = 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'siglim' AND p.proname = 'encolar_correos_aviso'),
-  'DEC-263: encolar_correos_aviso es SECURITY DEFINER');
+  'DEC-267: encolar_correos_aviso es SECURITY DEFINER');
 SELECT prueba.verifica(
   has_function_privilege('siglim_app', 'siglim.encolar_correos_aviso(uuid[], varchar, text)', 'EXECUTE')
   AND NOT has_function_privilege('siglim_publico', 'siglim.encolar_correos_aviso(uuid[], varchar, text)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'siglim.encolar_correos_aviso(uuid[], varchar, text)', 'EXECUTE')
   AND NOT has_function_privilege('authenticated', 'siglim.encolar_correos_aviso(uuid[], varchar, text)', 'EXECUTE'),
-  'DEC-263: solo siglim_app ejecuta encolar_correos_aviso');
+  'DEC-267: solo siglim_app ejecuta encolar_correos_aviso');
 
 BEGIN;
 UPDATE siglim.perfiles SET correo = 'capturista@prueba.test' WHERE id = '30000000-0000-4000-8000-000000000003';
@@ -215,10 +215,10 @@ SELECT prueba.verifica((SELECT count(*) FROM siglim.perfiles WHERE id = '3000000
 SELECT prueba.verifica(
   siglim.encolar_correos_aviso(ARRAY['3a000000-0000-4000-8000-000000000001', '3a000000-0000-4000-8000-000000000002',
                                      '3a000000-0000-4000-8000-000000000003']::uuid[], 'SIGLIM · Cédula devuelta', 'Texto') = 1,
-  'DEC-263: encola solo el aviso de esta transacción cuyo perfil tiene correo, aunque RLS no lo muestre');
+  'DEC-267: encola solo el aviso de esta transacción cuyo perfil tiene correo, aunque RLS no lo muestre');
 SELECT prueba.verifica(
   siglim.encolar_correos_aviso(ARRAY['3a000000-0000-4000-8000-000000000001']::uuid[], 'SIGLIM · Cédula devuelta', 'Texto') = 0,
-  'DEC-263: no encola dos veces el correo del mismo aviso');
+  'DEC-267: no encola dos veces el correo del mismo aviso');
 RESET ROLE;
 SELECT prueba.verifica(
   (SELECT destinatario = 'capturista@prueba.test' AND estado = 'PENDIENTE' AND intentos = 0
@@ -230,7 +230,7 @@ INSERT INTO siglim.notificaciones (id, perfil_id, evento, titulo, enlace) VALUES
 SET LOCAL ROLE siglim_app;
 SELECT prueba.verifica(
   siglim.encolar_correos_aviso(ARRAY['3a000000-0000-4000-8000-000000000004']::uuid[], 'SIGLIM · Cédula devuelta', 'Texto') = 0,
-  'DEC-263: un perfil desactivado no recibe correo');
+  'DEC-267: un perfil desactivado no recibe correo');
 ROLLBACK;
 
 \o

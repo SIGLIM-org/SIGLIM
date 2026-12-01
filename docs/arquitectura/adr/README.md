@@ -14,7 +14,7 @@ sus consecuencias. Formato basado en Michael Nygard (*Documenting Architecture D
 | [0007](0007-autorizacion-permiso-y-ambito.md) | Autorización por permiso y ámbito, control dual y RLS como defensa en profundidad | Aceptada (RLS precisada por 0014) |
 | [0008](0008-almacenamiento-privado-documentos.md) | Documentos en Supabase Storage privado, carga por el backend y URL firmadas | Reemplazada por 0013 |
 | [0009](0009-tareas-programadas-idempotentes.md) | Tareas programadas idempotentes para los procesos por tiempo | Aceptada |
-| [0010](0010-notificaciones-y-correo.md) | Avisos en la aplicación y correo SMTP con bandeja de salida | Aceptada (Brevo para Supabase Auth, DEC-68; Amazon SES para los avisos, DEC-263) |
+| [0010](0010-notificaciones-y-correo.md) | Avisos en la aplicación y correo SMTP con bandeja de salida | Aceptada (Brevo para Supabase Auth, DEC-68; Amazon SES para los avisos, DEC-267) |
 | [0011](0011-una-liga-preparada-para-varias.md) | Una sola liga con el modelo preparado para varias | Aceptada |
 | [0012](0012-pago-en-linea-simulado.md) | Pago en línea simulado detrás de la interfaz `PasarelaDePago` | Aceptada |
 | [0013](0013-documentos-en-aws-s3.md) | Documentos e imágenes en AWS S3 privado; bucket, clave y URL en Supabase; lectura con URL prefirmada | Aceptada |
