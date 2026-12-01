@@ -152,3 +152,38 @@ export type FiltrosMisDesignaciones = {
   desde?: string
   pagina: number
 }
+
+/**
+ * Elemento de `GET /arbitros/{id}/designaciones` y `GET /partidos/{id}/designaciones` (B-10.1,
+ * RF-024, DEC-262): designación vigente o sin vigencia con el partido y su jornada. `motivoCambio`
+ * es `null` mientras sigue vigente y `arbitro.nombre`, si la política de personas no deja verlo
+ * (DEC-78). No trae quién designó ni una fecha de término.
+ */
+export type HistorialDesignacion = {
+  id: string
+  funcion: FuncionArbitral
+  vigente: boolean
+  /** La hizo la asignación automática (DEC-182). */
+  automatica: boolean
+  designadoEn: string
+  motivoCambio: string | null
+  arbitro: ArbitroDesignado
+  partido: {
+    id: string
+    inicio: string
+    estado: EstadoPartido
+    cancha: Referencia
+    equipoLocal: Referencia
+    equipoVisitante: Referencia
+    categoria: Referencia
+    grupo: Referencia
+    jornada: { id: string; numero: number; estadoPublicacion: EstadoJornada }
+  }
+}
+
+/** Filtros del historial (B-10.2, DEC-264); sin `vigente` se listan vigentes y sin vigencia. */
+export type FiltrosHistorialDesignaciones = {
+  vigente?: boolean
+  pagina: number
+  tamano: number
+}

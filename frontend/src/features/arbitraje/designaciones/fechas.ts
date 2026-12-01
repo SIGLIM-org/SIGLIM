@@ -1,6 +1,8 @@
 import {
   aIsoConDesplazamiento,
   fechaEnZona,
+  formatearFechaCorta,
+  formatearHora,
   lunesDeSemana,
   sumarDias,
 } from '@/features/canchas/fechas'
@@ -45,4 +47,9 @@ export function lunesDeInstante(instante: string): string {
 /** Inicio del día de hoy en la zona de la Liga, en ISO con desplazamiento (`…T00:00:00-06:00`). */
 export function inicioDeHoy(ahora: number | Date = Date.now()): string {
   return aIsoConDesplazamiento(`${fechaEnZona(ahora)}T00:00`)
+}
+
+/** «Sáb 28 nov 2026, 09:40» en la zona de la Liga, para el historial de designaciones (DEC-264). */
+export function formatearFechaHoraConAnio(instante: string): string {
+  return `${formatearFechaCorta(instante)} ${fechaEnZona(instante).slice(0, 4)}, ${formatearHora(instante)}`
 }

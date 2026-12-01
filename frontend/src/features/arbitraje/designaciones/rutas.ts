@@ -11,3 +11,8 @@ export const RUTA_MIS_DESIGNACIONES = '/app/mis-designaciones'
 export function rutaJornadaDesignaciones(jornadaId: string): string {
   return `${RUTA_DESIGNACIONES}?jornadaId=${encodeURIComponent(jornadaId)}`
 }
+
+/** Pestaña «Historial por árbitro» de F-24 con el árbitro elegido (B-10.2, DEC-263, DEC-266). */
+export function rutaHistorialArbitro(arbitroId: string): string {
+  return `${RUTA_DESIGNACIONES}?vista=historial&arbitroId=${encodeURIComponent(arbitroId)}`
+}

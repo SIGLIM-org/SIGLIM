@@ -523,7 +523,10 @@ describe('PantallaDesignaciones (F-24, H-14.2)', () => {
     expect(
       within(tarjeta).getByText('Solo se designan árbitros a partidos programados o reprogramados.'),
     ).toBeInTheDocument()
-    expect(within(tarjeta).queryByRole('button')).not.toBeInTheDocument()
+    // B-10.2: el único botón es «Historial», que es de consulta.
+    const botones = within(tarjeta).getAllByRole('button')
+    expect(botones).toHaveLength(1)
+    expect(botones[0]).toHaveAccessibleName(/^Historial de designaciones de /)
   })
 
   it('H-14.2: sin EDITAR no hay botones ni se piden candidatos', async () => {

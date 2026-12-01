@@ -297,3 +297,52 @@ describe('Disponibilidad en el detalle del árbitro (F-20, B-09.2)', () => {
     expect(screen.queryByRole('region', { name: 'Carlos Alberto Prado' })).not.toBeInTheDocument()
   })
 })
+
+describe('Enlace al historial de designaciones en el detalle del árbitro (F-20, B-10.2)', () => {
+  const CONSULTAR_DESIGNACION = 'arbitraje.designacion:CONSULTAR'
+  const nombreEnlace = 'Ver historial de designaciones'
+
+  beforeEach(() => {
+    get.mockReset()
+    post.mockReset()
+    borrar.mockReset()
+    responder(VALIDADO)
+  })
+
+  it('B-10.2 · DEC-266: con consultar designaciones de la liga, un árbitro validado enlaza a su historial en F-24', async () => {
+    otorgar(CONSULTAR, DISPONIBILIDAD, CONSULTAR_DESIGNACION)
+    montar()
+
+    const detalle = await abrirDisponibilidad()
+
+    expect(within(detalle).getByRole('link', { name: nombreEnlace })).toHaveAttribute(
+      'href',
+      '/app/programacion/designaciones?vista=historial&arbitroId=ar-1',
+    )
+  })
+
+  it('B-10.2 · DEC-266: sin consultar designaciones, o solo en el ámbito de su club, no hay enlace', async () => {
+    otorgar(CONSULTAR, DISPONIBILIDAD)
+    sesion.yo.permisos.push({
+      codigo: CONSULTAR_DESIGNACION,
+      modulo: 'M-05',
+      ambito: 'CLUB',
+      clubId: 'c1',
+    })
+    montar()
+
+    const detalle = await abrirDisponibilidad()
+
+    expect(within(detalle).queryByRole('link', { name: nombreEnlace })).not.toBeInTheDocument()
+  })
+
+  it('B-10.2 · DEC-266: un árbitro no validado no enlaza al historial', async () => {
+    otorgar(CONSULTAR, DISPONIBILIDAD, CONSULTAR_DESIGNACION)
+    responder(PROPUESTO)
+    montar()
+
+    const detalle = await abrirDisponibilidad()
+
+    expect(within(detalle).queryByRole('link', { name: nombreEnlace })).not.toBeInTheDocument()
+  })
+})

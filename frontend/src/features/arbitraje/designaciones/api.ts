@@ -10,7 +10,9 @@ import type {
   Designacion,
   DesignacionesJornada,
   DesignarArbitroPeticion,
+  FiltrosHistorialDesignaciones,
   FiltrosMisDesignaciones,
+  HistorialDesignacion,
   JornadaDeSemana,
   JornadasDeSemana,
   MiDesignacion,
@@ -22,6 +24,7 @@ import { clavesPartidos } from '@/features/partidos/api'
 import { clavesProgramacion } from '@/features/programacion/api'
 import { ApiError } from '@/lib/api/ApiError'
 import { api } from '@/lib/api/cliente'
+import { reintentarConsulta } from '@/lib/api/errores'
 import type { Pagina } from '@/lib/api/tipos'
 
 /** Partidos por página al recorrer la semana; es el máximo del API (convenciones §4). */
@@ -36,8 +39,19 @@ export const MAXIMO_PAGINAS_SEMANA = 5
 /** Elementos por página de «Mis designaciones». */
 export const TAMANO_MIS_DESIGNACIONES = 20
 
+/** Elementos por página del historial de designaciones (DEC-264). */
+export const TAMANO_HISTORIAL = 20
+
+/**
+ * Las claves del historial cuelgan de `todas`, así que designar y retirar también las invalidan
+ * (B-10.2).
+ */
 export const clavesDesignaciones = {
   todas: ['arbitraje', 'designaciones'] as const,
+  historialArbitro: (arbitroId: string, filtros: FiltrosHistorialDesignaciones) =>
+    ['arbitraje', 'designaciones', 'historial', 'arbitro', arbitroId, filtros] as const,
+  historialPartido: (partidoId: string, filtros: FiltrosHistorialDesignaciones) =>
+    ['arbitraje', 'designaciones', 'historial', 'partido', partidoId, filtros] as const,
   semana: (lunes: string) => ['arbitraje', 'designaciones', 'semana', lunes] as const,
   jornada: (id: string) => ['arbitraje', 'designaciones', 'jornada', id] as const,
   candidatos: (partidoId: string) =>
@@ -232,5 +246,70 @@ export function useMisDesignaciones(filtros: FiltrosMisDesignaciones) {
       return api.get<Pagina<MiDesignacion>>(`mis-designaciones?${parametros.toString()}`)
     },
     placeholderData: keepPreviousData,
+  })
+}
+
+/** `vigente=&pagina=&tamano=` sin parámetros vacíos (convenciones §4). */
+function consultaDeHistorial({ vigente, pagina, tamano }: FiltrosHistorialDesignaciones): string {
+  const parametros = new URLSearchParams()
+
+  if (vigente !== undefined) {
+    parametros.set('vigente', String(vigente))
+  }
+  parametros.set('pagina', String(pagina))
+  parametros.set('tamano', String(tamano))
+
+  return parametros.toString()
+}
+
+/**
+ * Conserva la página anterior mientras llega la siguiente o el otro filtro, pero solo del mismo
+ * árbitro o partido: al cambiar de árbitro no se muestra el historial de otro.
+ */
+function anteriorDelMismo(id: string) {
+  return <T>(anterior: T | undefined, consultaAnterior?: { queryKey: readonly unknown[] }) =>
+    consultaAnterior?.queryKey[4] === id ? keepPreviousData(anterior) : undefined
+}
+
+/**
+ * `GET /arbitros/{id}/designaciones` (B-10.1, RF-024, DEC-260 a DEC-262): designaciones vigentes y
+ * sin vigencia del árbitro, de la más reciente a la más antigua. El ámbito lo aplica el backend; un
+ * árbitro inexistente o fuera del ámbito responde `404` (VAL-024).
+ */
+export function useHistorialArbitro(
+  arbitroId: string,
+  filtros: FiltrosHistorialDesignaciones,
+  habilitada = true,
+) {
+  return useQuery({
+    queryKey: clavesDesignaciones.historialArbitro(arbitroId, filtros),
+    queryFn: () =>
+      api.get<Pagina<HistorialDesignacion>>(
+        `arbitros/${encodeURIComponent(arbitroId)}/designaciones?${consultaDeHistorial(filtros)}`,
+      ),
+    enabled: habilitada && Boolean(arbitroId),
+    placeholderData: anteriorDelMismo(arbitroId),
+    retry: reintentarConsulta,
+  })
+}
+
+/**
+ * `GET /partidos/{id}/designaciones` (B-10.1, RF-024, DEC-260 a DEC-262): designaciones vigentes y
+ * sin vigencia del partido, de la más reciente a la más antigua.
+ */
+export function useHistorialPartido(
+  partidoId: string,
+  filtros: FiltrosHistorialDesignaciones,
+  habilitada = true,
+) {
+  return useQuery({
+    queryKey: clavesDesignaciones.historialPartido(partidoId, filtros),
+    queryFn: () =>
+      api.get<Pagina<HistorialDesignacion>>(
+        `partidos/${encodeURIComponent(partidoId)}/designaciones?${consultaDeHistorial(filtros)}`,
+      ),
+    enabled: habilitada && Boolean(partidoId),
+    placeholderData: anteriorDelMismo(partidoId),
+    retry: reintentarConsulta,
   })
 }
