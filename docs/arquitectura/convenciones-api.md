@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.42 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.43 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -91,6 +91,7 @@ Versión 5.42 · 30 de noviembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../
 | 5.40 | 30 de noviembre de 2026 | H-27.2: §6.9 «Revisión y resolución de expedientes»: `GET /expedientes` y `GET /expedientes/{id}` (ámbito por las partes del expediente: involucrados, club de alineación y sujetos sancionados), `POST /expedientes` (manual, folio `EXP-<año>-<consecutivo>`), `POST /expedientes/{id}/revision`, `POST /expedientes/{id}/resoluciones` (orden de errores; `422 VAL-012` sin artículo, `422 VAL-013` fuera del catálogo, `422 RF-058` sujeto no involucrado, `422 RF-063` vigencia; vigencia por omisión desde la fecha de la resolución) y `GET /sanciones?vigente=&sujeto=&temporadaId=` con su ámbito. Auditoría `ABRIR_EXPEDIENTE`, `INICIAR_REVISION_EXPEDIENTE` y `RESOLVER_EXPEDIENTE`. |
 | 5.41 | 30 de noviembre de 2026 | H-19.1: §8 con el contrato de los cuatro endpoints `N` del portal (DEC-246 a DEC-251): cadena de seguridad propia en la que el token se ignora y la consulta corre siempre como `siglim_publico`, solo `GET` (otro método, `405`); `GET /publico/temporada` (la `ACTIVA` o la `CERRADA` más reciente, de `v_publica_estructura`; `404` sin ninguna); `GET /publico/programacion` (días inclusive en la zona de la liga, por defecto la semana de lunes a domingo, máximo 31 días **[PROPUESTA]**, `equipoId` como local o visitante, sin `CANCELADO` **[PROPUESTA]**); `GET /publico/resultados` (por defecto los últimos 7 días **[PROPUESTA]**, del más reciente al más antiguo, con `marcador`, `version`, `corregido` y `oficialDesde`); `GET /publico/grupos/{id}/tabla` (`404` si el grupo no es de una temporada publicada; filas de `calcular_tabla` sin expulsiones); errores de validación y `Cache-Control: public, max-age=60` en las respuestas correctas y `no-store` en los errores. |
 | 5.42 | 30 de noviembre de 2026 | B-10.1: §6.5 «Historial de designaciones»: `GET /arbitros/{id}/designaciones?vigente=&desde=&hasta=&pagina=&tamano=` y `GET /partidos/{id}/designaciones?vigente=&pagina=&tamano=` (RF-024, DEC-260 a DEC-262), con la envoltura de paginación, `Cache-Control: no-store`, designaciones vigentes y sin vigencia de partidos en cualquier estado por `designadoEn` descendente, el árbitro con nombre según la política de personas (DEC-78) y el partido con su jornada; ámbito `LIGA` todo, `CLUB` los árbitros de sus clubes y `PROPIO` el árbitro titular, y sin ámbito `LIGA` solo jornadas `PUBLICADO` **[PROPUESTA]**; orden de errores `400 VALIDACION` → `403 VAL-015` → `404` sin distinguir inexistente de fuera de ámbito, y `404` para un partido sin designaciones visibles **[PROPUESTA]**. `GET /designaciones?jornadaId=` no cambia y ya no anuncia el filtro `arbitroId`. |
+| 5.43 | 30 de noviembre de 2026 | B-28.1: §6.12 con el contrato de `GET /reportes/{rep}` para REP-001 a REP-014 (DEC-243): rutas, filtros por reporte, respuesta tabular común, exportación a Excel y PDF por `Accept` (DEC-242), ámbito de club por reporte y datos personales (DEC-244), límites de página y de exportación (DEC-245) y orden de errores. |
 
 ## Índice
 
@@ -3238,6 +3239,50 @@ que las jornadas (`programacion.jornada:APROBAR`). F-23 la abre en
 
 Las consultas de REP-001, REP-002, REP-003, REP-010 y REP-012 son N por medio de los listados de
 los módulos; los endpoints `/reportes` y la exportación son B.
+
+**Contrato (B-28.1, DEC-242 a DEC-245).** Un solo recurso por reporte. El encabezado `Accept` elige el
+formato: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` exporta a Excel y
+`application/pdf` a PDF, como adjunto (`Content-Disposition: attachment; filename="REP-001_AAAA-MM-DD.xlsx"`);
+cualquier otro valor, o ninguno, responde la vista JSON. Todas las respuestas llevan
+`Cache-Control: no-store`. REP-011 no es un reporte: es esta exportación.
+
+| `rep` | Reporte | Filtros (parámetros de la URL) | Ámbito de club |
+| --- | --- | --- | --- |
+| `programacion` | REP-001 Programación | `desde`, `hasta`, `categoriaId`, `canchaId` | Partidos de sus equipos |
+| `resultados` | REP-002 Resultados (vigentes) | `temporadaId`, `categoriaId`, `grupoId`, `jornadaId` | Partidos de sus equipos |
+| `tabla` | REP-003 Tabla de posiciones (`calcular_tabla()`) | `temporadaId`, `categoriaId`, `grupoId` | Grupos donde juega alguno de sus equipos |
+| `castigados` | REP-004 Castigados (suspensión o baja vigente de jugadores en `vigenteEn`, hoy por defecto) | `vigenteEn`, `categoriaId`, `clubId` | Club del registro del jugador en la temporada |
+| `sanciones` | REP-005 Sanciones | `estado` (`VIGENTE`, `CUMPLIDA`, `REVOCADA`), `vigenteEn`, `articuloId` | Club del jugador, del equipo o el sancionado |
+| `cedulas` | REP-006 Cédulas | `partidoId`, `arbitroId`, `desde`, `hasta`, `estado` | Partidos de sus equipos |
+| `historial` | REP-007 Historial de equipo o jugador | `temporadaId`, `clubId` | Club del registro o de origen de la operación |
+| `ascensos` | REP-008 Ascensos y descensos propuestos | `temporadaId` | Club del equipo |
+| `uso-canchas` | REP-009 Uso de canchas (por cancha y día) | `desde`, `hasta`, `canchaId` | Partidos de sus equipos |
+| `auditoria` | REP-010 Auditoría (sin `detalle`) | `perfilId`, `accion`, `modulo`, `desde`, `hasta` | Solo ámbito `LIGA` |
+| `adeudos` | REP-012 Adeudos y pagos | `clubId`, `equipoId`, `estado`, `desde`, `hasta` (periodo) | Club del cobro |
+| `arbitros` | REP-013 Árbitros y designaciones (vigentes) | `arbitroId`, `clubId`, `desde`, `hasta` | Club que presenta al árbitro |
+| `afiliaciones` | REP-014 Afiliaciones de la temporada | `temporadaId`, `estado`, `categoriaId` | Club afiliado |
+
+Las fechas van en `AAAA-MM-DD` y se comparan con el día de la zona de la liga; los identificadores son
+UUID; un filtro ausente no filtra. La vista acepta además `pagina` (desde 0) y `tamano` (de 1 a 100,
+20 por defecto); la exportación los ignora y saca todas las filas.
+
+```json
+{ "codigo": "REP-001", "titulo": "Programación", "filtros": { "canchaId": "…" },
+  "columnas": [ { "clave": "inicio", "titulo": "Fecha y hora" }, { "clave": "local", "titulo": "Local" } ],
+  "filas": [ { "inicio": "2035-01-07T10:00:00-06:00", "local": "Halcones" } ],
+  "totalElementos": 1, "pagina": 0, "tamano": 20, "generadoEn": "2035-01-07T12:00:00-06:00" }
+```
+
+- Orden de validación: reporte del catálogo (`404`) → permiso `reportes.reporte:CONSULTAR` para la vista
+  o `reportes.reporte:EXPORTAR` para exportar en algún ámbito (`403 VAL-015`); REP-010 exige además
+  `auditoria.registro:CONSULTAR` en `LIGA` → filtro que el reporte no acepta, identificador o fecha mal
+  formados, valor fuera de su lista, `desde` posterior a `hasta` o paginación fuera de rango
+  (`400 VALIDACION`) → exportación de más de 10,000 filas (`422 VALIDACION`, **[PROPUESTA]**, DEC-245).
+- El ámbito va en el `WHERE` y en `totalElementos` (ADR-0007): con `LIGA`, toda la liga; con `CLUB`, solo
+  lo de sus clubes según la tabla; con solo ámbito propio, ninguna fila **[PROPUESTA]**.
+- Ningún reporte lleva CURP, fecha de nacimiento, correo ni teléfono. Los nombres de personas
+  (castigados, sanciones, historial, cédulas y árbitros) se leen con la RLS de `personas`: si la persona
+  no es visible, el nombre va vacío (RNF-012, DEC-244).
 
 ### 6.13 M-13 Tesorería y cobros
 
