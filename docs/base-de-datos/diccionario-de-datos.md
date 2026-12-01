@@ -1,7 +1,7 @@
 # Diccionario de datos
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 2.18 · 30 de noviembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
+Versión 2.19 · 1 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 
 > [!NOTE]
 > Este diccionario describe la migración
@@ -35,6 +35,7 @@ Versión 2.18 · 30 de noviembre de 2026 · PostgreSQL 15+ en Supabase · Alinea
 | 2.16 | 29 de noviembre de 2026 | Migración `20261129120000_perfil_activo_avisos.sql` (H-17.2, DEC-231, DEC-233): función `SECURITY DEFINER` de lectura mínima `perfil_activo(uuid)` (si el perfil está activo; `NULL` si no existe), ejecutable solo por `siglim_app`, para que los avisos de M-14 encuentren a sus destinatarios aunque la sesión que publica el evento no los vea por RLS (el árbitro que devuelve la cédula no ve el perfil del capturista). Sin cambios en tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_funciones.sql`. |
 | 2.17 | 30 de noviembre de 2026 | Migración `20261130100000_folio_expedientes.sql` (H-27.1, RF-057): función `SECURITY DEFINER` `siguiente_consecutivo_expediente(uuid, text)`, ejecutable solo por `siglim_app`, que toma un candado de transacción por liga y prefijo y devuelve el siguiente consecutivo numérico de los folios de expediente de la liga, para que la apertura automática al aprobar la cédula numere el folio (`UNIQUE (liga_id, folio)`) aunque la sesión que aprueba (el árbitro, ámbito `PROPIO`) no vea los expedientes por RLS. Solo devuelve el número, sin datos (RNF-012). Sin cambios en tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_funciones.sql`. |
 | 2.18 | 30 de noviembre de 2026 | Migración `20261130150000_vista_publica_estructura.sql` (H-19.1, RF-089, DEC-247): vista `v_publica_estructura`, una fila por grupo de cada temporada que no está en `CONFIGURACION` (las categorías sin grupos, con grupo `NULL`), con el orden y el tipo de la categoría y `parametros_demo` (`es_demo` de la versión vigente de `parametros_temporada`, la mayor; `true` sin versión). Sin `security_invoker`, como las demás vistas públicas; `SELECT` para `siglim_publico` y `siglim_app`, sin `INSERT` ni `UPDATE`. Sin datos personales (RNF-012). Sin cambios en tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_portal.sql`. |
+| 2.19 | 1 de diciembre de 2026 | Migración `20261201090000_encolar_correos_aviso.sql` (B-32.1, DEC-267): función `SECURITY DEFINER` `encolar_correos_aviso(uuid[], varchar, text)`, ejecutable solo por `siglim_app`, que encola en `correos_salientes` el correo de los avisos creados en la misma transacción para perfiles activos con correo, aunque RLS no los muestre, sin devolver los correos (RNF-012). No cambia tablas, políticas ni datos. |
 
 ## 1. Propósito y alcance
 
@@ -1939,6 +1940,7 @@ Restricciones, índices y triggers:
 | `club_visible(p_club uuid)` | `boolean` | SECURITY DEFINER | Verdadero si el club está en el ámbito del usuario (liga o su club). |
 | `clubes_usuario()` | `SETOF uuid` | SECURITY DEFINER | Clubes de las asignaciones activas con ámbito CLUB del usuario actual. |
 | `cobro_visible(p_cobro uuid)` | `boolean` | SECURITY DEFINER | Verdadero si el cobro pertenece a un club del ámbito del usuario. |
+| `encolar_correos_aviso(p_notificaciones uuid[], p_asunto varchar, p_cuerpo text)` | `integer` | SECURITY DEFINER | Encola en `correos_salientes` el correo de los avisos creados en esta transacción para perfiles activos con correo, aunque RLS no los muestre; no encola dos veces el mismo aviso. Devuelve cuántos encoló, nunca los correos (B-32.1, DEC-267, RNF-012). |
 | `error_negocio(p_codigo text, p_mensaje text)` | `void` | invocador | Lanza un error de negocio (SQLSTATE `P0001`) con el código del ERS (VAL-xxx, RN-xxx) en HINT para que el backend lo traduzca a RFC 9457. `search_path` fijo desde la versión 2.1. |
 | `es_menor(p_persona uuid, p_fecha date DEFAULT CURRENT_DATE)` | `boolean` | SECURITY DEFINER | Verdadero si la persona tiene menos de 18 años en la fecha indicada; `NULL` si no existe, aunque RLS no la muestre (RN-055, DEC-78). |
 | `es_tutor_vigente(p_menor uuid, p_tutor uuid)` | `boolean` | SECURITY DEFINER | Verdadero si hay una tutela vigente entre el menor y el tutor, la haya registrado el club que sea (VAL-025, DEC-78). |
@@ -2260,7 +2262,7 @@ comprueban que las tablas inmutables no se vacían con `TRUNCATE`, directo ni po
 comprueba que `perfil_activo` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que distingue un
 perfil activo, uno desactivado y uno inexistente aunque RLS no los muestre, y desde la 2.17 que
 `siguiente_consecutivo_expediente` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que da el
-consecutivo por liga y prefijo aunque RLS oculte los expedientes. Desde la 2.18 `prueba_portal.sql`
+consecutivo por liga y prefijo aunque RLS oculte los expedientes. Desde la 2.19 `prueba_funciones.sql` también comprueba que `encolar_correos_aviso` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que encola solo los avisos de la transacción con perfil activo y correo, una sola vez, aunque RLS oculte el perfil. Desde la 2.18 `prueba_portal.sql`
 comprueba que `siglim_publico` lee `v_publica_estructura`, que una temporada en `CONFIGURACION` no
 aparece, que `parametros_demo` sigue a la versión vigente y que ese rol sigue sin leer `temporadas`,
 `grupos`, `categorias_temporada` ni `parametros_temporada`. Se ejecutan con

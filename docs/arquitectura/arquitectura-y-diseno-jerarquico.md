@@ -755,7 +755,7 @@ CI/CD y contenedores están fuera del alcance (ERS §2.6); el despliegue de demo
 | Autorización | Permiso y ámbito en servicios; RLS como defensa | DD-009, DP-008, RN-053, RN-054. | 0007 |
 | Documentos | AWS S3 privado por el backend; URL en Supabase; lectura con URL prefirmada | RNF-018, DEC-10, DEC-45. | 0013 |
 | Procesos por tiempo | `@Scheduled` idempotente por estado | DP-007; RF-124, RF-127, RF-141. | 0009 |
-| Avisos y correo | Avisos en la base; correo SMTP con bandeja de salida; proveedor pendiente | RF-142, RF-143, PEN-034, DEC-46. | 0010 |
+| Avisos y correo | Avisos en la base; correo SMTP con bandeja de salida; Amazon SES en *sandbox* para los avisos y Brevo para Supabase Auth | RF-142, RF-143, PEN-034, DEC-46, DEC-68, DEC-267. | 0010 |
 | Varias ligas | Una liga con `liga_id` en entidades raíz | DD-011, DEC-07. | 0011 |
 | Pagos | Pasarela simulada detrás de una interfaz | DEC-37. | 0012 |
 | Integraciones fuera | Sin WhatsApp/SMS, mapas, API pública ni proveedores externos de identidad | ERS §2.6. | — |

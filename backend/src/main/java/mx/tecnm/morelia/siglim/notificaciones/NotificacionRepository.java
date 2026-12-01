@@ -21,7 +21,7 @@ import org.springframework.stereotype.Repository;
  *       (defensa en profundidad, ADR-0014).</li>
  *   <li><b>Alta sin {@code RETURNING}.</b> El aviso es de otro perfil: la política de lectura no lo
  *       deja ver a quien dispara el evento, y {@code INSERT ... RETURNING} exige pasarla. El
- *       identificador se genera en la base y no se devuelve.</li>
+ *       identificador se genera en el backend para encolar el correo de cada aviso (B-32.1).</li>
  *   <li><b>Destinatarios por permiso.</b> Nunca por nombre de rol (DP-008): un perfil activo recibe el
  *       aviso si una asignación activa le otorga el permiso del trámite y, además,
  *       {@value #PERMISO_AVISOS} para poder leerlo.</li>
@@ -30,7 +30,7 @@ import org.springframework.stereotype.Repository;
  *       {@code SECURITY DEFINER} {@code perfil_activo}, no con un {@code JOIN} a {@code perfiles} (DEC-233).</li>
  * </ul>
  *
- * <p>Refs: H-25.1, H-17.2, RF-142, DEC-230, DEC-231, DEC-233, ADR-0007, ADR-0010, ADR-0014
+ * <p>Refs: H-25.1, H-17.2, B-32.1, RF-142, DEC-230, DEC-231, DEC-233, DEC-267, ADR-0007, ADR-0010, ADR-0014
  */
 @Repository
 class NotificacionRepository {
@@ -114,21 +114,32 @@ class NotificacionRepository {
 
     // ── Alta desde los oyentes ────────────────────────────────────────────────────────────────
 
-    /** Un aviso igual para cada destinatario, en la transacción del evento. */
-    void insertar(Collection<UUID> destinatarios, EventoAviso evento, String titulo, String cuerpo, String enlace) {
+    /**
+     * Un aviso igual para cada destinatario, en la transacción del evento. El identificador se genera aquí
+     * para poder encolar el correo de cada aviso sin {@code RETURNING} (B-32.1, DEC-267).
+     *
+     * @return los identificadores de los avisos escritos
+     */
+    List<UUID> insertar(Collection<UUID> destinatarios, EventoAviso evento, String titulo, String cuerpo,
+            String enlace) {
         if (destinatarios.isEmpty()) {
-            return;
+            return List.of();
         }
+        List<UUID> perfiles = List.copyOf(destinatarios);
+        List<UUID> ids = perfiles.stream().map(perfil -> UUID.randomUUID()).toList();
         jdbc.sql("""
-                        INSERT INTO notificaciones (perfil_id, evento, titulo, cuerpo, enlace)
-                        SELECT d, :evento, :titulo, :cuerpo, :enlace FROM unnest(:destinatarios) AS d
+                        INSERT INTO notificaciones (id, perfil_id, evento, titulo, cuerpo, enlace)
+                        SELECT a.id, a.perfil, :evento, :titulo, :cuerpo, :enlace
+                          FROM unnest(:ids, :destinatarios) AS a (id, perfil)
                         """)
-                .param("destinatarios", new SqlArrayValue("uuid", destinatarios.toArray()))
+                .param("ids", new SqlArrayValue("uuid", ids.toArray()))
+                .param("destinatarios", new SqlArrayValue("uuid", perfiles.toArray()))
                 .param("evento", evento.name())
                 .param("titulo", titulo)
                 .param("cuerpo", cuerpo)
                 .param("enlace", enlace)
                 .update();
+        return ids;
     }
 
     /**

@@ -12,3 +12,5 @@ siglim:
       habilitada: false
     plazo-cedulas:
       habilitada: false
+    envio-correos:
+      habilitada: false
