@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 | --- | --- |
-| Historia | B-10 · subtarea B-10.3 · Sprint 4 · Could · Low · 1 SP (claves de Jira por confirmar) |
-| Requisitos | RF-024, RN-005, VAL-015, VAL-024, UI-025, DEC-78, DEC-260 a DEC-264 |
+| Historia | B-10 (SCRUM-219) · subtarea B-10.3 (clave de Jira por confirmar) · Sprint 4 · Could · Low · 1 SP |
+| Requisitos | RF-024, RN-005, VAL-015, VAL-024, UI-025, DEC-78, DEC-260 a DEC-266 |
 | Pantallas | F-24 (`/app/programacion/designaciones`): pestaña «Historial por árbitro» y diálogo «Historial» de cada partido |
 | Implementó | Leonardo (B-10.1 #230, B-10.2 #233) |
 | Versión probada | `develop` en `cef58ce` (incluye `6e8af66` y `2b10a12`) |
