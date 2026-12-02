@@ -66,7 +66,7 @@ El sistema visual (colores, tipografía, espaciado, componentes) está en [`DESI
 | B-07 | [`B-07-tramites-cancha`](B-07-tramites-cancha/) | UI-028 | B | Pestañas Formato 1/2; vista previa de la carta |
 | B-08 | [`B-08-comunicados`](B-08-comunicados/) | UI-031 | B | Pestañas Editor/Vista previa |
 | B-09 | [`B-09-venta-equipo-plaza`](B-09-venta-equipo-plaza/) | UI-034 | B | Vista Club/Presidencia; modal de rechazo |
-| B-10 | [`B-10-portal-ampliado`](B-10-portal-ampliado/) | UI-020 | B | Anclas a Calendario, Comunicados, Equipos y Sanciones |
+| B-10 | [`B-10-portal-ampliado`](B-10-portal-ampliado/) | UI-020 | B | Anclas a Calendario, Comunicados, Equipos y Sanciones. Implementado en B-26.2 como páginas separadas (`/calendario`, `/comunicados`, `/sanciones`, `/equipos`); el calendario es una lista por jornada, no la cuadrícula mensual (DEC-281) |
 
 **Navegación entre pantallas.** La exportación no incluye enlaces de una pantalla a otra: cada
 `code.html` es independiente y sus interacciones son internas (pestañas, modales, pasos). La

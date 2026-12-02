@@ -11,6 +11,7 @@ function montar() {
         <Route element={<PublicLayout />}>
           <Route index element={<p>Contenido del portal</p>} />
           <Route path="/resultados" element={<p>Contenido de resultados</p>} />
+          <Route path="/sanciones" element={<p>Contenido de sanciones</p>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -104,5 +105,32 @@ describe('PublicLayout', () => {
     expect(
       screen.getAllByRole('navigation', { name: 'Navegación del portal' }),
     ).toHaveLength(1)
+  })
+
+  it('B-26.2: los siete enlaces del portal, en orden, y el menú se usa con teclado', async () => {
+    const usuario = userEvent.setup()
+    montar()
+
+    const boton = screen.getByRole('button', { name: 'Abrir menú' })
+    boton.focus()
+    await usuario.keyboard('{Enter}')
+    expect(boton).toHaveAttribute('aria-expanded', 'true')
+
+    const menu = document.getElementById('menu-portal') as HTMLElement
+    expect(within(menu).getAllByRole('link').map((enlace) => enlace.textContent)).toEqual([
+      'Programación',
+      'Resultados',
+      'Tablas de posiciones',
+      'Calendario',
+      'Comunicados',
+      'Sanciones',
+      'Equipos',
+    ])
+
+    within(menu).getByRole('link', { name: 'Sanciones' }).focus()
+    await usuario.keyboard('{Enter}')
+
+    expect(screen.getByText('Contenido de sanciones')).toBeInTheDocument()
+    expect(boton).toHaveAttribute('aria-expanded', 'false')
   })
 })

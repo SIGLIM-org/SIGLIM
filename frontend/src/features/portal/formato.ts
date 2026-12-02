@@ -1,10 +1,15 @@
 import { fechaEnZona } from '@/features/canchas/fechas'
-import type { JornadaPublica, PartidoPublico, ReferenciaPublica } from '@/features/portal/tipos'
+import type {
+  JornadaCalendario,
+  JornadaPublica,
+  PartidoPublico,
+  ReferenciaPublica,
+} from '@/features/portal/tipos'
 
 /**
  * Textos y agrupaciones de la programación, los resultados y la tabla del portal (DEC-255, DEC-256).
  *
- * Refs: H-19.2, UI-020, DEC-255, DEC-256
+ * Refs: H-19.2, B-26.2, UI-020, DEC-255, DEC-256, DEC-281 a DEC-283
  */
 
 /* Las fechas sin hora se representan en UTC para que la zona de la máquina no las mueva. */
@@ -67,6 +72,59 @@ export function formatearRangoCorto(desde: string, hasta: string): string {
   }
 
   return `${diaDesde} – ${finHasta}`
+}
+
+/** Fecha `AAAA-MM-DD` corta con año: «20 nov 2026» (B-26.2). */
+export function formatearFecha(fecha: string): string {
+  return `${formatoDia.format(fechaUtc(fecha))} ${mes(fecha)} ${formatoAnio.format(fechaUtc(fecha))}`
+}
+
+/** Fecha corta con año de un instante ISO 8601, en la zona de la liga: «25 nov 2026». */
+export function formatearFechaDeInstante(instante: string): string {
+  return formatearFecha(fechaEnZona(instante))
+}
+
+/** Rango de una jornada: «28 – 29 nov 2026», o un solo día si empieza y termina el mismo. */
+export function formatearRangoFechas(desde: string, hasta: string): string {
+  return desde === hasta ? formatearFecha(desde) : formatearRangoCorto(desde, hasta)
+}
+
+/** Encabezado de una jornada del calendario: «Jornada 3» o «Fase final · Jornada 1» (DEC-281). */
+export function etiquetaJornadaCalendario({
+  numero,
+  faseFinal,
+}: Pick<JornadaCalendario, 'numero' | 'faseFinal'>): string {
+  return faseFinal ? `Fase final · Jornada ${numero}` : `Jornada ${numero}`
+}
+
+/** Ancla de una jornada en el calendario, para «Ir a la jornada actual» (DEC-281). */
+export function anclaJornada(id: string): string {
+  return `jornada-${id}`
+}
+
+/**
+ * Jornada actual del calendario [PROPUESTA] (DEC-281): la primera, en el orden del backend, cuyo
+ * último día es hoy o posterior en la zona de la liga. Las que no tienen fechas no cuentan.
+ */
+export function jornadaActual(
+  jornadas: Pick<JornadaCalendario, 'id' | 'fechaFin'>[],
+  hoy: string = fechaEnZona(Date.now()),
+): string | undefined {
+  return jornadas.find(({ fechaFin }) => fechaFin !== null && fechaFin >= hoy)?.id
+}
+
+/** «3 partidos (1 cumplido)» de una suspensión; sin partidos cumplidos conocidos, solo «3 partidos». */
+export function textoPartidosSuspension(partidos: number, cumplidos: number | null): string {
+  const total = conCantidad(partidos, 'partido', 'partidos')
+
+  return cumplidos === null ? total : `${total} (${conCantidad(cumplidos, 'cumplido', 'cumplidos')})`
+}
+
+/** «Desde 20 nov 2026» o «Desde 20 nov 2026 hasta 5 dic 2026» (DEC-283). */
+export function textoVigencia(desde: string, hasta: string | null): string {
+  const inicio = `Desde ${formatearFecha(desde)}`
+
+  return hasta ? `${inicio} hasta ${formatearFecha(hasta)}` : inicio
 }
 
 /** Diferencia de goles con signo: «+5», «-3», «0». */

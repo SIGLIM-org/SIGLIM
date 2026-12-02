@@ -32,7 +32,8 @@ const PASO_DIAS = 7
  * (DEC-254). Muestra el total del rango, sin paginación (DEC-255). Solo resultados con cédula
  * aprobada y sin datos personales (VAL-014, RNF-012).
  *
- * Refs: H-19.2, F-03, UI-020, RF-056, RF-083, RF-089, VAL-014, RNF-012, DEC-252 a DEC-255, DEC-257
+ * Refs: H-19.2, F-03, UI-020, RF-056, RF-083, RF-089, VAL-014, RNF-012, DEC-252 a DEC-255, DEC-257,
+ * DEC-284 (B-26.2)
  */
 export function PortalResultados() {
   const temporada = useTemporadaPublica()
@@ -45,13 +46,9 @@ export function PortalResultados() {
     { ...rangoUrl, ...seleccion },
     { enabled: temporada.isSuccess },
   )
-  const { equipos } = useOpcionesEquipo(
-    rangoUrl,
-    seleccion.categoriaId,
-    seleccion.grupoId,
-    'resultados',
-    { enabled: temporada.isSuccess },
-  )
+  const { equipos } = useOpcionesEquipo(seleccion.categoriaId, seleccion.grupoId, {
+    enabled: temporada.isSuccess,
+  })
 
   /* El rango que se muestra es el de la URL o, sin ella, el que aplicó el backend. */
   const desde = filtros.desde ?? resultados.data?.desde
