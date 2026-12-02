@@ -1,18 +1,43 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { RegistrarSorteo, TablaPosiciones } from '@/features/partidos/tabla/tipos'
+import type { FotoTabla, RegistrarSorteo, TablaGuardada, TablaPosiciones } from '@/features/partidos/tabla/tipos'
 import { api } from '@/lib/api/cliente'
 import { reintentarConsulta } from '@/lib/api/errores'
 
 export const clavesTabla = {
   grupo: (grupoId: string) => ['tabla-posiciones', grupoId] as const,
+  historial: (grupoId: string) => ['tabla-posiciones', grupoId, 'historial'] as const,
+  guardada: (jornadaId: string) => ['tabla-posiciones', 'guardada', jornadaId] as const,
 }
 
 /** Tabla calculada del grupo (RF-049, RN-022): se pide cada vez, el backend no la guarda. */
-export function useTablaGrupo(grupoId: string) {
+export function useTablaGrupo(grupoId: string, habilitada = true) {
   return useQuery({
     queryKey: clavesTabla.grupo(grupoId),
     queryFn: () => api.get<TablaPosiciones>(`grupos/${encodeURIComponent(grupoId)}/tabla`),
-    enabled: Boolean(grupoId),
+    enabled: Boolean(grupoId) && habilitada,
+    retry: reintentarConsulta,
+  })
+}
+
+/**
+ * Jornadas del grupo que ya tienen su tabla guardada (B-16.2, RF-051), por número. Solo se piden
+ * cuando F-29 está en la vista histórica.
+ */
+export function useTablasGuardadas(grupoId: string, habilitada: boolean) {
+  return useQuery({
+    queryKey: clavesTabla.historial(grupoId),
+    queryFn: () => api.get<FotoTabla[]>(`grupos/${encodeURIComponent(grupoId)}/tabla/historial`),
+    enabled: Boolean(grupoId) && habilitada,
+    retry: reintentarConsulta,
+  })
+}
+
+/** Tabla congelada al cerrar la jornada (RF-051): no cambia si después se corrige un resultado. */
+export function useTablaGuardada(jornadaId: string) {
+  return useQuery({
+    queryKey: clavesTabla.guardada(jornadaId),
+    queryFn: () => api.get<TablaGuardada>(`jornadas/${encodeURIComponent(jornadaId)}/tabla`),
+    enabled: Boolean(jornadaId),
     retry: reintentarConsulta,
   })
 }

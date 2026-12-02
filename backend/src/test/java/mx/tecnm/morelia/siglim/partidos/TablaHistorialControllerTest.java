@@ -51,6 +51,7 @@ class TablaHistorialControllerTest {
     private static final ReferenciaDto ALFA = new ReferenciaDto(UUID.fromString("61000000-0000-4000-8000-000000000002"),
             "Alfa");
     private static final String BASE = "/api/v1/jornadas";
+    private static final String BASE_GRUPOS = "/api/v1/grupos";
     private static final String AUTORIZACION = "Bearer " + SeguridadPrueba.tokenValido();
 
     private static final TablaHistorialDto FOTO = new TablaHistorialDto(
@@ -90,6 +91,24 @@ class TablaHistorialControllerTest {
     }
 
     @Test
+    @DisplayName("B-16.2: GET /grupos/{id}/tabla/historial lista las fotos del grupo por jornada, sin caché")
+    void listar() {
+        given(servicio.listar(GRUPO)).willReturn(List.of(
+                new TablaHistorialResumenDto(new TablaHistorialDto.JornadaDto(JORNADA, 1),
+                        OffsetDateTime.parse("2026-11-24T18:00:00-06:00")),
+                new TablaHistorialResumenDto(new TablaHistorialDto.JornadaDto(JORNADA, 3),
+                        OffsetDateTime.parse("2026-12-01T10:00:00-06:00"))));
+
+        MvcTestResult resultado = mvc.get().uri(BASE_GRUPOS + "/" + GRUPO + "/tabla/historial")
+                .header(HttpHeaders.AUTHORIZATION, AUTORIZACION).exchange();
+
+        assertThat(resultado).hasStatusOk().hasHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        assertThat(resultado).bodyJson().extractingPath("$[0].jornada.numero").isEqualTo(1);
+        assertThat(resultado).bodyJson().extractingPath("$[0].generadaEn").isEqualTo("2026-11-24T18:00:00-06:00");
+        assertThat(resultado).bodyJson().extractingPath("$[1].jornada.numero").isEqualTo(3);
+    }
+
+    @Test
     @DisplayName("RF-051: una jornada que todavía no cerró responde 409 con el código")
     void sinFoto() {
         given(servicio.consultar(JORNADA)).willThrow(ReglaNegocioException.conflicto("RF-051",
@@ -108,6 +127,16 @@ class TablaHistorialControllerTest {
                 .peticion(HttpMethod.GET, BASE + "/{id}/tabla", JORNADA)
                 .dobles(servicio)
                 .simularDenegacion(error -> given(servicio.consultar(JORNADA)).willThrow(error))
+                .pruebas();
+    }
+
+    @TestFactory
+    @DisplayName("RNF-003: seguridad de GET /api/v1/grupos/{id}/tabla/historial")
+    Stream<DynamicTest> seguridadListar() {
+        return ArnesAutorizacionEndpoint.para(mvc)
+                .peticion(HttpMethod.GET, BASE_GRUPOS + "/{id}/tabla/historial", GRUPO)
+                .dobles(servicio)
+                .simularDenegacion(error -> given(servicio.listar(GRUPO)).willThrow(error))
                 .pruebas();
     }
 }

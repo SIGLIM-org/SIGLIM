@@ -1,25 +1,33 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useState, type KeyboardEvent } from 'react'
 import { useSearchParams } from 'react-router'
-import { CircleCheck, Dices, ListOrdered, Trophy } from 'lucide-react'
+import { CircleCheck, Dices, History, ListOrdered, Trophy } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { CampoSeleccion } from '@/components/ui/CampoSeleccion'
 import { ErrorConsulta } from '@/components/ui/ErrorConsulta'
 import { EstadoCarga } from '@/components/ui/EstadoCarga'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
-import { Insignia } from '@/components/ui/Insignia'
-import { InsigniaNoOficial } from '@/components/ui/InsigniaNoOficial'
-import { useRegistrarSorteo, useTablaGrupo } from '@/features/partidos/tabla/api'
+import { useRegistrarSorteo, useTablaGrupo, useTablasGuardadas } from '@/features/partidos/tabla/api'
 import { ModalSorteo } from '@/features/partidos/tabla/ModalSorteo'
+import { OrdenDesempate } from '@/features/partidos/tabla/OrdenDesempate'
+import { ResumenParametros } from '@/features/partidos/tabla/ResumenParametros'
 import { TablaGrupo } from '@/features/partidos/tabla/TablaGrupo'
+import { TablaHistorica } from '@/features/partidos/tabla/TablaHistorica'
 import type { EmpatePendiente, TablaPosiciones } from '@/features/partidos/tabla/tipos'
+import { formatearFechaHora } from '@/features/publicacion/fechas'
 import { ConPermiso } from '@/features/seguridad/ConPermiso'
 import { useCategoriasTemporada, useTemporadas } from '@/features/temporadas/api'
-import { etiquetaCriterio } from '@/features/temporadas/etiquetas'
 import type { Temporada } from '@/features/temporadas/tipos'
 import { ApiError } from '@/lib/api/ApiError'
 import { reintentarConsulta } from '@/lib/api/errores'
 
 export const PERMISO_SORTEO = 'partidos.sorteo:REGISTRAR'
+
+const VISTAS = [
+  { valor: 'actual', texto: 'Tabla actual', icono: ListOrdered },
+  { valor: 'historico', texto: 'Histórico por jornada', icono: History },
+] as const
+
+type Vista = (typeof VISTAS)[number]['valor']
 
 /** La temporada activa o, si no hay, la más reciente de la lista. */
 function temporadaInicial(temporadas: readonly Temporada[]): string {
@@ -47,8 +55,12 @@ function Encabezado() {
  *   <li>La tabla es la de `GET /grupos/{id}/tabla`, en su orden: el nombre nunca decide (RF-050). Cada fila
  *       que empató en puntos lleva el criterio que la separó, con su explicación en un tooltip.</li>
  *   <li>«No oficial» si los parámetros son de demostración; el indicador calculado va aparte (RF-055).</li>
+ *   <li>«Tabla actual» se calcula con los resultados vigentes; «Histórico por jornada» muestra la foto
+ *       guardada al cerrar la jornada elegida (B-16.2, RF-051), de solo lectura y distinguida de la
+ *       actual.</li>
  *   <li>Un empate que persiste se resuelve con «Registrar sorteo» si la sesión tiene `partidos.sorteo:REGISTRAR`
- *       y el sorteo está entre los criterios vigentes (DEC-27, DEC-271).</li>
+ *       y el sorteo está entre los criterios vigentes (DEC-27, DEC-271). En el histórico no se ofrece:
+ *       la foto no cambia.</li>
  * </ul>
  */
 export function ConsultaTablaPosiciones() {
@@ -63,10 +75,53 @@ export function ConsultaTablaPosiciones() {
     [categorias.data],
   )
   const grupoId = url.get('grupo') || grupos[0]?.id || ''
-  const tabla = useTablaGrupo(grupoId)
+  const vista: Vista = url.get('vista') === 'historico' ? 'historico' : 'actual'
+  const tabla = useTablaGrupo(grupoId, vista === 'actual')
+  const fotos = useTablasGuardadas(grupoId, vista === 'historico')
+  const jornadaUrl = url.get('jornada') ?? ''
+  const jornadaSeleccionada = fotos.data
+    ? fotos.data.some((foto) => foto.jornada.id === jornadaUrl)
+      ? jornadaUrl
+      : (fotos.data.at(-1)?.jornada.id ?? '')
+    : ''
 
   const cambiarTemporada = (temporada: string) => setUrl(new URLSearchParams({ temporada }))
-  const cambiarGrupo = (grupo: string) => setUrl(new URLSearchParams({ temporada: temporadaId, grupo }))
+
+  const cambiarGrupo = (grupo: string) => {
+    const siguiente = new URLSearchParams({ temporada: temporadaId, grupo })
+    if (vista === 'historico') {
+      siguiente.set('vista', 'historico')
+    }
+    setUrl(siguiente)
+  }
+
+  const cambiarVista = (siguienteVista: Vista) => {
+    const siguiente = new URLSearchParams({ temporada: temporadaId, grupo: grupoId })
+    if (siguienteVista === 'historico') {
+      siguiente.set('vista', 'historico')
+    }
+    setUrl(siguiente)
+  }
+
+  const cambiarJornada = (jornada: string) => {
+    setUrl(new URLSearchParams({ temporada: temporadaId, grupo: grupoId, vista: 'historico', jornada }))
+  }
+
+  const navegarVistas = (evento: KeyboardEvent<HTMLDivElement>) => {
+    if (evento.key !== 'ArrowLeft' && evento.key !== 'ArrowRight') {
+      return
+    }
+
+    evento.preventDefault()
+    const actual = VISTAS.findIndex((opcion) => opcion.valor === vista)
+    const paso = evento.key === 'ArrowRight' ? 1 : -1
+    const siguiente = VISTAS[(actual + paso + VISTAS.length) % VISTAS.length].valor
+
+    cambiarVista(siguiente)
+    document.getElementById(`${id}-vista-${siguiente}`)?.focus()
+  }
+
+  const verActual = () => cambiarVista('actual')
 
   if (temporadas.isPending) {
     return (
@@ -146,17 +201,115 @@ export function ConsultaTablaPosiciones() {
         />
       )}
 
-      {grupoId && tabla.isPending && <EstadoCarga etiqueta="Calculando la tabla…" filas={8} columnas={8} />}
+      <div
+        role="tablist"
+        aria-label="Vista de la tabla"
+        onKeyDown={navegarVistas}
+        className="flex w-fit gap-1 rounded-md bg-border/50 p-1"
+      >
+        {VISTAS.map(({ valor, texto, icono: Icono }) => {
+          const activa = vista === valor
 
-      {grupoId && tabla.isError && (
-        <ErrorConsulta
-          error={tabla.error}
-          onReintentar={reintentarConsulta(0, tabla.error) ? () => void tabla.refetch() : undefined}
-        />
+          return (
+            <button
+              key={valor}
+              type="button"
+              role="tab"
+              id={`${id}-vista-${valor}`}
+              aria-selected={activa}
+              aria-controls={`${id}-panel-${valor}`}
+              tabIndex={activa ? 0 : -1}
+              onClick={() => cambiarVista(valor)}
+              className={[
+                'inline-flex min-h-11 items-center gap-2 rounded-md px-4 text-label-md transition-colors',
+                activa ? 'bg-surface text-text-main shadow-sm' : 'text-text-muted hover:text-text-main',
+              ].join(' ')}
+            >
+              <Icono aria-hidden="true" className="size-4 shrink-0" />
+              {texto}
+            </button>
+          )
+        })}
+      </div>
+
+      {vista === 'actual' && (
+        <div
+          role="tabpanel"
+          id={`${id}-panel-actual`}
+          aria-labelledby={`${id}-vista-actual`}
+          className="flex flex-col gap-4"
+        >
+          {grupoId && tabla.isPending && <EstadoCarga etiqueta="Calculando la tabla…" filas={8} columnas={8} />}
+
+          {grupoId && tabla.isError && (
+            <ErrorConsulta
+              error={tabla.error}
+              onReintentar={reintentarConsulta(0, tabla.error) ? () => void tabla.refetch() : undefined}
+            />
+          )}
+
+          {tabla.data && !tabla.isError && (
+            <ResultadoTabla tabla={tabla.data} actualizando={tabla.isFetching} onRecargar={() => void tabla.refetch()} />
+          )}
+        </div>
       )}
 
-      {tabla.data && !tabla.isError && (
-        <ResultadoTabla tabla={tabla.data} actualizando={tabla.isFetching} onRecargar={() => void tabla.refetch()} />
+      {vista === 'historico' && (
+        <div
+          role="tabpanel"
+          id={`${id}-panel-historico`}
+          aria-labelledby={`${id}-vista-historico`}
+          className="flex flex-col gap-4"
+        >
+          {grupoId && fotos.isPending && (
+            <EstadoCarga etiqueta="Buscando jornadas cerradas…" filas={4} columnas={4} />
+          )}
+
+          {grupoId && fotos.isError && (
+            <ErrorConsulta
+              error={fotos.error}
+              onReintentar={reintentarConsulta(0, fotos.error) ? () => void fotos.refetch() : undefined}
+            />
+          )}
+
+          {grupoId && fotos.data && fotos.data.length === 0 && (
+            <EstadoVacio
+              icono={History}
+              titulo="Este grupo todavía no tiene tablas guardadas"
+              descripcion="La tabla se guarda sola al cerrar cada jornada, cuando todos sus partidos están finalizados o cancelados y al menos uno se jugó. Mientras tanto, consulta la tabla actual."
+              accion={
+                <Button variante="secundario" onClick={verActual}>
+                  Ver tabla actual
+                </Button>
+              }
+            />
+          )}
+
+          {grupoId && fotos.data && fotos.data.length > 0 && (
+            <>
+              <section
+                aria-label="Jornada guardada"
+                className="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:max-w-md"
+              >
+                <CampoSeleccion
+                  id={`${id}-jornada`}
+                  etiqueta="Jornada cerrada"
+                  ayuda="Solo aparecen las jornadas que ya tienen su tabla guardada."
+                  value={jornadaSeleccionada}
+                  onChange={(evento) => cambiarJornada(evento.target.value)}
+                >
+                  {fotos.data.map((foto) => (
+                    <option key={foto.jornada.id} value={foto.jornada.id}>
+                      Jornada {foto.jornada.numero} · guardada el {formatearFechaHora(foto.generadaEn)}
+                    </option>
+                  ))}
+                </CampoSeleccion>
+              </section>
+
+              {jornadaSeleccionada && <TablaHistorica jornadaId={jornadaSeleccionada} onVerActual={verActual} />}
+            </>
+          )}
+        </div>
       )}
     </div>
   )
@@ -219,21 +372,7 @@ function ResultadoTabla({ tabla, actualizando, onRecargar }: PropsResultado) {
         <h2 id={`${id}-titulo`} className="text-headline-lg text-text-main">
           {tabla.categoria.nombre} · Grupo {tabla.grupo.nombre}
         </h2>
-        <div className="flex flex-wrap items-center gap-2 text-body-sm text-text-muted">
-          <span>{tabla.temporada.nombre}</span>
-          {parametros && (
-            <>
-              <span aria-hidden="true">·</span>
-              <Insignia variante="neutra" icono={ListOrdered}>
-                Parámetros versión {parametros.version}
-              </Insignia>
-              {parametros.esDemo && <InsigniaNoOficial />}
-              <span className="font-mono tabular-nums">
-                Victoria {parametros.puntosVictoria} · Empate {parametros.puntosEmpate} · Derrota {parametros.puntosDerrota}
-              </span>
-            </>
-          )}
-        </div>
+        <ResumenParametros temporada={tabla.temporada.nombre} parametros={parametros} />
       </div>
 
       {aviso && (
@@ -305,23 +444,10 @@ function ResultadoTabla({ tabla, actualizando, onRecargar }: PropsResultado) {
 
           <TablaGrupo filas={tabla.filas} empatados={empatados} actualizando={actualizando} />
 
-          <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-4 text-body-sm text-text-muted">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:gap-3">
-              <h3 className="shrink-0 text-label-md text-text-main">Orden de desempate</h3>
-              <ol className="flex flex-wrap gap-x-3 gap-y-1">
-                {parametros.criteriosDesempate.map((criterio, indice) => (
-                  <li key={criterio} className="flex items-center gap-1.5">
-                    <span className="font-mono tabular-nums text-text-main">{indice + 1}</span>
-                    {etiquetaCriterio[criterio].texto}
-                  </li>
-                ))}
-              </ol>
-            </div>
-            <p>
-              PJ a puntos y expulsiones son dato oficial: solo cuentan partidos con resultado oficial. La efectividad
-              (puntos obtenidos entre puntos posibles) es un indicador calculado y no decide posiciones.
-            </p>
-          </div>
+          <OrdenDesempate
+            criterios={parametros.criteriosDesempate}
+            nota="PJ a puntos y expulsiones son dato oficial: solo cuentan partidos con resultado oficial. La efectividad (puntos obtenidos entre puntos posibles) es un indicador calculado y no decide posiciones."
+          />
         </>
       )}
 

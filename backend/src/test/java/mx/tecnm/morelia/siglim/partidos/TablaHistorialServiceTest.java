@@ -29,6 +29,7 @@ import mx.tecnm.morelia.siglim.partidos.PartidoDetalleDto.ReferenciaDto;
 import mx.tecnm.morelia.siglim.partidos.TablaHistorialRepository.EstadoCierre;
 import mx.tecnm.morelia.siglim.partidos.TablaHistorialRepository.JornadaEnLiga;
 import mx.tecnm.morelia.siglim.partidos.TablaHistorialRepository.Registro;
+import mx.tecnm.morelia.siglim.partidos.TablaHistorialRepository.Resumen;
 import mx.tecnm.morelia.siglim.partidos.TablaPosicionesDto.FilaTablaDto;
 import mx.tecnm.morelia.siglim.partidos.TablaPosicionesDto.IndicadoresDto;
 import mx.tecnm.morelia.siglim.partidos.TablaPosicionesDto.ParametrosTablaDto;
@@ -97,6 +98,7 @@ class TablaHistorialServiceTest {
         given(autorizacion.alcance(TablaHistorialService.CONSULTAR)).willReturn(ALCANCE);
         given(tablas.grupoVisible(GRUPO, ALCANCE)).willReturn(true);
         given(historial.buscar(JORNADA)).willReturn(Optional.of(new Registro(json.writeValueAsString(TABLA), GENERADA)));
+        given(historial.listar(GRUPO)).willReturn(List.of(new Resumen(JORNADA, 3, GENERADA)));
     }
 
     @AfterEach
@@ -194,6 +196,38 @@ class TablaHistorialServiceTest {
     }
 
     // ── Consulta ─────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("B-16.2: GET /grupos/{id}/tabla/historial lista las jornadas con foto del grupo")
+    void listar() {
+        List<TablaHistorialResumenDto> fotos = servicio.listar(GRUPO);
+
+        assertThat(fotos).singleElement().satisfies(foto -> {
+            assertThat(foto.jornada().id()).isEqualTo(JORNADA);
+            assertThat(foto.jornada().numero()).isEqualTo(3);
+            assertThat(foto.generadaEn()).isEqualTo(GENERADA);
+        });
+        verify(autorizacion).alcance(TablaHistorialService.CONSULTAR);
+        verify(tablas).grupoVisible(GRUPO, ALCANCE);
+    }
+
+    @Test
+    @DisplayName("VAL-024: el listado de un grupo inexistente o fuera de ámbito responde 404")
+    void listarFueraDeAmbito() {
+        given(tablas.grupoVisible(GRUPO, ALCANCE)).willReturn(false);
+
+        assertThatThrownBy(() -> servicio.listar(GRUPO)).isInstanceOf(RecursoNoEncontradoException.class);
+        verify(historial, never()).listar(any());
+    }
+
+    @Test
+    @DisplayName("VAL-015: sin partidos.partido:CONSULTAR no lista las fotos del grupo")
+    void listarSinPermiso() {
+        willThrow(Autorizacion.sinPermiso()).given(autorizacion).alcance(TablaHistorialService.CONSULTAR);
+
+        assertThatThrownBy(() -> servicio.listar(GRUPO)).isInstanceOf(ReglaNegocioException.class);
+        verifyNoInteractions(historial, tablas);
+    }
 
     @Test
     @DisplayName("RF-051: GET /jornadas/{id}/tabla devuelve la foto con la jornada y su fecha")

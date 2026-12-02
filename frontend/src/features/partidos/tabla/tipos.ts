@@ -60,3 +60,15 @@ export type RegistrarSorteo = {
   equipos: string[]
   motivo: string
 }
+
+/** Foto disponible de la tabla de un grupo (`GET /grupos/{id}/tabla/historial`, B-16.2). */
+export type FotoTabla = {
+  jornada: { id: string; numero: number }
+  /** Fecha y hora en que se guardó la foto, en la zona de la liga. */
+  generadaEn: string
+}
+
+/** Tabla guardada al cerrar una jornada (`GET /jornadas/{id}/tabla`, B-16.1, RF-051). */
+export type TablaGuardada = FotoTabla & {
+  tabla: TablaPosiciones
+}

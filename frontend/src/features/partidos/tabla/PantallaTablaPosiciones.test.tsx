@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PantallaTablaPosiciones } from '@/features/partidos/tabla/PantallaTablaPosiciones'
-import type { FilaTabla, TablaPosiciones } from '@/features/partidos/tabla/tipos'
+import type { FilaTabla, FotoTabla, TablaGuardada, TablaPosiciones } from '@/features/partidos/tabla/tipos'
 import type { Permiso } from '@/features/seguridad/tipos'
 import { ApiError } from '@/lib/api/ApiError'
 
@@ -116,13 +116,52 @@ const RESUELTA = tabla({
   empatesPendientes: [],
 })
 
-function responder(respuesta: TablaPosiciones | ApiError = tabla()) {
+const FOTOS: FotoTabla[] = [
+  { jornada: { id: 'j-1', numero: 1 }, generadaEn: '2026-11-24T18:00:00-06:00' },
+  { jornada: { id: 'j-2', numero: 2 }, generadaEn: '2026-12-01T10:00:00-06:00' },
+]
+
+function foto(numero: number, cambios: Partial<TablaPosiciones> = {}): TablaGuardada {
+  return {
+    jornada: { id: `j-${numero}`, numero },
+    generadaEn: numero === 1 ? '2026-11-24T18:00:00-06:00' : '2026-12-01T10:00:00-06:00',
+    tabla: tabla(cambios),
+  }
+}
+
+/** La jornada 1 se cerró con Alfa arriba y sin empates; la 2 conserva el triple empate. */
+const GUARDADAS: Record<string, TablaGuardada> = {
+  'j-1': foto(1, {
+    filas: [
+      fila('e-alfa', 'Alfa', { posicion: 1, puntos: 6, pg: 2, pe: 0, pp: 0 }),
+      fila('e-beta', 'Beta', { posicion: 2, puntos: 0, pg: 0, pe: 0, pp: 2 }),
+    ],
+    empatesPendientes: [],
+  }),
+  'j-2': foto(2),
+}
+
+function responder(
+  respuesta: TablaPosiciones | ApiError = tabla(),
+  fotos: FotoTabla[] = FOTOS,
+  errorGuardada?: ApiError,
+) {
   get.mockImplementation((ruta: string) => {
     if (ruta.startsWith('temporadas?')) {
       return Promise.resolve(TEMPORADAS)
     }
     if (ruta.includes('/categorias')) {
       return Promise.resolve(CATEGORIAS)
+    }
+    if (ruta.endsWith('/tabla/historial')) {
+      return Promise.resolve(fotos)
+    }
+    if (ruta.startsWith('jornadas/')) {
+      if (errorGuardada) {
+        return Promise.reject(errorGuardada)
+      }
+      const jornadaId = ruta.split('/')[1]
+      return Promise.resolve(GUARDADAS[jornadaId] ?? GUARDADAS['j-2'])
     }
     return respuesta instanceof ApiError ? Promise.reject(respuesta) : Promise.resolve(respuesta)
   })
@@ -149,7 +188,17 @@ function montar(busqueda = '') {
 }
 
 function consultasDeTabla(): string[] {
-  return get.mock.calls.map(([ruta]) => String(ruta)).filter((ruta) => ruta.startsWith('grupos/'))
+  return get.mock.calls
+    .map(([ruta]) => String(ruta))
+    .filter((ruta) => /^grupos\/[^/]+\/tabla$/.test(ruta))
+}
+
+function consultasDeHistorial(): string[] {
+  return get.mock.calls.map(([ruta]) => String(ruta)).filter((ruta) => ruta.endsWith('/tabla/historial'))
+}
+
+function consultasDeGuardada(): string[] {
+  return get.mock.calls.map(([ruta]) => String(ruta)).filter((ruta) => /^jornadas\/[^/]+\/tabla$/.test(ruta))
 }
 
 describe('PantallaTablaPosiciones (F-29, H-18.2)', () => {
@@ -338,6 +387,73 @@ describe('PantallaTablaPosiciones (F-29, H-18.2)', () => {
     montar()
 
     expect(await screen.findByText('La temporada no tiene parámetros')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('B-16.2 · RF-051: «Histórico por jornada» muestra la foto más reciente, distinguida y sin sorteo', async () => {
+    otorgar(...CONSULTAR, SORTEO)
+    const enrutador = montar()
+
+    await screen.findByRole('table')
+    await userEvent.click(screen.getByRole('tab', { name: 'Histórico por jornada' }))
+
+    expect(await screen.findByRole('heading', { name: 'Jornada 2 · Libre Primera · Grupo A' })).toBeInTheDocument()
+    expect(enrutador.state.location.search).toBe('?temporada=t-activa&grupo=g-a&vista=historico')
+    expect(consultasDeHistorial()).toEqual(['grupos/g-a/tabla/historial'])
+    expect(consultasDeGuardada()).toEqual(['jornadas/j-2/tabla'])
+    expect(screen.getByText('Foto guardada')).toBeInTheDocument()
+    expect(screen.getByText('La tabla quedó congelada al cerrar la jornada 2')).toBeInTheDocument()
+    expect(screen.getByText(/Si después se corrige un resultado, la foto no cambia/)).toBeInTheDocument()
+    expect(screen.getByText('Un empate quedó pendiente al cierre')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Registrar sorteo/ })).not.toBeInTheDocument()
+  })
+
+  it('B-16.2: elegir otra jornada carga su foto y la conserva en la URL', async () => {
+    const enrutador = montar()
+
+    await screen.findByRole('table')
+    await userEvent.click(screen.getByRole('tab', { name: 'Histórico por jornada' }))
+    await screen.findByRole('heading', { name: 'Jornada 2 · Libre Primera · Grupo A' })
+
+    await userEvent.selectOptions(screen.getByLabelText('Jornada cerrada'), 'j-1')
+
+    expect(await screen.findByRole('heading', { name: 'Jornada 1 · Libre Primera · Grupo A' })).toBeInTheDocument()
+    expect(enrutador.state.location.search).toBe('?temporada=t-activa&grupo=g-a&vista=historico&jornada=j-1')
+    expect(consultasDeGuardada()).toContain('jornadas/j-1/tabla')
+    expect(screen.queryByText('Un empate quedó pendiente al cierre')).not.toBeInTheDocument()
+  })
+
+  it('B-16.2: sin fotos guardadas lo explica y permite volver a la tabla actual', async () => {
+    responder(tabla(), [])
+    const enrutador = montar()
+
+    await screen.findByRole('table')
+    await userEvent.click(screen.getByRole('tab', { name: 'Histórico por jornada' }))
+
+    expect(await screen.findByText('Este grupo todavía no tiene tablas guardadas')).toBeInTheDocument()
+    expect(consultasDeGuardada()).toEqual([])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ver tabla actual' }))
+
+    expect(await screen.findByRole('table')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Tabla actual' })).toHaveAttribute('aria-selected', 'true')
+    expect(enrutador.state.location.search).toBe('?temporada=t-activa&grupo=g-a')
+  })
+
+  it('RF-051: si la foto no está disponible, explica el 409 y no muestra la tabla', async () => {
+    responder(
+      tabla(),
+      FOTOS,
+      error(409, 'RF-051', 'La jornada 2 todavía no ha cerrado: la tabla se guarda al finalizar sus partidos.'),
+    )
+    montar()
+
+    await screen.findByRole('table')
+    await userEvent.click(screen.getByRole('tab', { name: 'Histórico por jornada' }))
+
+    expect(
+      await screen.findByText('La jornada 2 todavía no ha cerrado: la tabla se guarda al finalizar sus partidos.'),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 })

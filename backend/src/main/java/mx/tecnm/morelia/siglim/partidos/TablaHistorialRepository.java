@@ -2,6 +2,7 @@ package mx.tecnm.morelia.siglim.partidos;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -15,7 +16,7 @@ import org.springframework.stereotype.Repository;
  * se bloquea con {@code FOR UPDATE} para que dos aprobaciones simultáneas de los últimos partidos no
  * generen dos fotos ni se pierdan la una a la otra.
  *
- * <p>Refs: B-16.1, RF-051, RN-022, ADR-0006
+ * <p>Refs: B-16.1, B-16.2, RF-051, RN-022, ADR-0006
  */
 @Repository
 class TablaHistorialRepository {
@@ -92,6 +93,25 @@ class TablaHistorialRepository {
                 .optional();
     }
 
+    /**
+     * Fotos guardadas del grupo, por número de jornada, para que F-29 ofrezca las jornadas cerradas
+     * (B-16.2). Solo devuelve las que ya tienen foto.
+     */
+    List<Resumen> listar(UUID grupoId) {
+        return jdbc.sql("""
+                        SELECT j.id AS jornada_id, j.numero AS jornada_numero, h.generada_en
+                          FROM tabla_historial h
+                          JOIN jornadas j ON j.id = h.jornada_id
+                         WHERE h.grupo_id = :grupo
+                         ORDER BY j.numero
+                        """)
+                .param("grupo", grupoId)
+                .query((fila, numero) -> new Resumen(fila.getObject("jornada_id", UUID.class),
+                        fila.getInt("jornada_numero"),
+                        aZona(fila.getObject("generada_en", OffsetDateTime.class))))
+                .list();
+    }
+
     /** Foto guardada de la jornada, con su fecha de generación. */
     Optional<Registro> buscar(UUID jornadaId) {
         return jdbc.sql("""
@@ -147,5 +167,9 @@ class TablaHistorialRepository {
 
     /** Foto tal como está guardada: JSON y fecha de generación. */
     record Registro(String datos, OffsetDateTime generadaEn) {
+    }
+
+    /** Foto disponible de una jornada del grupo: su número y cuándo se guardó. */
+    record Resumen(UUID jornadaId, int numero, OffsetDateTime generadaEn) {
     }
 }
