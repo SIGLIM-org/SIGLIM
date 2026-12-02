@@ -228,6 +228,36 @@ class PortalControllerTest {
         then(repositorio).should(never()).tabla(any());
     }
 
+    @Test
+    @DisplayName("RF-145 · DEC-273: GET /publico/grupos/{id}/estadisticas-jugador devuelve el grupo y sus jugadores con caché pública")
+    void estadisticasJugador() {
+        given(repositorio.grupoPublicado(LIGA, GRUPO)).willReturn(Optional.of(new FilaEstructura(TEMPORADA, "2026",
+                EstadoTemporada.ACTIVA, LocalDate.of(2026, 8, 1), null, true, CATEGORIA, "Libre", TipoCategoria.LIBRE,
+                1, GRUPO, "A")));
+        given(repositorio.estadisticasJugador(LIGA, GRUPO)).willReturn(List.of(new EstadisticaJugadorPublicaDto(
+                "Ana Halcón", new ReferenciaPublicaDto(EQUIPO, "Halcones"), 3, 4, 0, 1, 0)));
+
+        MvcTestResult resultado = mvc.get().uri("/api/v1/publico/grupos/{id}/estadisticas-jugador", GRUPO).exchange();
+
+        assertThat(resultado).hasStatusOk().hasHeader(HttpHeaders.CACHE_CONTROL, CACHE_PUBLICA);
+        assertThat(resultado).bodyJson().extractingPath("$.grupo.nombre").isEqualTo("A");
+        assertThat(resultado).bodyJson().extractingPath("$.jugadores[0].jugador").isEqualTo("Ana Halcón");
+        assertThat(resultado).bodyJson().extractingPath("$.jugadores[0].goles").isEqualTo(4);
+        assertThat(resultado).bodyJson().extractingPath("$.jugadores[0].tarjetasAmarillas").isEqualTo(1);
+        assertThat(resultado).bodyJson().doesNotHavePath("$.jugadores[0].personaId");
+    }
+
+    @Test
+    @DisplayName("DEC-273: las estadísticas de un grupo que no está publicado responden 404 sin consultarlas")
+    void estadisticasDeGrupoNoPublicado() {
+        given(repositorio.grupoPublicado(LIGA, GRUPO)).willReturn(Optional.empty());
+
+        MvcTestResult resultado = mvc.get().uri("/api/v1/publico/grupos/{id}/estadisticas-jugador", GRUPO).exchange();
+
+        assertThat(resultado).hasStatus(HttpStatus.NOT_FOUND).hasHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        then(repositorio).should(never()).estadisticasJugador(any(), any());
+    }
+
     // ── Seguridad (DEC-246) ─────────────────────────────────────────────────────────────────
 
     @ParameterizedTest(name = "{0}")

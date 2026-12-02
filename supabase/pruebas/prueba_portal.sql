@@ -70,3 +70,92 @@ SELECT prueba.verifica(
   'ADR-0014: solo siglim_publico y siglim_app leen v_publica_estructura, y nadie escribe en ella');
 ROLLBACK;
 \o
+
+-- Estadísticas de jugador (B-17.1, DEC-272, DEC-273), de la migración 20261201150000_estadisticas_jugador.sql.
+-- Usa los datos de prueba_flujo.sql: Juan Jugador (club A) jugó el partido a2...01, cédula APROBADA y
+-- partido FINALIZADO, con un gol y una tarjeta roja. No tiene consentimiento de difusión.
+\o /dev/null
+BEGIN;
+SELECT prueba.verifica(
+  (SELECT partidos = 1 AND goles = 1 AND autogoles = 0 AND tarjetas_amarillas = 0 AND tarjetas_rojas = 1
+     FROM siglim.v_estadisticas_jugador WHERE registro_jugador_id = '80000000-0000-4000-8000-000000000001'),
+  'RF-054: v_estadisticas_jugador cuenta el partido jugado, el gol y la roja de la cédula aprobada');
+SELECT prueba.verifica(
+  (SELECT count(*) FROM siglim.v_estadisticas_jugador WHERE registro_jugador_id = '80000000-0000-4000-8000-000000000002') = 0,
+  'DEC-272: quien no se alineó no aparece');
+
+SET LOCAL ROLE siglim_app;
+SELECT prueba.como('30000000-0000-4000-8000-000000000005');   -- Directiva A
+SELECT prueba.verifica(
+  (SELECT count(*) FROM siglim.v_estadisticas_jugador WHERE registro_jugador_id = '80000000-0000-4000-8000-000000000001') = 1,
+  'ADR-0014: con security_invoker, la directiva A ve las estadísticas de su jugador');
+SELECT prueba.como('30000000-0000-4000-8000-000000000006');   -- Directiva B
+SELECT prueba.verifica(
+  (SELECT count(*) FROM siglim.v_estadisticas_jugador WHERE registro_jugador_id = '80000000-0000-4000-8000-000000000001') = 0,
+  'RNF-012: con security_invoker, la directiva B no ve al jugador del club A');
+RESET ROLE;
+
+SET LOCAL ROLE siglim_publico;
+SELECT prueba.verifica(
+  (SELECT count(*) FROM siglim.v_publica_estadisticas_jugador WHERE jugador = 'Juan Jugador') = 0,
+  'RF-145: sin consentimiento de difusión el jugador no aparece en el portal');
+RESET ROLE;
+
+-- Consentimiento del titular solo para el registro deportivo: tampoco aparece.
+INSERT INTO siglim.consentimientos (id, persona_id, otorgado_por_id, aviso_id, finalidades)
+SELECT '2c000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', id,
+       ARRAY['REGISTRO_DEPORTIVO']
+  FROM siglim.avisos_privacidad
+ WHERE liga_id = 'a0000000-0000-4000-8000-000000000001' AND tipo = 'SIMPLIFICADO' AND version = 'v1';
+SET LOCAL ROLE siglim_publico;
+SELECT prueba.verifica(
+  (SELECT count(*) FROM siglim.v_publica_estadisticas_jugador WHERE jugador = 'Juan Jugador') = 0,
+  'RF-145: un consentimiento sin la finalidad DIFUSION no publica al jugador');
+RESET ROLE;
+
+-- Con DIFUSION aparece con nombre y primer apellido, sin identificadores de la persona.
+INSERT INTO siglim.consentimientos (id, persona_id, otorgado_por_id, aviso_id, finalidades)
+SELECT '2c000000-0000-4000-8000-000000000002', '21000000-0000-4000-8000-000000000001', '21000000-0000-4000-8000-000000000001', id,
+       ARRAY['REGISTRO_DEPORTIVO', 'DIFUSION']
+  FROM siglim.avisos_privacidad
+ WHERE liga_id = 'a0000000-0000-4000-8000-000000000001' AND tipo = 'SIMPLIFICADO' AND version = 'v1';
+SET LOCAL ROLE siglim_publico;
+SELECT prueba.verifica(
+  (SELECT partidos = 1 AND goles = 1 AND tarjetas_rojas = 1 AND equipo IS NOT NULL
+     FROM siglim.v_publica_estadisticas_jugador WHERE jugador = 'Juan Jugador'),
+  'RF-145: con DIFUSION, siglim_publico lee las estadísticas del jugador con su nombre');
+RESET ROLE;
+SELECT prueba.verifica(
+  (SELECT count(*) FROM siglim.v_publica_estadisticas_jugador p
+     JOIN siglim.v_estadisticas_jugador v ON v.grupo_id = p.grupo_id AND v.equipo_id = p.equipo_id
+          AND v.nombre || ' ' || v.apellido_paterno = p.jugador
+    WHERE (p.partidos, p.goles, p.autogoles, p.tarjetas_amarillas, p.tarjetas_rojas)
+          IS DISTINCT FROM (v.partidos, v.goles, v.autogoles, v.tarjetas_amarillas, v.tarjetas_rojas)) = 0
+  AND (SELECT count(*) FROM siglim.v_publica_estadisticas_jugador) > 0,
+  'DEC-272: la vista pública da las mismas cifras que v_estadisticas_jugador');
+SELECT prueba.verifica(
+  NOT EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'siglim' AND table_name = 'v_publica_estadisticas_jugador'
+                 AND column_name IN ('persona_id', 'registro_jugador_id', 'curp', 'apellido_materno')),
+  'RNF-012: la vista pública no expone identificadores de la persona ni el segundo apellido');
+
+-- Revocado, deja de aparecer.
+UPDATE siglim.consentimientos SET revocado_en = now() WHERE id = '2c000000-0000-4000-8000-000000000002';
+SET LOCAL ROLE siglim_publico;
+SELECT prueba.verifica(
+  (SELECT count(*) FROM siglim.v_publica_estadisticas_jugador WHERE jugador = 'Juan Jugador') = 0,
+  'RF-145: al revocar el consentimiento de difusión el jugador sale del portal');
+RESET ROLE;
+
+SELECT prueba.verifica(
+  has_table_privilege('siglim_app', 'siglim.v_estadisticas_jugador', 'SELECT')
+  AND NOT has_table_privilege('siglim_publico', 'siglim.v_estadisticas_jugador', 'SELECT')
+  AND has_table_privilege('siglim_publico', 'siglim.v_publica_estadisticas_jugador', 'SELECT')
+  AND has_table_privilege('siglim_app', 'siglim.v_publica_estadisticas_jugador', 'SELECT')
+  AND NOT has_table_privilege('siglim_app', 'siglim.v_estadisticas_jugador', 'INSERT')
+  AND NOT has_table_privilege('siglim_app', 'siglim.v_publica_estadisticas_jugador', 'UPDATE')
+  AND NOT has_table_privilege('anon', 'siglim.v_publica_estadisticas_jugador', 'SELECT')
+  AND NOT has_table_privilege('authenticated', 'siglim.v_estadisticas_jugador', 'SELECT'),
+  'ADR-0014: siglim_publico solo lee la vista pública; nadie escribe en las vistas de estadísticas');
+ROLLBACK;
+\o
