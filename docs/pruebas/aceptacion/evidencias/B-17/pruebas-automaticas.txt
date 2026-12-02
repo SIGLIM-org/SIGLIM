@@ -1,0 +1,17 @@
+# B-17.3 · Pruebas automáticas relacionadas (2026-12-02, rama test/m08-b17.3-aceptacion-estadisticas-jugador)
+
+## Backend (./mvnw verify con -Dtest y -Dit.test; Java 25, Testcontainers con postgres:17-alpine)
+EstadisticasJugadorControllerTest  tests="7" errors="0" skipped="0" failures="0"
+EstadisticasJugadorServiceTest  tests="6" errors="0" skipped="0" failures="0"
+PortalControllerTest  tests="51" errors="0" skipped="0" failures="0"
+EstadisticasJugadorIT  tests="6" errors="0" skipped="0" failures="0"
+PortalIT  tests="8" errors="0" skipped="0" failures="0"
+Resultado: BUILD SUCCESS (salida 0).
+
+## Frontend
+npm run lint: sin hallazgos · tsc -b: sin errores · npm run build: correcto
+npm test: 126 archivos, 1224 pruebas. En la corrida completa fallaron 23 pruebas de 5 archivos ajenos
+a B-17 (router, PantallaResolverExpediente, PantallaAltaJugador, PantallaPlantilla, PantallaUsuarios)
+por el límite de 5 s con el equipo cargado; corridos solos pasan los 5 archivos (124 pruebas).
+PortalTabla.test.tsx, PantallaTablaPosiciones.test.tsx, SeccionEstadisticasJugador.test.tsx: pasan,
+incluida «B-17.3 · RNF-012: dos homónimos del mismo equipo se muestran los dos, sin claves repetidas».
