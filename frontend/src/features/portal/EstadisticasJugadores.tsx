@@ -112,9 +112,11 @@ export function EstadisticasJugadores({ grupoId, activa = true }: Props) {
               </tr>
             </thead>
             <tbody>
-              {jugadores.map((fila) => (
+              {/* Sin identificador del jugador (RNF-012), la posición es la única clave única: dos
+                  homónimos del mismo equipo comparten nombre y equipo. La lista llega completa y ordenada. */}
+              {jugadores.map((fila, posicion) => (
                 <tr
-                  key={`${fila.jugador}-${fila.equipo.id}`}
+                  key={posicion}
                   className="border-b border-border last:border-b-0 hover:bg-background"
                 >
                   <th scope="row" className="px-2 py-3 text-left font-normal sm:px-3">
