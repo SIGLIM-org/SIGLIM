@@ -82,12 +82,19 @@ transacción, así que cuenta las designaciones de la corrida. El resultado fue 
 invertida y con 4 barajadas, y al regenerar con los mismos datos a cada horario le tocaron **los
 mismos árbitros**.
 
+> **Corrección (2-dic-2026, DEF-14, DEC-286):** el **≤ 1** de la fecha de 4 partidos con 4 árbitros
+> se cumple con los ids que fija la prueba, no como garantía. La designación es voraz: si VAL-019
+> excluye del último partido al árbitro de mayor id por texto, la corrida queda 2-1-1-0 y la
+> siguiente lo compensa. Con UUID aleatorios, `AsignacionFechaArbitrosIT#designaTodos` fallaba 1 de
+> cada 16 veces; ahora fija los ids.
+
 **Evidencia:** [`resultados-por-criterio.txt`](evidencias/H-34/resultados-por-criterio.txt)
 
 **Pruebas automáticas:** `SelectorArbitroCentralTest#menorCarga`, `#empateDeCargaPorUltimoPartido`,
 `#ultimoPartidoComoInstante`, `#nuncaDesignadoPrimero`, `#empateTotalPorTexto`,
 `#independienteDelOrden` (×4), `DesignacionAutomaticaTest#consultaPorPartido`, `#porInicio`,
-`DesignacionAutomaticaIT#repartoEquitativo` y `AsignacionFechaArbitrosIT#regenerar`.
+`DesignacionAutomaticaIT#repartoEquitativo`, `DesignacionAutomaticaIT#vorazConVal019SeCompensaEntreCorridas`
+y `AsignacionFechaArbitrosIT#regenerar`.
 
 ### CA-3 · «Sin árbitro» con la causa, como advertencia que no bloquea el envío
 
