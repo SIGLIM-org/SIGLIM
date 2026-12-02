@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.math.BigDecimal;
@@ -46,6 +47,10 @@ class ExpedientesControllerTest {
     private static final UUID TEMPORADA = UUID.fromString("c0000000-0000-4000-8000-000000000001");
     private static final UUID ARTICULO = UUID.fromString("a1000000-0000-4000-8000-000000000001");
     private static final UUID JUGADOR = UUID.fromString("21000000-0000-4000-8000-000000000001");
+    private static final UUID SANCION = UUID.fromString("a3000000-0000-4000-8000-000000000001");
+    private static final UUID EQUIPO = UUID.fromString("44000000-0000-4000-8000-000000000001");
+    private static final UUID CLUB = UUID.fromString("20000000-0000-4000-8000-000000000001");
+    private static final UUID CATEGORIA = UUID.fromString("b0000000-0000-4000-8000-000000000001");
     private static final String CUERPO_MANUAL = """
             { "temporadaId": "%s", "descripcion": "Protesta por alineación indebida" }
             """.formatted(TEMPORADA);
@@ -172,6 +177,37 @@ class ExpedientesControllerTest {
         assertThat(filtro.getValue()).isEqualTo(new FiltroSanciones(true, SujetoSancion.JUGADOR, TEMPORADA, 0, 20));
     }
 
+    @Test
+    @DisplayName("RF-066 · B-20.1: GET /sanciones pasa publicada, categoriaId y clubId y responde contexto y acciones")
+    void listarSancionesConFiltrosDeCastigados() {
+        ArgumentCaptor<FiltroSanciones> filtro = ArgumentCaptor.forClass(FiltroSanciones.class);
+        given(servicio.listarSanciones(filtro.capture())).willReturn(Pagina.de(List.of(sancion()), 0, 20, 1));
+
+        MvcTestResult resultado = mvc.get().uri("/api/v1/sanciones?vigente=true&publicada=false&categoriaId=" + CATEGORIA
+                        + "&clubId=" + CLUB).header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+
+        assertThat(resultado).hasStatusOk();
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].contexto.equipo.nombre").isEqualTo("Halcones");
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].contexto.categoria.id")
+                .isEqualTo(CATEGORIA.toString());
+        assertThat(resultado).bodyJson().extractingPath("$.contenido[0].acciones[0]").isEqualTo("PUBLICAR");
+        assertThat(filtro.getValue()).isEqualTo(new FiltroSanciones(true, null, null, false, CATEGORIA, CLUB, 0, 20));
+    }
+
+    @Test
+    @DisplayName("RF-068: POST /sanciones/{id}/publicacion responde 200 con la sanción y no-store; el servicio recibe el id")
+    void publicarSancion() {
+        given(servicio.publicarSancion(SANCION)).willReturn(sancion());
+
+        MvcTestResult resultado = mvc.post().uri("/api/v1/sanciones/" + SANCION + "/publicacion")
+                .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
+
+        assertThat(resultado).hasStatusOk();
+        assertThat(resultado).hasHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        assertThat(resultado).bodyJson().extractingPath("$.expediente.folio").isEqualTo("EXP-2035-0001");
+        verify(servicio).publicarSancion(SANCION);
+    }
+
     // ── Seguridad (convenciones de API §10) ────────────────────────────────────────────────────
 
     @TestFactory
@@ -236,6 +272,16 @@ class ExpedientesControllerTest {
                 .pruebas();
     }
 
+    @TestFactory
+    @DisplayName("RNF-003: seguridad de POST /api/v1/sanciones/{id}/publicacion")
+    Stream<DynamicTest> seguridadPublicarSancion() {
+        return ArnesAutorizacionEndpoint.para(mvc)
+                .peticion(HttpMethod.POST, "/api/v1/sanciones/{id}/publicacion", SANCION)
+                .dobles(servicio)
+                .simularDenegacion(error -> given(servicio.publicarSancion(SANCION)).willThrow(error))
+                .pruebas();
+    }
+
     // ── Datos ───────────────────────────────────────────────────────────────────────────────────
 
     private static ExpedienteDto expediente(EstadoExpediente estado) {
@@ -249,10 +295,13 @@ class ExpedientesControllerTest {
     }
 
     private static SancionDto sancion() {
-        return new SancionDto(UUID.randomUUID(), TipoSancion.SUSPENSION_PARTIDOS, SujetoSancion.JUGADOR,
+        return new SancionDto(SANCION, TipoSancion.SUSPENSION_PARTIDOS, SujetoSancion.JUGADOR,
                 EfectoSancion.HACIA_ADELANTE, new ReferenciaDto(JUGADOR, "Miguel Pantoja"), null, null, 2, 0, null,
                 (BigDecimal) null, LocalDate.of(2035, 9, 15), null, EstadoSancion.VIGENTE,
                 new ExpedienteDto.FolioDto(EXPEDIENTE, "EXP-2035-0001"),
-                new ExpedienteDto.ArticuloCitadoDto(ARTICULO, "48", "Juego brusco grave"));
+                new ExpedienteDto.ArticuloCitadoDto(ARTICULO, "48", "Juego brusco grave"), null,
+                new SancionDto.ContextoDto(new ReferenciaDto(EQUIPO, "Halcones"), new ReferenciaDto(CLUB, "Club Halcones"),
+                        new ReferenciaDto(CATEGORIA, "Libre")),
+                List.of(AccionSancion.PUBLICAR));
     }
 }

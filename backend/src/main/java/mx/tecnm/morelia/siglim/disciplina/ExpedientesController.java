@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
  * permisos, estados, catálogo y vigencia los valida {@link ExpedientesService} y, en última instancia, los
  * triggers.
  *
- * <p>Refs: H-27.2, RF-057, RF-058, RF-062, RF-063, RF-064, RF-065, VAL-012, VAL-013
+ * <p>Refs: H-27.2, B-20.1, RF-066, RF-068, RF-057, RF-058, RF-062, RF-063, RF-064, RF-065, VAL-012, VAL-013
  */
 @RestController
 @RequestMapping("/api/v1")
@@ -72,14 +72,27 @@ class ExpedientesController {
                 .body(servicio.resolver(id, peticion));
     }
 
-    /** Sanciones del ámbito de la sesión; {@code vigente=true} da la lista de castigados. */
+    /**
+     * Sanciones del ámbito de la sesión; {@code vigente=true} da la lista de castigados (RF-066). La categoría y
+     * el club filtran por el contexto de la sanción.
+     */
     @GetMapping("/sanciones")
     ResponseEntity<Pagina<SancionDto>> listarSanciones(@RequestParam(required = false) Boolean vigente,
             @RequestParam(required = false) SujetoSancion sujeto,
             @RequestParam(required = false) UUID temporadaId,
+            @RequestParam(required = false) Boolean publicada,
+            @RequestParam(required = false) UUID categoriaId,
+            @RequestParam(required = false) UUID clubId,
             @RequestParam(defaultValue = "0") int pagina,
             @RequestParam(defaultValue = "20") int tamano) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .body(servicio.listarSanciones(new FiltroSanciones(vigente, sujeto, temporadaId, pagina, tamano)));
+                .body(servicio.listarSanciones(new FiltroSanciones(vigente, sujeto, temporadaId, publicada, categoriaId,
+                        clubId, pagina, tamano)));
+    }
+
+    /** Autoriza la difusión de la sanción en el portal (RF-068). Sin cuerpo; {@code 200} con la sanción. */
+    @PostMapping("/sanciones/{id}/publicacion")
+    ResponseEntity<SancionDto> publicarSancion(@PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(servicio.publicarSancion(id));
     }
 }

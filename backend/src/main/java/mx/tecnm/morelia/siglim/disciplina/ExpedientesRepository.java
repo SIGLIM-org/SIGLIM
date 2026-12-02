@@ -22,6 +22,7 @@ import mx.tecnm.morelia.siglim.disciplina.ExpedienteDto.InvolucradoDto;
 import mx.tecnm.morelia.siglim.disciplina.ExpedienteDto.PartidoDto;
 import mx.tecnm.morelia.siglim.disciplina.ExpedienteDto.ResolucionDto;
 import mx.tecnm.morelia.siglim.disciplina.ExpedienteDto.TipoIncidenciaDto;
+import mx.tecnm.morelia.siglim.disciplina.SancionDto.ContextoDto;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion.AlcanceAutorizacion;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
@@ -41,9 +42,12 @@ import org.springframework.stereotype.Repository;
  *       de la página salen en una segunda consulta, sin N+1.</li>
  *   <li><b>Nombres.</b> El de una persona sale de {@code personas} con RLS: si la sesión no la ve, el
  *       nombre es {@code null} (RNF-012). Nunca CURP ni datos de contacto.</li>
+ *   <li><b>Contexto de la sanción (B-20.1, DEC-278).</b> Equipo, club y categoría del sujeto con un
+ *       {@code LEFT JOIN LATERAL} que repite la regla de {@code v_publica_sanciones}: el registro del jugador
+ *       en la temporada de la sanción, el vigente primero y luego el más reciente.</li>
  * </ul>
  *
- * <p>Refs: H-27.2, RF-057, RF-058, RF-062, RF-063, RF-064, RF-065, ADR-0007
+ * <p>Refs: H-27.2, B-20.1, RF-066, RF-068, RF-057, RF-058, RF-062, RF-063, RF-064, RF-065, ADR-0007
  */
 @Repository
 class ExpedientesRepository {
@@ -112,6 +116,18 @@ class ExpedientesRepository {
               LEFT JOIN personas pe ON pe.id = s.persona_id
               LEFT JOIN equipos eq ON eq.id = s.equipo_id
               LEFT JOIN clubes cl ON cl.id = s.club_id
+              LEFT JOIN LATERAL (
+                SELECT rj.equipo_id
+                  FROM registros_jugador rj
+                 WHERE s.sujeto = 'JUGADOR' AND rj.persona_id = s.persona_id AND rj.temporada_id = s.temporada_id
+                 ORDER BY rj.estado IN ('PENDIENTE_VALIDACION', 'ACTIVO', 'SUSPENDIDO') DESC, rj.alta_en DESC,
+                          rj.creado_en DESC
+                 LIMIT 1) reg ON true
+              LEFT JOIN equipos ceq ON ceq.id = coalesce(s.equipo_id, reg.equipo_id)
+              LEFT JOIN clubes ccl ON ccl.id = coalesce(s.club_id, ceq.club_id)
+              LEFT JOIN grupos cgr ON cgr.id = ceq.grupo_id
+              LEFT JOIN categorias_temporada cct ON cct.id = cgr.categoria_temporada_id
+              LEFT JOIN categorias cca ON cca.id = cct.categoria_id
             """;
 
     private static final String COLUMNAS_SANCION = """
@@ -121,7 +137,10 @@ class ExpedientesRepository {
                    s.equipo_id, eq.nombre AS equipo_nombre, s.club_id, cl.nombre AS club_nombre,
                    s.partidos, s.partidos_cumplidos, s.puntos, s.monto, s.vigente_desde, s.vigente_hasta, s.estado,
                    x.id AS expediente_id, x.folio, ar.id AS articulo_id, ar.numero AS articulo_numero,
-                   ar.descripcion AS articulo_descripcion
+                   ar.descripcion AS articulo_descripcion, s.publicada_en,
+                   ceq.id AS contexto_equipo_id, ceq.nombre AS contexto_equipo_nombre,
+                   ccl.id AS contexto_club_id, ccl.nombre AS contexto_club_nombre,
+                   cca.id AS contexto_categoria_id, cca.nombre AS contexto_categoria_nombre
             """;
 
     private static final String VISIBLE_SANCION = """
@@ -136,6 +155,9 @@ class ExpedientesRepository {
              AND (CAST(:vigente AS boolean) IS NULL OR (s.estado = 'VIGENTE') = CAST(:vigente AS boolean))
              AND (CAST(:sujetoFiltro AS text) IS NULL OR s.sujeto = CAST(:sujetoFiltro AS siglim.sujeto_sancion))
              AND (CAST(:temporadaFiltro AS uuid) IS NULL OR s.temporada_id = CAST(:temporadaFiltro AS uuid))
+             AND (CAST(:publicada AS boolean) IS NULL OR (s.publicada_en IS NOT NULL) = CAST(:publicada AS boolean))
+             AND (CAST(:categoriaFiltro AS uuid) IS NULL OR cca.id = CAST(:categoriaFiltro AS uuid))
+             AND (CAST(:clubFiltro AS uuid) IS NULL OR ccl.id = CAST(:clubFiltro AS uuid))
             """;
 
     private final JdbcClient jdbc;
@@ -440,7 +462,52 @@ class ExpedientesRepository {
         return conAlcance(sentencia, ligaId, alcance)
                 .param("vigente", filtro.vigente(), Types.BOOLEAN)
                 .param("sujetoFiltro", filtro.sujeto() == null ? null : filtro.sujeto().name(), Types.VARCHAR)
-                .param("temporadaFiltro", filtro.temporadaId(), Types.OTHER);
+                .param("temporadaFiltro", filtro.temporadaId(), Types.OTHER)
+                .param("publicada", filtro.publicada(), Types.BOOLEAN)
+                .param("categoriaFiltro", filtro.categoriaId(), Types.OTHER)
+                .param("clubFiltro", filtro.clubId(), Types.OTHER);
+    }
+
+    /** La sanción de la liga con su contexto, sin filtrar por ámbito (para responder después de publicarla). */
+    Optional<SancionDto> buscarSancion(UUID ligaId, UUID id) {
+        return jdbc.sql(COLUMNAS_SANCION + DESDE_SANCION + " WHERE s.id = :id AND x.liga_id = :liga")
+                .param("id", id)
+                .param("liga", ligaId)
+                .query((fila, numero) -> aSancion(fila))
+                .optional();
+    }
+
+    /**
+     * Lee la sanción de la liga (por la de su expediente) y toma su candado: serializa dos publicaciones
+     * simultáneas hasta el fin de la transacción.
+     */
+    Optional<SancionBloqueada> bloquearSancion(UUID ligaId, UUID id) {
+        return jdbc.sql("""
+                        SELECT s.id, x.folio, s.tipo, s.sujeto, s.estado, s.temporada_id, s.publicada_en
+                          FROM sanciones s
+                          JOIN resoluciones rs ON rs.id = s.resolucion_id
+                          JOIN expedientes x ON x.id = rs.expediente_id
+                         WHERE s.id = :id AND x.liga_id = :liga
+                           FOR UPDATE OF s
+                        """)
+                .param("id", id)
+                .param("liga", ligaId)
+                .query((fila, numero) -> new SancionBloqueada(
+                        fila.getObject("id", UUID.class),
+                        fila.getString("folio"),
+                        TipoSancion.valueOf(fila.getString("tipo")),
+                        SujetoSancion.valueOf(fila.getString("sujeto")),
+                        EstadoSancion.valueOf(fila.getString("estado")),
+                        fila.getObject("temporada_id", UUID.class),
+                        fila.getObject("publicada_en", OffsetDateTime.class)))
+                .optional();
+    }
+
+    /** Autoriza la difusión: {@code publicable} y {@code publicada_en} en un solo paso (RF-068, ck_sanciones_publicacion). */
+    void publicarSancion(UUID id) {
+        jdbc.sql("UPDATE sanciones SET publicable = true, publicada_en = now() WHERE id = :id")
+                .param("id", id)
+                .update();
     }
 
     private static StatementSpec conAlcance(StatementSpec sentencia, UUID ligaId, AlcanceAutorizacion alcance) {
@@ -492,7 +559,16 @@ class ExpedientesRepository {
                 fila.getObject("vigente_hasta", LocalDate.class),
                 EstadoSancion.valueOf(fila.getString("estado")),
                 new FolioDto(fila.getObject("expediente_id", UUID.class), fila.getString("folio")),
-                articulo(fila));
+                articulo(fila),
+                fila.getObject("publicada_en", OffsetDateTime.class),
+                new ContextoDto(referencia(fila, "contexto_equipo"), referencia(fila, "contexto_club"),
+                        referencia(fila, "contexto_categoria")),
+                List.of());
+    }
+
+    private static ReferenciaDto referencia(ResultSet fila, String prefijo) throws SQLException {
+        UUID id = fila.getObject(prefijo + "_id", UUID.class);
+        return id == null ? null : new ReferenciaDto(id, fila.getString(prefijo + "_nombre"));
     }
 
     private static ArticuloCitadoDto articulo(ResultSet fila) throws SQLException {
@@ -512,6 +588,11 @@ class ExpedientesRepository {
     /** Expediente bloqueado para revisarlo o resolverlo. */
     record ExpedienteBloqueado(UUID id, String folio, OrigenExpediente origen, EstadoExpediente estado,
                                UUID incidenciaId, UUID temporadaId) {
+    }
+
+    /** Sanción bloqueada para publicarla, con el folio de su expediente. */
+    record SancionBloqueada(UUID id, String folio, TipoSancion tipo, SujetoSancion sujeto, EstadoSancion estado,
+                            UUID temporadaId, OffsetDateTime publicadaEn) {
     }
 
     /** Clubes y personas a los que pertenece el expediente. */

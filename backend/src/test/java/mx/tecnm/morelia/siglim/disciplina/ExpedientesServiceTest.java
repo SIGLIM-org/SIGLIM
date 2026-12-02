@@ -34,6 +34,7 @@ import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.ExpedienteBloque
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.FilaExpediente;
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.Involucrados;
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.Partes;
+import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.SancionBloqueada;
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.SancionNueva;
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.TemporadaFolio;
 import mx.tecnm.morelia.siglim.disciplina.ResolverExpedienteRequest.SancionRequest;
@@ -392,7 +393,102 @@ class ExpedientesServiceTest {
         sinEscrituras();
     }
 
+    // ── Publicación de sanciones (B-20.1) ───────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("RF-068: publicar bloquea, marca publicable y publicada_en y audita PUBLICAR_SANCION sin datos personales")
+    void publicarSancion() {
+        given(expedientes.bloquearSancion(LIGA, SANCION)).willReturn(Optional.of(sancionBloqueada(EstadoSancion.VIGENTE,
+                null)));
+        given(expedientes.buscarSancion(LIGA, SANCION)).willReturn(Optional.of(sancion(EstadoSancion.VIGENTE,
+                OffsetDateTime.parse("2035-09-10T12:00:00-06:00"))));
+        given(autorizacion.permite(ExpedientesService.PUBLICAR, ObjetivoAutorizacion.deLiga())).willReturn(true);
+
+        SancionDto publicada = servicio.publicarSancion(SANCION);
+
+        InOrder orden = Mockito.inOrder(autorizacion, expedientes, auditoria);
+        orden.verify(autorizacion).exigir(ExpedientesService.PUBLICAR, ObjetivoAutorizacion.deLiga());
+        orden.verify(expedientes).bloquearSancion(LIGA, SANCION);
+        orden.verify(expedientes).publicarSancion(SANCION);
+        orden.verify(auditoria).registrar(any());
+        assertThat(publicada.acciones()).as("ya publicada: sin PUBLICAR").isEmpty();
+
+        EventoAuditoria evento = auditada();
+        assertThat(evento.modulo()).isEqualTo("M-09");
+        assertThat(evento.accion()).isEqualTo("PUBLICAR_SANCION");
+        assertThat(evento.entidad()).isEqualTo("sanciones");
+        assertThat(evento.entidadId()).isEqualTo(SANCION.toString());
+        assertThat(evento.motivo()).isEqualTo(ExpedientesService.MOTIVO_PUBLICACION);
+        assertThat(evento.detalle()).containsExactlyInAnyOrderEntriesOf(Map.of("folio", "EXP-2035-0001",
+                        "tipo", "SUSPENSION_PARTIDOS", "sujeto", "JUGADOR", "temporadaId", TEMPORADA.toString()))
+                .doesNotContainKeys("nombre", "curp", "monto", "persona", "personaId");
+    }
+
+    @Test
+    @DisplayName("VAL-015 · RF-068: sin PUBLICAR 403 sin leer → inexistente 404 → no VIGENTE 409 → ya publicada 409")
+    void publicarSancionErrores() {
+        willThrow(Autorizacion.sinPermiso()).given(autorizacion).exigir(ExpedientesService.PUBLICAR,
+                ObjetivoAutorizacion.deLiga());
+        esperarError(() -> servicio.publicarSancion(SANCION), "VAL-015", HttpStatus.FORBIDDEN);
+        verify(expedientes, never()).bloquearSancion(any(), any());
+
+        Mockito.reset(autorizacion);
+        given(expedientes.bloquearSancion(LIGA, SANCION)).willReturn(Optional.empty());
+        assertThatThrownBy(() -> servicio.publicarSancion(SANCION)).isInstanceOf(RecursoNoEncontradoException.class);
+
+        given(expedientes.bloquearSancion(LIGA, SANCION)).willReturn(Optional.of(sancionBloqueada(EstadoSancion.CUMPLIDA,
+                OffsetDateTime.parse("2035-09-10T12:00:00-06:00"))));
+        assertThatThrownBy(() -> servicio.publicarSancion(SANCION)).isInstanceOfSatisfying(ReglaNegocioException.class,
+                error -> {
+                    assertThat(error.codigo()).isEqualTo("RF-068");
+                    assertThat(error.estado()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(error.getMessage()).isEqualTo("Solo se publican sanciones vigentes.");
+                });
+
+        given(expedientes.bloquearSancion(LIGA, SANCION)).willReturn(Optional.of(sancionBloqueada(EstadoSancion.VIGENTE,
+                OffsetDateTime.parse("2035-09-10T12:00:00-06:00"))));
+        assertThatThrownBy(() -> servicio.publicarSancion(SANCION)).isInstanceOfSatisfying(ReglaNegocioException.class,
+                error -> {
+                    assertThat(error.codigo()).isEqualTo("RF-068");
+                    assertThat(error.estado()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(error.getMessage()).isEqualTo("La sanción ya está publicada.");
+                });
+        verify(expedientes, never()).publicarSancion(any());
+        verifyNoInteractions(auditoria);
+    }
+
+    @Test
+    @DisplayName("RF-068: PUBLICAR aparece solo en una sanción vigente sin publicar y con el permiso")
+    void accionesDeLaSancion() {
+        given(autorizacion.alcance(ExpedientesService.CONSULTAR)).willReturn(new AlcanceAutorizacion(true, Set.of(), false));
+        FiltroSanciones filtro = new FiltroSanciones(null, null, null, 0, 20);
+        given(expedientes.listarSanciones(LIGA, filtro, new AlcanceAutorizacion(true, Set.of(), false))).willReturn(List.of(
+                sancion(EstadoSancion.VIGENTE, null),
+                sancion(EstadoSancion.VIGENTE, OffsetDateTime.parse("2035-09-10T12:00:00-06:00")),
+                sancion(EstadoSancion.CUMPLIDA, null)));
+
+        assertThat(servicio.listarSanciones(filtro).contenido()).extracting(SancionDto::acciones)
+                .as("sin PUBLICAR no hay acciones").containsOnly(List.of());
+
+        given(autorizacion.permite(ExpedientesService.PUBLICAR, ObjetivoAutorizacion.deLiga())).willReturn(true);
+        assertThat(servicio.listarSanciones(filtro).contenido()).extracting(SancionDto::acciones)
+                .containsExactly(List.of(AccionSancion.PUBLICAR), List.of(), List.of());
+    }
+
     // ── Apoyo ───────────────────────────────────────────────────────────────────────────────────
+
+    private static SancionBloqueada sancionBloqueada(EstadoSancion estado, OffsetDateTime publicadaEn) {
+        return new SancionBloqueada(SANCION, "EXP-2035-0001", TipoSancion.SUSPENSION_PARTIDOS, SujetoSancion.JUGADOR,
+                estado, TEMPORADA, publicadaEn);
+    }
+
+    private static SancionDto sancion(EstadoSancion estado, OffsetDateTime publicadaEn) {
+        return new SancionDto(SANCION, TipoSancion.SUSPENSION_PARTIDOS, SujetoSancion.JUGADOR,
+                EfectoSancion.HACIA_ADELANTE, new ReferenciaDto(JUGADOR, "Miguel Pantoja"), null, null, 2, 0, null, null,
+                LocalDate.of(2035, 9, 9), null, estado, new ExpedienteDto.FolioDto(EXPEDIENTE, "EXP-2035-0001"), null,
+                publicadaEn, new SancionDto.ContextoDto(new ReferenciaDto(EQUIPO, "Halcones"), new ReferenciaDto(CLUB,
+                "Club Halcones"), null), List.of());
+    }
 
     private void resolverCon(SancionRequest sancion) {
         servicio.resolver(EXPEDIENTE, new ResolverExpedienteRequest(ARTICULO, FUNDAMENTOS, false, List.of(sancion)));

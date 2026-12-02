@@ -24,6 +24,8 @@ import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.ExpedienteBloque
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.FilaExpediente;
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.Involucrados;
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.Partes;
+import mx.tecnm.morelia.siglim.disciplina.ExpedienteDto.ResolucionDto;
+import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.SancionBloqueada;
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.SancionNueva;
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.TemporadaFolio;
 import mx.tecnm.morelia.siglim.disciplina.ResolverExpedienteRequest.SancionRequest;
@@ -39,7 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *   <li><b>Permisos (ADR-0007).</b> Consultar con {@code disciplina.expediente:CONSULTAR} en el ámbito del
  *       expediente (sus partes: involucrados y sujetos sancionados); abrir manualmente, revisar y resolver con
- *       {@code disciplina.expediente:RESOLVER} sobre la liga.</li>
+ *       {@code disciplina.expediente:RESOLVER} sobre la liga; publicar una sanción con
+ *       {@code disciplina.sancion:PUBLICAR} sobre la liga (RF-068, DEC-288).</li>
  *   <li><b>Estados (ERS §4.3.4, RF-062).</b> {@code ABIERTO → EN_REVISION → RESUELTO}, validados aquí
  *       ({@code 409 RF-062}) y por {@code tg_expedientes_estado}; cada cambio lleva un motivo fijo que el
  *       trigger guarda en el historial (RN-021).</li>
@@ -63,10 +66,11 @@ import org.springframework.transaction.annotation.Transactional;
  *       efecto retroactivo (RF-131) y la pérdida del partido (RF-052, H-28) no se aplican aquí: la sanción
  *       queda registrada y vigente para cuando entren esas historias.</li>
  *   <li><b>Auditoría (RF-093).</b> {@code ABRIR_EXPEDIENTE} (manual), {@code INICIAR_REVISION_EXPEDIENTE} y
- *       {@code RESOLVER_EXPEDIENTE}, sin fundamentos, descripciones ni datos personales.</li>
+ *       {@code RESOLVER_EXPEDIENTE}, sin fundamentos, descripciones ni datos personales; {@code PUBLICAR_SANCION}
+ *       (entidad {@code sanciones}) con folio, tipo, sujeto y temporada, sin nombres, CURP ni monto.</li>
  * </ul>
  *
- * <p>Refs: H-27.2, RF-057, RF-058, RF-060, RF-062, RF-063, RF-064, RF-065, RF-093, RN-021, RN-057, VAL-012,
+ * <p>Refs: H-27.2, B-20.1, RF-066, RF-068, RF-057, RF-058, RF-060, RF-062, RF-063, RF-064, RF-065, RF-093, RN-021, RN-057, VAL-012,
  * VAL-013, VAL-015, VAL-024, ADR-0007
  */
 @Service
@@ -74,6 +78,8 @@ public class ExpedientesService {
 
     static final String CONSULTAR = "disciplina.expediente:CONSULTAR";
     static final String RESOLVER = "disciplina.expediente:RESOLVER";
+    static final String PUBLICAR = "disciplina.sancion:PUBLICAR";
+    static final String MOTIVO_PUBLICACION = "Difusión de la sanción autorizada por la Comisión Disciplinaria";
     static final String MOTIVO_MANUAL = "Expediente abierto manualmente por la Comisión Disciplinaria";
     static final String MOTIVO_REVISION = "Revisión iniciada por la Comisión Disciplinaria";
     static final String MOTIVO_RESOLUCION = "Expediente resuelto por la Comisión Disciplinaria";
@@ -81,6 +87,7 @@ public class ExpedientesService {
 
     private static final String MODULO = "M-09";
     private static final String ENTIDAD = "expedientes";
+    private static final String ENTIDAD_SANCION = "sanciones";
     private static final ZoneId ZONA_DE_NEGOCIO = ZoneId.of("America/Mexico_City");
     private static final int DESCRIPCION_MINIMA = 10;
     private static final int DESCRIPCION_MAXIMA = 2000;
@@ -134,13 +141,46 @@ public class ExpedientesService {
         return detalle(fila);
     }
 
-    /** Sanciones del ámbito de la sesión, vigentes o no (RF-063, RF-064). */
+    /**
+     * Sanciones del ámbito de la sesión, vigentes o no (RF-063, RF-064); con {@code vigente=true} es la lista
+     * de castigados de todos los sujetos (RF-066, DEC-288). Cada sanción trae su contexto y sus acciones.
+     */
     @Transactional(readOnly = true)
     public Pagina<SancionDto> listarSanciones(FiltroSanciones filtro) {
         AlcanceAutorizacion alcance = autorizacion.alcance(CONSULTAR);
         filtro.validar();
-        return Pagina.de(expedientes.listarSanciones(ligaId, filtro, alcance), filtro.pagina(), filtro.tamano(),
-                expedientes.contarSanciones(ligaId, filtro, alcance));
+        boolean puedePublicar = puedePublicar();
+        return Pagina.de(expedientes.listarSanciones(ligaId, filtro, alcance).stream()
+                        .map(sancion -> conAcciones(sancion, puedePublicar)).toList(),
+                filtro.pagina(), filtro.tamano(), expedientes.contarSanciones(ligaId, filtro, alcance));
+    }
+
+    /**
+     * Autoriza la difusión de una sanción en el portal: publicar y autorizar son un solo paso
+     * ({@code publicable} y {@code publicada_en}, RF-068, DEC-288). Una vez publicada no se retira
+     * [PROPUESTA]. Orden: sin {@code PUBLICAR} ({@code 403 VAL-015}) → inexistente o de otra liga
+     * ({@code 404}) → no {@code VIGENTE} ({@code 409 RF-068}) → ya publicada ({@code 409 RF-068}).
+     */
+    @Transactional
+    public SancionDto publicarSancion(UUID id) {
+        autorizacion.exigir(PUBLICAR, ObjetivoAutorizacion.deLiga());
+        SancionBloqueada sancion = expedientes.bloquearSancion(ligaId, id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Sanción " + id));
+        if (sancion.estado() != EstadoSancion.VIGENTE) {
+            throw ReglaNegocioException.conflicto("RF-068", "Solo se publican sanciones vigentes.");
+        }
+        if (sancion.publicadaEn() != null) {
+            throw ReglaNegocioException.conflicto("RF-068", "La sanción ya está publicada.");
+        }
+        expedientes.publicarSancion(id);
+        Map<String, Object> detalle = new LinkedHashMap<>();
+        detalle.put("folio", sancion.folio());
+        detalle.put("tipo", sancion.tipo().name());
+        detalle.put("sujeto", sancion.sujeto().name());
+        detalle.put("temporadaId", sancion.temporadaId().toString());
+        auditoria.registrar(new EventoAuditoria(ligaId, MODULO, "PUBLICAR_SANCION", ENTIDAD_SANCION, id.toString(),
+                MOTIVO_PUBLICACION, detalle));
+        return conAcciones(expedientes.buscarSancion(ligaId, id).orElseThrow(), puedePublicar());
     }
 
     // ── Operaciones ─────────────────────────────────────────────────────────────────────────────
@@ -424,10 +464,25 @@ public class ExpedientesService {
             acciones.add(fila.estado() == EstadoExpediente.ABIERTO
                     ? AccionExpediente.INICIAR_REVISION : AccionExpediente.RESOLVER);
         }
+        boolean puedePublicar = puedePublicar();
+        List<ResolucionDto> resoluciones = expedientes.resoluciones(fila.id()).stream()
+                .map(r -> new ResolucionDto(r.id(), r.instancia(), r.articulo(), r.fundamentos(), r.sinSancion(),
+                        r.resueltaEn(), r.sanciones().stream().map(s -> conAcciones(s, puedePublicar)).toList()))
+                .toList();
         return new ExpedienteDto(fila.id(), fila.folio(), fila.origen(), fila.estado(), fila.descripcion(),
                 fila.abiertoEn(), fila.temporada(), fila.incidencia(), fila.partido(),
                 expedientes.involucradosDe(List.of(fila.id())).getOrDefault(fila.id(), List.of()),
-                expedientes.resoluciones(fila.id()), List.copyOf(acciones));
+                resoluciones, List.copyOf(acciones));
+    }
+
+    private boolean puedePublicar() {
+        return autorizacion.permite(PUBLICAR, ObjetivoAutorizacion.deLiga());
+    }
+
+    /** {@link AccionSancion#PUBLICAR} solo para una sanción {@code VIGENTE} sin publicar y con el permiso. */
+    private static SancionDto conAcciones(SancionDto sancion, boolean puedePublicar) {
+        boolean publicable = puedePublicar && sancion.estado() == EstadoSancion.VIGENTE && sancion.publicadaEn() == null;
+        return sancion.conAcciones(publicable ? List.of(AccionSancion.PUBLICAR) : List.of());
     }
 
     private static Map<String, Object> sancionAuditada(UUID id, SancionNueva sancion) {
