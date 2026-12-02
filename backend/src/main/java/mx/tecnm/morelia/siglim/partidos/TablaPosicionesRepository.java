@@ -48,6 +48,15 @@ class TablaPosicionesRepository {
         this.jdbc = jdbc;
     }
 
+    /** Grupo de la liga con su temporada y categoría, sin filtro de ámbito (foto de RF-051). */
+    Optional<GrupoTabla> buscarEnLiga(UUID ligaId, UUID grupoId) {
+        return jdbc.sql(GRUPO)
+                .param("grupo", grupoId)
+                .param("liga", ligaId)
+                .query(TablaPosicionesRepository::aGrupo)
+                .optional();
+    }
+
     /** Grupo de la liga con su temporada y categoría, si es visible con ese alcance. */
     Optional<GrupoTabla> buscarVisible(UUID ligaId, UUID grupoId, AlcanceAutorizacion alcance) {
         return jdbc.sql(GRUPO + """

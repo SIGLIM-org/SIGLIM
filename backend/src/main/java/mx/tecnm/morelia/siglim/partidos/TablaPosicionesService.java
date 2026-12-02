@@ -41,7 +41,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       {@code partidos.partido:CONSULTAR} acotado por su ámbito (ADR-0007); un grupo fuera de alcance
  *       o de otra liga responde {@code 404}. Las filas son las de {@code calcular_tabla()} con la
  *       versión vigente de los parámetros, que viaja en la respuesta con {@code esDemo} para rotular
- *       «No oficial» los valores de demostración (DEC-65, DEC-72). La tabla no se guarda.</li>
+ *       «No oficial» los valores de demostración (DEC-65, DEC-72). La tabla vigente no se guarda;
+ *       la foto de cada jornada cerrada vive en {@link TablaHistorialService} (RF-051).</li>
  *   <li><b>Desempates (RF-050, VAL-011, RN-023).</b> El orden y la posición son siempre los de la
  *       función, que aplica los criterios configurados y nunca el nombre del equipo; un empate total
  *       comparte posición. Cada fila trae {@code definidoPor}, el criterio que la separó de los
@@ -92,6 +93,21 @@ public class TablaPosicionesService {
         GrupoTabla grupo = tablas.buscarVisible(ligaId, grupoId, alcance)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Grupo " + grupoId));
         return armar(grupo);
+    }
+
+    /**
+     * Tabla calculada de un grupo de la liga sin autorización: la foto de RF-051 la genera el sistema
+     * al cerrar la jornada, dentro de la transacción de la aprobación de la cédula (ADR-0006).
+     */
+    TablaPosicionesDto tablaParaHistorial(UUID grupoId) {
+        GrupoTabla grupo = tablas.buscarEnLiga(ligaId, grupoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Grupo " + grupoId));
+        return armar(grupo);
+    }
+
+    /** Si el grupo cae en el ámbito ya calculado de {@code partidos.partido:CONSULTAR}. */
+    boolean grupoVisible(UUID grupoId, AlcanceAutorizacion alcance) {
+        return tablas.buscarVisible(ligaId, grupoId, alcance).isPresent();
     }
 
     /**
