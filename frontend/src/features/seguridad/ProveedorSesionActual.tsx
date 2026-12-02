@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useLocation, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { CircleAlert, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { useYo } from '@/features/seguridad/api'
@@ -38,12 +38,12 @@ export function useSesionActual(): ContextoSesion {
 /**
  * Carga `GET /api/v1/yo` antes de mostrar la aplicación interna (H-01.3).
  * Si el backend responde 401, cierra la sesión de Supabase y vuelve a `/login`
- * conservando el destino interno. Otros errores se muestran con reintento.
+ * con el aviso de sesión vencida, sin ruta de regreso: quien entre después va a
+ * `/app` (DEF-11, DEC-275). Otros errores se muestran con reintento.
  */
 export function ProveedorSesionActual({ children }: Props) {
   const { data: yo, error, isPending, refetch } = useYo()
   const navegar = useNavigate()
-  const ubicacion = useLocation()
   const clienteConsultas = useQueryClient()
   const redirigiendo = useRef(false)
   // Se decide por el código del problema, no por el estado HTTP (ApiError, convenciones §3).
@@ -60,10 +60,10 @@ export function ProveedorSesionActual({ children }: Props) {
       clienteConsultas.clear()
       navegar('/login', {
         replace: true,
-        state: { desde: ubicacion.pathname, sesionExpirada: true },
+        state: { sesionExpirada: true },
       })
     })
-  }, [clienteConsultas, navegar, sesionVencida, ubicacion.pathname])
+  }, [clienteConsultas, navegar, sesionVencida])
 
   if (sesionVencida) {
     return (

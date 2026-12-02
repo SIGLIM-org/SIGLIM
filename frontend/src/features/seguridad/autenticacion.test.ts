@@ -16,6 +16,22 @@ describe('autenticacion', () => {
     expect(destinoSeguro('/\\malicioso.example')).toBe('/app')
   })
 
+  it('DEF-11: la ruta de regreso solo acepta /app y sus subrutas', () => {
+    expect(destinoSeguro('/app')).toBe('/app')
+    expect(destinoSeguro('/app/programacion/designaciones?semana=2')).toBe(
+      '/app/programacion/designaciones?semana=2',
+    )
+    expect(destinoSeguro('/app?pestana=avisos')).toBe('/app?pestana=avisos')
+    expect(destinoSeguro('//evil.com')).toBe('/app')
+    expect(destinoSeguro('https://x')).toBe('/app')
+    expect(destinoSeguro('javascript:alert(1)')).toBe('/app')
+    expect(destinoSeguro('/otra')).toBe('/app')
+    expect(destinoSeguro('/apple')).toBe('/app')
+    expect(destinoSeguro('/login')).toBe('/app')
+    expect(destinoSeguro('')).toBe('/app')
+    expect(destinoSeguro(42)).toBe('/app')
+  })
+
   it('H-01.2: valida el formato del correo antes de llamar a Supabase', () => {
     expect(correoValido('ana@ejemplo.mx')).toBe(true)
     expect(correoValido(' ana@ejemplo.mx ')).toBe(true)
