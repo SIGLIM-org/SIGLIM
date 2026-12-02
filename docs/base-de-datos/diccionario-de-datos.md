@@ -1,7 +1,7 @@
 # Diccionario de datos
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 2.19 · 1 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
+Versión 2.20 · 1 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 
 > [!NOTE]
 > Este diccionario describe la migración
@@ -36,6 +36,7 @@ Versión 2.19 · 1 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alinead
 | 2.17 | 30 de noviembre de 2026 | Migración `20261130100000_folio_expedientes.sql` (H-27.1, RF-057): función `SECURITY DEFINER` `siguiente_consecutivo_expediente(uuid, text)`, ejecutable solo por `siglim_app`, que toma un candado de transacción por liga y prefijo y devuelve el siguiente consecutivo numérico de los folios de expediente de la liga, para que la apertura automática al aprobar la cédula numere el folio (`UNIQUE (liga_id, folio)`) aunque la sesión que aprueba (el árbitro, ámbito `PROPIO`) no vea los expedientes por RLS. Solo devuelve el número, sin datos (RNF-012). Sin cambios en tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_funciones.sql`. |
 | 2.18 | 30 de noviembre de 2026 | Migración `20261130150000_vista_publica_estructura.sql` (H-19.1, RF-089, DEC-247): vista `v_publica_estructura`, una fila por grupo de cada temporada que no está en `CONFIGURACION` (las categorías sin grupos, con grupo `NULL`), con el orden y el tipo de la categoría y `parametros_demo` (`es_demo` de la versión vigente de `parametros_temporada`, la mayor; `true` sin versión). Sin `security_invoker`, como las demás vistas públicas; `SELECT` para `siglim_publico` y `siglim_app`, sin `INSERT` ni `UPDATE`. Sin datos personales (RNF-012). Sin cambios en tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_portal.sql`. |
 | 2.19 | 1 de diciembre de 2026 | Migración `20261201090000_encolar_correos_aviso.sql` (B-32.1, DEC-267): función `SECURITY DEFINER` `encolar_correos_aviso(uuid[], varchar, text)`, ejecutable solo por `siglim_app`, que encola en `correos_salientes` el correo de los avisos creados en la misma transacción para perfiles activos con correo, aunque RLS no los muestre, sin devolver los correos (RNF-012). No cambia tablas, políticas ni datos. |
+| 2.20 | 1 de diciembre de 2026 | Migración `20261201150000_estadisticas_jugador.sql` (B-17.1, DEC-272, DEC-273): vista `v_estadisticas_jugador` con `security_invoker` (partidos, goles, autogoles y tarjetas por jugador y equipo desde las cédulas aprobadas; solo `siglim_app`) y vista pública `v_publica_estadisticas_jugador` (solo temporadas publicadas y jugadores con consentimiento no revocado de `DIFUSION`; nombre y primer apellido, sin identificadores). No cambia tablas, políticas ni datos. |
 
 ## 1. Propósito y alcance
 
@@ -1983,12 +1984,19 @@ abrir el resto del historial del club de origen. El servicio decide si el movimi
 (mismo club) o transferencia (otro club), consulta `parametros_vigentes(temporada).permite_cambio_club`
 (RF-111) y el trigger repite las reglas como última garantía.
 
+### Vista interna de estadísticas de jugador
+
+| Vista | Propósito | Columnas |
+| --- | --- | --- |
+| `v_estadisticas_jugador` | `security_invoker`: partidos jugados (titular, o suplente que entró), goles, autogoles y tarjetas por jugador y equipo de la alineación en cada grupo, desde las cédulas `APROBADA` de partidos `FINALIZADO` de la fase regular; aplica la RLS de quien consulta. Solo `siglim_app` (B-17.1, RF-054, DEC-272). | liga_id, temporada_id, grupo_id, equipo_id, equipo, registro_jugador_id, persona_id, nombre, apellido_paterno, apellido_materno, partidos, goles, autogoles, tarjetas_amarillas, tarjetas_rojas |
+
 ## 8. Vistas del portal público
 
 | Vista | Propósito | Columnas |
 | --- | --- | --- |
 | `v_publica_comunicados` | Comunicados aprobados por el Presidente (RF-086, P-09). | comunicado_id, liga_id, titulo, cuerpo, publicado_en |
 | `v_publica_equipos` | Equipos de temporadas activas o cerradas (RF-088). | equipo_id, liga_id, temporada_id, temporada, categoria_id, categoria, grupo_id, grupo, equipo, club, estado |
+| `v_publica_estadisticas_jugador` | Partidos, goles, autogoles y tarjetas de los jugadores con consentimiento no revocado de la finalidad DIFUSION, en temporadas publicadas (RF-054, RF-145, DEC-273). Calcula igual que `v_estadisticas_jugador`, escrita en línea porque `siglim_publico` no lee las tablas base. | liga_id, temporada_id, grupo_id, equipo_id, equipo, jugador (nombre y primer apellido), partidos, goles, autogoles, tarjetas_amarillas, tarjetas_rojas |
 | `v_publica_estructura` | Estructura publicada de la temporada: temporadas `ACTIVA` o `CERRADA`, sus categorías con su orden, sus grupos y si los parámetros vigentes son de demostración (RF-089, DEC-247). Una fila por grupo; una categoría sin grupos aparece con grupo `NULL`. `parametros_demo` replica la regla de `parametros_vigentes()` en línea porque `siglim_publico` no ejecuta esa función. Versión 2.18. | temporada_id, liga_id, temporada, fecha_inicio, fecha_fin, temporada_estado, categoria_id, categoria, categoria_orden, categoria_tipo, grupo_id, grupo, parametros_demo |
 | `v_publica_programacion` | Programación de jornadas PUBLICADAS (RF-082, RF-085, RF-089). | partido_id, liga_id, temporada_id, temporada, categoria_id, categoria, grupo_id, grupo, jornada_id, jornada, es_fase_final, inicio, equipo_local_id, equipo_local, equipo_visitante_id, equipo_visitante, cancha, sede, estado |
 | `v_publica_resultados` | Resultados oficiales vigentes; se publican al aprobarse la cédula (RF-083, RF-125, DEC-21). | partido_id, liga_id, temporada_id, categoria_id, categoria, grupo_id, grupo, jornada, es_fase_final, inicio, equipo_local_id, equipo_local, equipo_visitante_id, equipo_visitante, goles_local, goles_visitante, penales_local, penales_visitante, por_default, version_resultado, origen, oficial_desde |
@@ -2262,7 +2270,7 @@ comprueban que las tablas inmutables no se vacían con `TRUNCATE`, directo ni po
 comprueba que `perfil_activo` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que distingue un
 perfil activo, uno desactivado y uno inexistente aunque RLS no los muestre, y desde la 2.17 que
 `siguiente_consecutivo_expediente` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que da el
-consecutivo por liga y prefijo aunque RLS oculte los expedientes. Desde la 2.19 `prueba_funciones.sql` también comprueba que `encolar_correos_aviso` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que encola solo los avisos de la transacción con perfil activo y correo, una sola vez, aunque RLS oculte el perfil. Desde la 2.18 `prueba_portal.sql`
+consecutivo por liga y prefijo aunque RLS oculte los expedientes. Desde la 2.20 `prueba_portal.sql` también comprueba que `v_estadisticas_jugador` cuenta partido, gol y roja de la cédula aprobada y respeta la RLS por club, que `v_publica_estadisticas_jugador` solo publica a quien tiene consentimiento no revocado de `DIFUSION`, con las mismas cifras y sin identificadores, y los privilegios de las dos vistas. Desde la 2.19 `prueba_funciones.sql` también comprueba que `encolar_correos_aviso` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que encola solo los avisos de la transacción con perfil activo y correo, una sola vez, aunque RLS oculte el perfil. Desde la 2.18 `prueba_portal.sql`
 comprueba que `siglim_publico` lee `v_publica_estructura`, que una temporada en `CONFIGURACION` no
 aparece, que `parametros_demo` sigue a la versión vigente y que ese rol sigue sin leer `temporadas`,
 `grupos`, `categorias_temporada` ni `parametros_temporada`. Se ejecutan con

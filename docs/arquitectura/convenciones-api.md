@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.45 · 1 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.46 · 1 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -93,7 +93,8 @@ Versión 5.45 · 1 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.42 | 30 de noviembre de 2026 | B-10.1: §6.5 «Historial de designaciones»: `GET /arbitros/{id}/designaciones?vigente=&desde=&hasta=&pagina=&tamano=` y `GET /partidos/{id}/designaciones?vigente=&pagina=&tamano=` (RF-024, DEC-260 a DEC-262), con la envoltura de paginación, `Cache-Control: no-store`, designaciones vigentes y sin vigencia de partidos en cualquier estado por `designadoEn` descendente, el árbitro con nombre según la política de personas (DEC-78) y el partido con su jornada; ámbito `LIGA` todo, `CLUB` los árbitros de sus clubes y `PROPIO` el árbitro titular, y sin ámbito `LIGA` solo jornadas `PUBLICADO` **[PROPUESTA]**; orden de errores `400 VALIDACION` → `403 VAL-015` → `404` sin distinguir inexistente de fuera de ámbito, y `404` para un partido sin designaciones visibles **[PROPUESTA]**. `GET /designaciones?jornadaId=` no cambia y ya no anuncia el filtro `arbitroId`. |
 | 5.43 | 30 de noviembre de 2026 | B-28.1: §6.12 con el contrato de `GET /reportes/{rep}` para REP-001 a REP-014 (DEC-243): rutas, filtros por reporte, respuesta tabular común, exportación a Excel y PDF por `Accept` (DEC-242), ámbito de club por reporte y datos personales (DEC-244), límites de página y de exportación (DEC-245) y orden de errores. |
 | 5.44 | 1 de diciembre de 2026 | H-18.1: §6.8 «Tabla de posiciones interna y sorteo»: `GET /grupos/{id}/tabla` (filas de `calcular_tabla` con expulsiones, `definidoPor` por fila, `indicadores.efectividad` aparte como indicador calculado, `parametros` con `version`, `esDemo` y `admiteSorteo`, y `empatesPendientes`; ámbito `LIGA`, `CLUB` y `PROPIO` como el reporte de tabla **[PROPUESTA]**) y `POST /grupos/{id}/sorteos` (`{ equipos, motivo }` con todos los equipos de un empate pendiente; `201` con la tabla resuelta; `400 VALIDACION`, `400 RN-021`, `409 VAL-011`, `409 RF-050`; auditoría `REGISTRAR_SORTEO`). |
-| 5.45 | 1 de diciembre de 2026 | B-16.1: §6.8 «Foto de la tabla por jornada»: al cerrarse una jornada —todos sus partidos `FINALIZADO` o `CANCELADO` y al menos uno finalizado **[PROPUESTA]**— el oyente de `CedulaAprobada` guarda en `tabla_historial` la misma tabla de `GET /grupos/{id}/tabla`, en la transacción de la aprobación, con la jornada bloqueada y una sola foto (`UNIQUE (jornada_id)`, `ON CONFLICT DO NOTHING`); auditoría `GUARDAR_TABLA_HISTORIAL`. `GET /jornadas/{id}/tabla` (`partidos.partido:CONSULTAR`, mismo ámbito que la tabla vigente) devuelve `{ jornada, generadaEn, tabla }`, con `404` fuera de ámbito o de otra liga y `409 RF-051` si la jornada todavía no cerró. La foto no cambia al corregir un resultado (RF-051, RF-052, RN-022). |
+| 5.45 | 1 de diciembre de 2026 | B-17.1: §6.8 «Estadísticas de jugador»: `GET /grupos/{id}/estadisticas-jugador?pagina=&tamano=` (`partidos.partido:CONSULTAR`; grupo visible como en la tabla; filas acotadas al ámbito; envoltura de paginación, `no-store`; orden `400` → `403` → `404`) con partidos, goles, autogoles y tarjetas por jugador y equipo desde las cédulas aprobadas (DEC-272); §8 `GET /publico/grupos/{id}/estadisticas-jugador` solo con los jugadores con consentimiento de difusión, nombre y primer apellido (RF-145, DEC-273). |
+| 5.46 | 1 de diciembre de 2026 | B-16.1: §6.8 «Foto de la tabla por jornada»: al cerrarse una jornada —todos sus partidos `FINALIZADO` o `CANCELADO` y al menos uno finalizado **[PROPUESTA]**— el oyente de `CedulaAprobada` guarda en `tabla_historial` la misma tabla de `GET /grupos/{id}/tabla`, en la transacción de la aprobación, con la jornada bloqueada y una sola foto (`UNIQUE (jornada_id)`, `ON CONFLICT DO NOTHING`); auditoría `GUARDAR_TABLA_HISTORIAL`. `GET /jornadas/{id}/tabla` (`partidos.partido:CONSULTAR`, mismo ámbito que la tabla vigente) devuelve `{ jornada, generadaEn, tabla }`, con `404` fuera de ámbito o de otra liga y `409 RF-051` si la jornada todavía no cerró. La foto no cambia al corregir un resultado (RF-051, RF-052, RN-022). |
 
 ## Índice
 
@@ -2691,7 +2692,7 @@ a la vez; el resultado queda en `BORRADOR` para que el Programador lo revise.
 | `GET /grupos/{id}/tabla` | Tabla calculada con `calcular_tabla` y la versión de parámetros usada | `partidos.partido:CONSULTAR` | RF-049, RF-050, RF-053 | N |
 | `GET /jornadas/{id}/tabla` | Foto de la tabla guardada al cerrar la jornada (detalle abajo) | `partidos.partido:CONSULTAR` | RF-051 | B |
 | `POST /grupos/{id}/sorteos` | Registrar sorteo de desempate | `partidos.sorteo:REGISTRAR` | RF-050 | N |
-| `GET /grupos/{id}/estadisticas-jugador` | Goles, tarjetas y participaciones | `partidos.partido:CONSULTAR` | RF-054 | B |
+| `GET /grupos/{id}/estadisticas-jugador` | Partidos, goles, autogoles y tarjetas por jugador desde las cédulas aprobadas (detalle abajo) | `partidos.partido:CONSULTAR` | RF-054 | B |
 
 No existe un endpoint para escribir un resultado oficial: lo crea la aprobación de la cédula o una
 resolución disciplinaria (RF-048, VAL-010).
@@ -3167,6 +3168,32 @@ Orden de errores:
 | Sin el permiso | `403 VAL-015` |
 | Jornada inexistente, de otra liga o de un grupo fuera de ámbito | `404 NO_ENCONTRADO` (VAL-024) |
 | La jornada todavía no cerró y no tiene foto | `409 RF-051` con la explicación de cuándo se guarda |
+
+#### Estadísticas de jugador (B-17.1, RF-054, RF-055, DEC-272)
+
+Se calculan en cada consulta con la vista `v_estadisticas_jugador` (migración
+`20261201150000_estadisticas_jugador.sql`), desde las cédulas `APROBADA` de partidos `FINALIZADO` de la
+fase regular del grupo, el mismo alcance que la tabla. Por jugador (registro) y equipo de su alineación
+**[PROPUESTA]**: `partidos` cuenta las cédulas en que fue titular o entró en una sustitución (el suplente que
+no entró ni tuvo eventos no aparece); `goles` son los `GOL` y los `AUTOGOL` van aparte en `autogoles`;
+`tarjetasAmarillas` y `tarjetasRojas`. Son indicadores calculados, no dato oficial de la tabla (RF-055).
+
+**`GET /grupos/{id}/estadisticas-jugador?pagina=&tamano=`** (`partidos.partido:CONSULTAR`). El grupo se ve con
+la regla de la tabla (`404 NO_ENCONTRADO` si no existe, es de otra liga o queda fuera del ámbito) y las filas se
+acotan además al ámbito, en el `WHERE` y en `totalElementos` (ADR-0007): `LIGA`, todos; `CLUB`, los jugadores
+alineados con equipos de sus clubes; `PROPIO`, la persona de la sesión o un menor bajo su tutela. La vista tiene
+`security_invoker`, así que la RLS de `registros_jugador` y `personas` repite esa barrera (RNF-012). Envoltura
+de paginación (§4, `tamano` de 1 a 100, 20 por defecto) y `Cache-Control: no-store`. Orden: más goles, más
+partidos y, solo para presentar los iguales, el nombre. Errores en orden: página o tamaño fuera de rango
+`400 VALIDACION` → sin el permiso `403 VAL-015` → `404`.
+
+```json
+{ "contenido": [
+    { "registroJugadorId": "…", "personaId": "…", "jugador": "Ana Halcón Prueba",
+      "equipo": { "id": "…", "nombre": "Halcones" },
+      "partidos": 3, "goles": 4, "autogoles": 0, "tarjetasAmarillas": 1, "tarjetasRojas": 0 } ],
+  "pagina": 0, "tamano": 20, "totalElementos": 1, "totalPaginas": 1 }
+```
 
 ### 6.9 M-09 Disciplina
 
@@ -3770,6 +3797,7 @@ publicado (RF-056, VAL-014).
 | `GET /publico/comunicados` | `v_publica_comunicados` | paginación | RF-086 | B |
 | `GET /publico/sanciones` | `v_publica_sanciones` | `categoriaId`, `vigente` | RF-087 | B |
 | `GET /publico/equipos` | `v_publica_equipos` | `categoriaId`, `grupoId`, `q` | RF-088 | B |
+| `GET /publico/grupos/{id}/estadisticas-jugador` | `v_publica_estructura` + `v_publica_estadisticas_jugador` | — | RF-054, RF-145 | B |
 
 - Un jugador solo aparece con nombre si consintió la difusión; si no, «Jugador (dato reservado)»
   (RF-145, RNF-012).
@@ -3862,6 +3890,25 @@ desempates sean **[DEMO]**, para el rótulo «no oficial».
   "filas": [
     { "posicion": 1, "equipo": { "id": "…", "nombre": "Halcones" },
       "pj": 3, "pg": 2, "pe": 1, "pp": 0, "gf": 7, "gc": 2, "dg": 5, "puntos": 7 }
+  ]
+}
+```
+
+**`GET /publico/grupos/{id}/estadisticas-jugador` (B-17.1, DEC-273).** El mismo `404` que la tabla si el grupo
+no pertenece a una temporada publicada. Solo incluye a los jugadores con un consentimiento **no revocado** que
+contiene la finalidad `DIFUSION` (RF-145): quien no lo dio no aparece, ni siquiera sin nombre. Expone el nombre
+y el primer apellido, como las sanciones publicadas, y ningún identificador de la persona o del registro
+**[PROPUESTA]** (RNF-012). Las cifras son las mismas de la consulta interna. Sin paginar, como la tabla; mismo
+orden y la misma caché pública de §8.
+
+```json
+{
+  "temporada": { "id": "…", "nombre": "Temporada 2026" },
+  "categoria": { "id": "…", "nombre": "Primera Fuerza" },
+  "grupo": { "id": "…", "nombre": "A" },
+  "jugadores": [
+    { "jugador": "Ana Halcón", "equipo": { "id": "…", "nombre": "Halcones" },
+      "partidos": 3, "goles": 4, "autogoles": 0, "tarjetasAmarillas": 1, "tarjetasRojas": 0 }
   ]
 }
 ```

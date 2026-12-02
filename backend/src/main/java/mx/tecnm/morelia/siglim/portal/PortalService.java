@@ -39,10 +39,12 @@ import org.springframework.transaction.annotation.Transactional;
  *       cancela partidos sin borrarlos (DEC-181).</li>
  *   <li><b>Tabla</b> (DEC-250): {@code 404} si el grupo no pertenece a una temporada publicada, igual
  *       que si no existe (VAL-024).</li>
+ *   <li><b>Estadísticas de jugador</b> (B-17.1, DEC-273): el mismo {@code 404}; solo los jugadores con
+ *       consentimiento no revocado de difusión, con nombre y primer apellido (RF-145).</li>
  * </ul>
  *
  * <p>Refs: H-19.1, RF-056, RF-082, RF-083, RF-084, RF-089, VAL-014, RNF-002, RNF-012, DEC-246 a
- * DEC-251, ADR-0014
+ * DEC-251, DEC-273, RF-145, ADR-0014
  */
 @Service
 @Transactional(readOnly = true)
@@ -139,6 +141,22 @@ public class PortalService {
                 new ReferenciaPublicaDto(grupo.grupoId(), grupo.grupo()),
                 grupo.parametrosDemo(),
                 repositorio.tabla(grupoId));
+    }
+
+    /**
+     * Estadísticas de jugador del grupo publicado, solo de quien dio consentimiento de difusión (RF-054,
+     * RF-145, DEC-273).
+     *
+     * @throws RecursoNoEncontradoException si el grupo no existe o su temporada no está publicada
+     */
+    public EstadisticasJugadorPublicasDto estadisticasJugador(UUID grupoId) {
+        FilaEstructura grupo = repositorio.grupoPublicado(ligaId, grupoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("grupo publicado " + grupoId));
+        return new EstadisticasJugadorPublicasDto(
+                new ReferenciaPublicaDto(grupo.temporadaId(), grupo.temporada()),
+                new ReferenciaPublicaDto(grupo.categoriaId(), grupo.categoria()),
+                new ReferenciaPublicaDto(grupo.grupoId(), grupo.grupo()),
+                repositorio.estadisticasJugador(ligaId, grupoId));
     }
 
     // ── Rango de fechas ─────────────────────────────────────────────────────────────────────

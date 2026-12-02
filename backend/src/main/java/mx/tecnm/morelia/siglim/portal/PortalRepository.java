@@ -166,6 +166,28 @@ class PortalRepository {
                 .list();
     }
 
+    // ── Estadísticas de jugador (B-17.1, DEC-273) ────────────────────────────────────────────
+
+    /**
+     * Jugadores del grupo con consentimiento de difusión ({@code v_publica_estadisticas_jugador}, RF-145): más
+     * goles primero, luego más partidos y el nombre solo para presentar los iguales.
+     */
+    List<EstadisticaJugadorPublicaDto> estadisticasJugador(UUID ligaId, UUID grupoId) {
+        return jdbc.sql("""
+                        SELECT jugador, equipo_id, equipo, partidos, goles, autogoles, tarjetas_amarillas,
+                               tarjetas_rojas
+                          FROM v_publica_estadisticas_jugador
+                         WHERE liga_id = :ligaId AND grupo_id = :grupoId
+                         ORDER BY goles DESC, partidos DESC, jugador, equipo
+                        """)
+                .param("ligaId", ligaId)
+                .param("grupoId", grupoId)
+                .query((fila, numero) -> new EstadisticaJugadorPublicaDto(fila.getString("jugador"),
+                        referencia(fila, "equipo_id", "equipo"), fila.getInt("partidos"), fila.getInt("goles"),
+                        fila.getInt("autogoles"), fila.getInt("tarjetas_amarillas"), fila.getInt("tarjetas_rojas")))
+                .list();
+    }
+
     // ── Apoyo ───────────────────────────────────────────────────────────────────────────────
 
     /** Agrega solo las condiciones de los filtros presentes; los valores van como parámetros. */

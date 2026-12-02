@@ -348,6 +348,17 @@ export const rutas: RouteObject[] = [
                 HydrateFallback: CargandoPagina,
               },
               {
+                path: '/app/partidos/tabla',
+                lazy: async () => {
+                  const { PantallaTablaPosiciones } = await import(
+                    '@/features/partidos/tabla/PantallaTablaPosiciones'
+                  )
+
+                  return { Component: PantallaTablaPosiciones }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
                 path: '/app/cedulas',
                 lazy: async () => {
                   const { PantallaBandejaCedulas } = await import(

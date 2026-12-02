@@ -71,6 +71,12 @@ class PortalController {
         return publica(servicio.tabla(id));
     }
 
+    /** Estadísticas de jugador del grupo publicado, solo con consentimiento de difusión (RF-145, DEC-273). */
+    @GetMapping("/grupos/{id}/estadisticas-jugador")
+    ResponseEntity<EstadisticasJugadorPublicasDto> estadisticasJugador(@PathVariable UUID id) {
+        return publica(servicio.estadisticasJugador(id));
+    }
+
     private static <T> ResponseEntity<T> publica(T cuerpo) {
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(VIGENCIA_CACHE).cachePublic()).body(cuerpo);
     }
