@@ -2,7 +2,9 @@ package mx.tecnm.morelia.siglim.portal;
 
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
+import mx.tecnm.morelia.siglim.compartido.api.Pagina;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -22,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
  * {@code no-store} desde el manejador global. Fechas en {@code AAAA-MM-DD}; un valor o un UUID mal
  * formado responde {@code 400 VALIDACION}.
  *
- * <p>Refs: H-19.1, RF-056, RF-082, RF-083, RF-084, RF-089, RNF-002, DEC-246 a DEC-251, ADR-0014
+ * <p>Refs: H-19.1, B-26.1, RF-056, RF-082 a RF-089, RNF-002, DEC-246 a DEC-251, DEC-276 a DEC-279, ADR-0014
  */
 @RestController
 @RequestMapping("/api/v1/publico")
@@ -75,6 +77,42 @@ class PortalController {
     @GetMapping("/grupos/{id}/estadisticas-jugador")
     ResponseEntity<EstadisticasJugadorPublicasDto> estadisticasJugador(@PathVariable UUID id) {
         return publica(servicio.estadisticasJugador(id));
+    }
+
+    /** Calendario de un grupo por jornada publicada (RF-085, DEC-276); sin {@code grupoId}, 400. */
+    @GetMapping("/calendario")
+    ResponseEntity<CalendarioPublicoDto> calendario(@RequestParam(required = false) UUID grupoId) {
+        return publica(servicio.calendario(grupoId));
+    }
+
+    /** Comunicados publicados, paginados (RF-086, DEC-277). */
+    @GetMapping("/comunicados")
+    ResponseEntity<Pagina<ComunicadoResumenDto>> comunicados(
+            @RequestParam(defaultValue = "0") int pagina,
+            @RequestParam(defaultValue = "" + PortalService.TAMANO_COMUNICADOS) int tamano) {
+        return publica(servicio.comunicados(pagina, tamano));
+    }
+
+    /** Un comunicado publicado (RF-086, DEC-277). */
+    @GetMapping("/comunicados/{id}")
+    ResponseEntity<ComunicadoPublicoDto> comunicado(@PathVariable UUID id) {
+        return publica(servicio.comunicado(id));
+    }
+
+    /** Sanciones vigentes publicadas (RF-087, DEC-278). */
+    @GetMapping("/sanciones")
+    ResponseEntity<List<SancionPublicaDto>> sanciones(
+            @RequestParam(required = false) UUID categoriaId,
+            @RequestParam(required = false) UUID equipoId) {
+        return publica(servicio.sanciones(categoriaId, equipoId));
+    }
+
+    /** Equipos de la temporada publicada (RF-088, DEC-279). */
+    @GetMapping("/equipos")
+    ResponseEntity<List<EquipoPublicoDto>> equipos(
+            @RequestParam(required = false) UUID categoriaId,
+            @RequestParam(required = false) UUID grupoId) {
+        return publica(servicio.equipos(categoriaId, grupoId));
     }
 
     private static <T> ResponseEntity<T> publica(T cuerpo) {

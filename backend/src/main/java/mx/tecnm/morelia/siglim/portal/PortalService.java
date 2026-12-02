@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import mx.tecnm.morelia.siglim.compartido.api.Pagina;
 import mx.tecnm.morelia.siglim.compartido.config.SiglimPropiedades;
 import mx.tecnm.morelia.siglim.compartido.error.ErroresTecnicos;
 import mx.tecnm.morelia.siglim.compartido.error.RecursoNoEncontradoException;
@@ -41,10 +42,14 @@ import org.springframework.transaction.annotation.Transactional;
  *       que si no existe (VAL-024).</li>
  *   <li><b>Estadísticas de jugador</b> (B-17.1, DEC-273): el mismo {@code 404}; solo los jugadores con
  *       consentimiento no revocado de difusión, con nombre y primer apellido (RF-145).</li>
+ *   <li><b>Calendario, comunicados, sanciones y equipos</b> (B-26.1, DEC-276 a DEC-279): el calendario
+ *       exige {@code grupoId} y responde el mismo {@code 404} que la tabla; los comunicados se paginan
+ *       (10 por defecto, hasta 50) con un resumen del cuerpo; las sanciones nunca llevan CURP, folio ni
+ *       monto; los equipos son los de la temporada vigente o los del grupo pedido.</li>
  * </ul>
  *
- * <p>Refs: H-19.1, RF-056, RF-082, RF-083, RF-084, RF-089, VAL-014, RNF-002, RNF-012, DEC-246 a
- * DEC-251, DEC-273, RF-145, ADR-0014
+ * <p>Refs: H-19.1, B-26.1, RF-056, RF-082 a RF-089, VAL-014, RNF-002, RNF-012, DEC-246 a DEC-251,
+ * DEC-273, DEC-276 a DEC-279, RF-145, ADR-0014
  */
 @Service
 @Transactional(readOnly = true)
@@ -58,6 +63,14 @@ public class PortalService {
 
     /** Días de un rango con un solo extremo y de los resultados por defecto (DEC-248, DEC-249). */
     static final int DIAS_SEMANA = 7;
+
+    /** [PROPUESTA] DEC-277: comunicados por página por defecto y como máximo. */
+    static final int TAMANO_COMUNICADOS = 10;
+    static final int TAMANO_MAXIMO_COMUNICADOS = 50;
+
+    /** [PROPUESTA] DEC-277: caracteres del resumen de un comunicado, con la elipsis incluida. */
+    static final int LARGO_RESUMEN = 200;
+    private static final String ELIPSIS = "…";
 
     private final PortalRepository repositorio;
     private final Clock reloj;
@@ -157,6 +170,111 @@ public class PortalService {
                 new ReferenciaPublicaDto(grupo.categoriaId(), grupo.categoria()),
                 new ReferenciaPublicaDto(grupo.grupoId(), grupo.grupo()),
                 repositorio.estadisticasJugador(ligaId, grupoId));
+    }
+
+    // ── Calendario (B-26.1, DEC-276) ─────────────────────────────────────────────────────────
+
+    /**
+     * Toda la temporada del grupo agrupada por jornada publicada (RF-085, DEC-276): las de fase regular
+     * primero y por número; en cada una, los partidos por inicio (sin los {@code CANCELADO}) con su
+     * resultado oficial vigente y después los descansos (RF-037).
+     *
+     * @param grupoId obligatorio
+     * @throws ReglaNegocioException 400 {@code VALIDACION} sin {@code grupoId}
+     * @throws RecursoNoEncontradoException si el grupo no existe o su temporada no está publicada
+     */
+    public CalendarioPublicoDto calendario(UUID grupoId) {
+        if (grupoId == null) {
+            throw invalida("grupoId", "Indica el grupo del calendario.");
+        }
+        FilaEstructura grupo = repositorio.grupoPublicado(ligaId, grupoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("grupo publicado " + grupoId));
+        Map<UUID, List<PartidoCalendarioDto>> porJornada = new LinkedHashMap<>();
+        for (FilaCalendario fila : repositorio.partidosCalendario(ligaId, grupoId)) {
+            porJornada.computeIfAbsent(fila.jornadaId(), id -> new ArrayList<>()).add(fila.partido());
+        }
+        for (FilaCalendario fila : repositorio.descansos(ligaId, grupoId)) {
+            porJornada.computeIfAbsent(fila.jornadaId(), id -> new ArrayList<>()).add(fila.partido());
+        }
+        List<JornadaCalendarioDto> jornadas = repositorio.jornadasPublicadas(ligaId, grupoId).stream()
+                .map(j -> new JornadaCalendarioDto(j.id(), j.numero(), j.faseFinal(), j.fechaInicio(), j.fechaFin(),
+                        porJornada.getOrDefault(j.id(), List.of())))
+                .toList();
+        return new CalendarioPublicoDto(new GrupoCalendarioDto(grupo.grupoId(), grupo.grupo(),
+                new ReferenciaPublicaDto(grupo.categoriaId(), grupo.categoria())), jornadas);
+    }
+
+    // ── Comunicados (B-26.1, DEC-277) ────────────────────────────────────────────────────────
+
+    /**
+     * Comunicados publicados, del más reciente al más antiguo, con un resumen del cuerpo (RF-086, DEC-277).
+     *
+     * @param pagina desde 0
+     * @param tamano de 1 a {@value #TAMANO_MAXIMO_COMUNICADOS}
+     * @throws ReglaNegocioException 400 {@code VALIDACION} si la página o el tamaño no son válidos
+     */
+    public Pagina<ComunicadoResumenDto> comunicados(int pagina, int tamano) {
+        if (pagina < 0) {
+            throw invalida("pagina", "La página empieza en 0.");
+        }
+        if (tamano < 1 || tamano > TAMANO_MAXIMO_COMUNICADOS) {
+            throw invalida("tamano", "El tamaño va de 1 a " + TAMANO_MAXIMO_COMUNICADOS + ".");
+        }
+        List<ComunicadoResumenDto> contenido = repositorio.comunicados(ligaId, (long) pagina * tamano, tamano).stream()
+                .map(c -> new ComunicadoResumenDto(c.id(), c.titulo(), resumen(c.cuerpo()), c.publicadoEn()))
+                .toList();
+        return Pagina.de(contenido, pagina, tamano, repositorio.contarComunicados(ligaId));
+    }
+
+    /**
+     * Comunicado publicado completo (RF-086, DEC-277).
+     *
+     * @throws RecursoNoEncontradoException si no existe, no es de la liga o no está {@code PUBLICADO}
+     */
+    public ComunicadoPublicoDto comunicado(UUID comunicadoId) {
+        return repositorio.comunicado(ligaId, comunicadoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("comunicado publicado " + comunicadoId));
+    }
+
+    /**
+     * Resumen de un comunicado (DEC-277): el cuerpo con los espacios y saltos de línea juntados en uno;
+     * si pasa de {@value #LARGO_RESUMEN} caracteres, se corta en el último espacio que deja el texto y
+     * «…» dentro de ese largo, sin partir palabras (solo una palabra más larga que el límite se corta).
+     */
+    static String resumen(String cuerpo) {
+        String texto = cuerpo == null ? "" : cuerpo.strip().replaceAll("\\s+", " ");
+        if (texto.length() <= LARGO_RESUMEN) {
+            return texto;
+        }
+        int limite = LARGO_RESUMEN - ELIPSIS.length();
+        int corte = texto.charAt(limite) == ' ' ? limite : texto.lastIndexOf(' ', limite);
+        if (corte <= 0) {
+            corte = Character.isHighSurrogate(texto.charAt(limite - 1)) ? limite - 1 : limite;
+        }
+        return texto.substring(0, corte).stripTrailing() + ELIPSIS;
+    }
+
+    // ── Sanciones (B-26.1, DEC-278) ──────────────────────────────────────────────────────────
+
+    /**
+     * Sanciones vigentes y publicadas, de la más reciente a la más antigua (RF-087, DEC-278). Sin CURP,
+     * folio del expediente ni monto; el jugador con nombre solo si consintió la difusión (RF-145).
+     *
+     * @param categoriaId categoría del catálogo; {@code null} para todas
+     * @param equipoId equipo sancionado o del jugador sancionado; {@code null} para todos
+     */
+    public List<SancionPublicaDto> sanciones(UUID categoriaId, UUID equipoId) {
+        return repositorio.sanciones(ligaId, categoriaId, equipoId);
+    }
+
+    // ── Equipos (B-26.1, DEC-279) ────────────────────────────────────────────────────────────
+
+    /**
+     * Equipos activos de la temporada publicada (RF-088, DEC-279): con {@code grupoId}, los de ese grupo
+     * si su temporada está publicada; sin él, los de la temporada vigente de {@link #temporada()}.
+     */
+    public List<EquipoPublicoDto> equipos(UUID categoriaId, UUID grupoId) {
+        return repositorio.equipos(ligaId, categoriaId, grupoId);
     }
 
     // ── Rango de fechas ─────────────────────────────────────────────────────────────────────

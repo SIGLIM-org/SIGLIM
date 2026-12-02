@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.46 · 1 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.47 · 1 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -95,6 +95,7 @@ Versión 5.46 · 1 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.44 | 1 de diciembre de 2026 | H-18.1: §6.8 «Tabla de posiciones interna y sorteo»: `GET /grupos/{id}/tabla` (filas de `calcular_tabla` con expulsiones, `definidoPor` por fila, `indicadores.efectividad` aparte como indicador calculado, `parametros` con `version`, `esDemo` y `admiteSorteo`, y `empatesPendientes`; ámbito `LIGA`, `CLUB` y `PROPIO` como el reporte de tabla **[PROPUESTA]**) y `POST /grupos/{id}/sorteos` (`{ equipos, motivo }` con todos los equipos de un empate pendiente; `201` con la tabla resuelta; `400 VALIDACION`, `400 RN-021`, `409 VAL-011`, `409 RF-050`; auditoría `REGISTRAR_SORTEO`). |
 | 5.45 | 1 de diciembre de 2026 | B-17.1: §6.8 «Estadísticas de jugador»: `GET /grupos/{id}/estadisticas-jugador?pagina=&tamano=` (`partidos.partido:CONSULTAR`; grupo visible como en la tabla; filas acotadas al ámbito; envoltura de paginación, `no-store`; orden `400` → `403` → `404`) con partidos, goles, autogoles y tarjetas por jugador y equipo desde las cédulas aprobadas (DEC-272); §8 `GET /publico/grupos/{id}/estadisticas-jugador` solo con los jugadores con consentimiento de difusión, nombre y primer apellido (RF-145, DEC-273). |
 | 5.46 | 1 de diciembre de 2026 | B-16.1: §6.8 «Foto de la tabla por jornada»: al cerrarse una jornada —todos sus partidos `FINALIZADO` o `CANCELADO` y al menos uno finalizado **[PROPUESTA]**— el oyente de `CedulaAprobada` (o la cancelación del último partido pendiente, DEC-274) guarda en `tabla_historial` la misma tabla de `GET /grupos/{id}/tabla`, en la transacción que cierra la jornada, con la jornada bloqueada y una sola foto (`UNIQUE (jornada_id)`, `ON CONFLICT DO NOTHING`); auditoría `GUARDAR_TABLA_HISTORIAL`. `GET /jornadas/{id}/tabla` (`partidos.partido:CONSULTAR`, mismo ámbito que la tabla vigente) devuelve `{ jornada, generadaEn, tabla }`, con `404` fuera de ámbito o de otra liga y `409 RF-051` si la jornada todavía no cerró. La foto no cambia al corregir un resultado (RF-051, RF-052, RN-022). |
+| 5.47 | 1 de diciembre de 2026 | B-26.1: §8 con el contrato de los cuatro endpoints `B` del portal (DEC-276 a DEC-279): `GET /publico/calendario?grupoId=` (obligatorio; toda la temporada del grupo por jornada `PUBLICADO`, partidos sin `CANCELADO` con su resultado oficial y los descansos con `descanso: true`; `404` si el grupo no es de una temporada publicada); `GET /publico/comunicados?pagina=&tamano=` (envoltura de paginación, `tamano` 10 por defecto y hasta 50 **[PROPUESTA]**, `resumen` de hasta 200 caracteres sin partir palabras) y `GET /publico/comunicados/{id}` (`404` si no está publicado); `GET /publico/sanciones?categoriaId=&equipoId=` (vigentes y publicadas, con equipo, categoría, partidos cumplidos y artículo; nunca CURP, folio ni monto); `GET /publico/equipos?categoriaId=&grupoId=` (de la temporada vigente o del grupo pedido, sin `BAJA` **[PROPUESTA]**, con su club). La tabla de §8 deja de anunciar `vigente` en sanciones y `q` en equipos. Vistas nuevas `v_publica_jornadas` y `v_publica_descansos`; `v_publica_sanciones` y `v_publica_equipos` con columnas nuevas (diccionario 2.21). |
 
 ## Índice
 
@@ -3795,10 +3796,10 @@ publicado (RF-056, VAL-014).
 | `GET /publico/programacion` | `v_publica_programacion` | `desde`, `hasta` (por defecto la semana actual), `categoriaId`, `grupoId`, `equipoId` | RF-082, RF-089 | N |
 | `GET /publico/resultados` | `v_publica_resultados` | los mismos (por defecto los últimos 7 días) | RF-083, RF-089 | N |
 | `GET /publico/grupos/{id}/tabla` | `v_publica_estructura` + `calcular_tabla` | — | RF-084 | N |
-| `GET /publico/calendario` | `v_publica_programacion` agrupado por jornada | `categoriaId`, `grupoId` | RF-085 | B |
-| `GET /publico/comunicados` | `v_publica_comunicados` | paginación | RF-086 | B |
-| `GET /publico/sanciones` | `v_publica_sanciones` | `categoriaId`, `vigente` | RF-087 | B |
-| `GET /publico/equipos` | `v_publica_equipos` | `categoriaId`, `grupoId`, `q` | RF-088 | B |
+| `GET /publico/calendario` | `v_publica_jornadas` + `v_publica_programacion` + `v_publica_resultados` + `v_publica_descansos`, agrupado por jornada | `grupoId` (obligatorio) | RF-085 | B |
+| `GET /publico/comunicados` y `/publico/comunicados/{id}` | `v_publica_comunicados` | `pagina`, `tamano` | RF-086 | B |
+| `GET /publico/sanciones` | `v_publica_sanciones` | `categoriaId`, `equipoId` | RF-087 | B |
+| `GET /publico/equipos` | `v_publica_equipos` | `categoriaId`, `grupoId` | RF-088 | B |
 | `GET /publico/grupos/{id}/estadisticas-jugador` | `v_publica_estructura` + `v_publica_estadisticas_jugador` | — | RF-054, RF-145 | B |
 
 - Un jugador solo aparece con nombre si consintió la difusión; si no, «Jugador (dato reservado)»
@@ -3821,7 +3822,7 @@ rango que se aplicó. `categoriaId` es el de la categoría del catálogo (el `id
 `/publico/temporada`); `equipoId` filtra al equipo como local **o** como visitante. Errores, todos
 `400 VALIDACION`: `hasta` anterior a `desde` o un rango de más de 31 días **[PROPUESTA]**, con
 `errores: [{ "campo": "hasta", … }]`; una fecha o un UUID mal formados (también en `{id}`), sin
-`errores`. Ninguno de los listados se pagina.
+`errores`. La programación y los resultados no se paginan.
 
 **`GET /publico/temporada` (DEC-247).** La temporada `ACTIVA` de la liga o, si no hay, la `CERRADA` con
 la fecha de inicio más reciente; sin ninguna, `404 NO_ENCONTRADO`. Categorías por su `orden` y grupos
@@ -3913,6 +3914,98 @@ orden y la misma caché pública de §8.
       "partidos": 3, "goles": 4, "autogoles": 0, "tarjetasAmarillas": 1, "tarjetasRojas": 0 }
   ]
 }
+```
+
+**Endpoints de B-26.1 (DEC-276 a DEC-279).** Las mismas reglas de arriba: solo `GET`, token ignorado,
+`Cache-Control: public, max-age=60` en las respuestas correctas y `no-store` en los errores, y un UUID o un
+entero mal formados (`grupoId`, `categoriaId`, `equipoId`, `{id}`, `pagina`, `tamano`) responden
+`400 VALIDACION` sin `errores`. En estas cuatro respuestas los campos opcionales van **presentes con
+`null`**, no se omiten.
+
+**`GET /publico/calendario?grupoId=` (RF-085, DEC-276).** `grupoId` es obligatorio: sin él,
+`400 VALIDACION` con `errores: [{ "campo": "grupoId", … }]`. El mismo `404 NO_ENCONTRADO` que la tabla si
+el grupo no existe o no es de una temporada publicada. Toda la temporada del grupo, sin rango de fechas,
+agrupada por jornada `PUBLICADO` (las de `BORRADOR` y `REVISION` no salen): primero la fase regular y
+luego la final (`faseFinal`), cada una por `numero`. `fechaInicio` y `fechaFin` son el primer y el último
+día entre los de la fecha de programación de la jornada y los de sus partidos no cancelados, en la zona de
+la liga; `null` si no tiene ninguno **[PROPUESTA]**. En cada jornada, los partidos por `inicio`, sin los
+`CANCELADO` (como la programación), con `resultado` oficial vigente si el partido está `FINALIZADO`
+(`null` si no; penales `null` sin tanda), y al final los **descansos** (RF-037): `descanso: true`, `id` del
+emparejamiento (no es un partido), el equipo que descansa en `equipoLocal` y `inicio`, `cancha`, `sede`,
+`equipoVisitante`, `estado` y `resultado` en `null` **[PROPUESTA]**. Una jornada sin partidos trae
+`partidos: []`. Sin paginar.
+
+```json
+{
+  "grupo": { "id": "…", "nombre": "A", "categoria": { "id": "…", "nombre": "Primera Fuerza" } },
+  "jornadas": [
+    { "id": "…", "numero": 1, "faseFinal": false, "fechaInicio": "2026-11-28", "fechaFin": "2026-11-29",
+      "partidos": [
+        { "id": "…", "descanso": false, "inicio": "2026-11-29T10:00:00-06:00",
+          "cancha": { "nombre": "Unidad Deportiva Morelos 2" }, "sede": "Unidad Deportiva Morelos",
+          "equipoLocal": { "id": "…", "nombre": "Halcones" }, "equipoVisitante": { "id": "…", "nombre": "Toros" },
+          "estado": "FINALIZADO",
+          "resultado": { "golesLocal": 2, "golesVisitante": 1, "penalesLocal": null, "penalesVisitante": null,
+                         "porDefault": false } },
+        { "id": "…", "descanso": true, "inicio": null, "cancha": null, "sede": null,
+          "equipoLocal": { "id": "…", "nombre": "Lobos" }, "equipoVisitante": null, "estado": null,
+          "resultado": null }
+      ] }
+  ]
+}
+```
+
+**`GET /publico/comunicados?pagina=&tamano=` (RF-086, DEC-277).** Los comunicados `PUBLICADO` de la liga
+por `publicadoEn` descendente, con la envoltura de §4, pero `tamano` es 10 por defecto y 50 como máximo
+**[PROPUESTA]**; `pagina` negativa o `tamano` fuera de 1 a 50 responden `400 VALIDACION` con el campo en
+`errores`. `resumen` reemplaza al cuerpo: el texto con los espacios y saltos de línea juntados en uno y, si
+pasa de 200 caracteres, cortado en el último espacio con «…», sin pasar de 200 con la elipsis incluida
+(solo una palabra más larga que el límite se parte) **[PROPUESTA]**. Nunca redactor, aprobador ni
+observaciones.
+
+```json
+{
+  "contenido": [
+    { "id": "…", "titulo": "Suspensión de la jornada 5", "resumen": "Por lluvia, los partidos del sábado…",
+      "publicadoEn": "2026-11-25T09:00:00-06:00" }
+  ],
+  "pagina": 0, "tamano": 10, "totalElementos": 1, "totalPaginas": 1
+}
+```
+
+**`GET /publico/comunicados/{id}` (DEC-277).** `{ "id", "titulo", "cuerpo", "publicadoEn" }` con el cuerpo
+completo. `404 NO_ENCONTRADO` si no existe, es de otra liga o está en `BORRADOR` o `REVISION`.
+
+**`GET /publico/sanciones?categoriaId=&equipoId=` (RF-087, DEC-278).** Solo lo que devuelve
+`v_publica_sanciones`: sanciones `VIGENTE` y publicadas (`publicada_en`); las no publicables, `CUMPLIDA` y
+`REVOCADA` no salen. Por `vigenteDesde` descendente. `sancionado`: de un jugador, nombre y primer apellido
+solo si consintió la difusión, si no «Jugador (dato reservado)» (RF-145, como DEC-273); de un equipo o un
+club, su nombre. `equipo` y `categoria` son los del equipo sancionado o los del registro del jugador en la
+temporada de la sanción **[PROPUESTA]**; `null` en una sanción a un club. `partidos` y `partidosCumplidos`
+solo en una suspensión por partidos; `vigenteHasta` y `articulo`, `null` si no hay. `categoriaId` es la
+categoría del catálogo y `equipoId` filtra por ese `equipo`. **Nunca** CURP, folio ni datos del
+expediente, fundamentos ni el monto de una multa (RNF-012). Sin paginar.
+
+```json
+[
+  { "id": "…", "tipo": "SUSPENSION_PARTIDOS", "sujeto": "JUGADOR", "sancionado": "Jugador (dato reservado)",
+    "equipo": { "id": "…", "nombre": "Halcones" }, "categoria": { "id": "…", "nombre": "Primera Fuerza" },
+    "partidos": 3, "partidosCumplidos": 1, "vigenteDesde": "2026-11-20", "vigenteHasta": null,
+    "articulo": { "numero": "12", "descripcion": "Juego brusco grave" } }
+]
+```
+
+**`GET /publico/equipos?categoriaId=&grupoId=` (RF-088, DEC-279).** Con `grupoId`, los equipos de ese
+grupo si su temporada está publicada (si no, `[]`); sin él, los de la temporada vigente de
+`GET /publico/temporada` **[PROPUESTA]**; `categoriaId` (del catálogo) acota en ambos casos. Sin los
+equipos de `BAJA` **[PROPUESTA]**. Orden: el de la categoría, el nombre del equipo y el grupo. Sin
+directiva ni jugadores. Sin paginar.
+
+```json
+[
+  { "id": "…", "nombre": "Halcones", "club": { "id": "…", "nombre": "Club Halcones" },
+    "categoria": { "id": "…", "nombre": "Primera Fuerza" }, "grupo": { "id": "…", "nombre": "A" } }
+]
 ```
 
 ## 9. Representación de datos
