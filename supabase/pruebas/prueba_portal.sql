@@ -159,3 +159,110 @@ SELECT prueba.verifica(
   'ADR-0014: siglim_publico solo lee la vista pública; nadie escribe en las vistas de estadísticas');
 ROLLBACK;
 \o
+
+-- Calendario, sanciones y equipos del portal (B-26.1, DEC-276 a DEC-279), de la migración
+-- 20261201170000_vistas_publicas_portal.sql. Usa los datos de prueba_flujo.sql: el grupo «Único» de Segunda
+-- (52...02) con Atlético A, Deportivo B y Unión C, y la sanción de suspensión de Juan Jugador (registrado en
+-- Atlético A Segunda), VIGENTE y todavía no publicable.
+\o /dev/null
+BEGIN;
+SET LOCAL ROLE siglim_publico;
+SELECT prueba.verifica(
+  (SELECT count(*) FROM siglim.v_publica_sanciones) = 0,
+  'RF-087: una sanción no publicable no aparece en el portal');
+RESET ROLE;
+
+-- Datos que no pasan por los triggers: la sanción se publica; una multa al club A publicada; una sanción
+-- CUMPLIDA publicada; una fecha de programación con una jornada PUBLICADO y otra BORRADOR, cada una con un
+-- descanso, y un descanso reemplazado.
+SET session_replication_role = replica;
+UPDATE siglim.sanciones SET publicable = true, publicada_en = now()
+ WHERE resolucion_id = 'c3000000-0000-4000-8000-000000000001';
+INSERT INTO siglim.sanciones (id, resolucion_id, tipo, sujeto, efecto, club_id, temporada_id, monto, publicable, publicada_en)
+VALUES ('c4000000-0000-4000-8000-0000000000f1', 'c3000000-0000-4000-8000-000000000001', 'MULTA', 'CLUB', 'HACIA_ADELANTE',
+        'c0000000-0000-4000-8000-00000000000a', '50000000-0000-4000-8000-000000000001', 987.65, true, now());
+INSERT INTO siglim.sanciones (id, resolucion_id, tipo, sujeto, efecto, equipo_id, temporada_id, partidos,
+                              partidos_cumplidos, estado, publicable, publicada_en)
+VALUES ('c4000000-0000-4000-8000-0000000000f2', 'c3000000-0000-4000-8000-000000000001', 'SUSPENSION_PARTIDOS', 'EQUIPO',
+        'HACIA_ADELANTE', '60000000-0000-4000-8000-00000000000b', '50000000-0000-4000-8000-000000000001', 1, 1,
+        'CUMPLIDA', true, now());
+INSERT INTO siglim.fechas_programacion (id, temporada_id, numero, dias) VALUES
+  ('5f000000-0000-4000-8000-0000000000f1', '50000000-0000-4000-8000-000000000001', 98, '{2026-12-06,2026-12-05}'),
+  ('5f000000-0000-4000-8000-0000000000f2', '50000000-0000-4000-8000-000000000001', 99, '{2026-12-12}');
+INSERT INTO siglim.jornadas (id, grupo_id, numero, estado_publicacion, fecha_id) VALUES
+  ('5e000000-0000-4000-8000-0000000000f1', '52000000-0000-4000-8000-000000000002', 98, 'PUBLICADO', '5f000000-0000-4000-8000-0000000000f1'),
+  ('5e000000-0000-4000-8000-0000000000f2', '52000000-0000-4000-8000-000000000002', 99, 'BORRADOR', '5f000000-0000-4000-8000-0000000000f2');
+INSERT INTO siglim.emparejamientos (id, grupo_id, vuelta, numero_fecha, equipo_local_id, vigente, reemplazado_en, motivo_reemplazo) VALUES
+  ('5d000000-0000-4000-8000-0000000000f1', '52000000-0000-4000-8000-000000000002', 1, 98, '60000000-0000-4000-8000-00000000000c', true, NULL, NULL),
+  ('5d000000-0000-4000-8000-0000000000f2', '52000000-0000-4000-8000-000000000002', 1, 99, '60000000-0000-4000-8000-00000000000a', true, NULL, NULL),
+  ('5d000000-0000-4000-8000-0000000000f3', '52000000-0000-4000-8000-000000000002', 1, 98, '60000000-0000-4000-8000-00000000000b', false, now(), 'Calendario regenerado');
+-- Liguilla (B-25): jornada de fase final PUBLICADO con la fecha 97 y un descanso vigente con numero_fecha 97.
+INSERT INTO siglim.fases (id, grupo_id, parametros_id) VALUES
+  ('5c000000-0000-4000-8000-0000000000f1', '52000000-0000-4000-8000-000000000002', gen_random_uuid());
+INSERT INTO siglim.fechas_programacion (id, temporada_id, numero, dias) VALUES
+  ('5f000000-0000-4000-8000-0000000000f3', '50000000-0000-4000-8000-000000000001', 97, '{2026-12-19}');
+INSERT INTO siglim.jornadas (id, grupo_id, fase_id, numero, estado_publicacion, fecha_id) VALUES
+  ('5e000000-0000-4000-8000-0000000000f3', '52000000-0000-4000-8000-000000000002', '5c000000-0000-4000-8000-0000000000f1',
+   1, 'PUBLICADO', '5f000000-0000-4000-8000-0000000000f3');
+INSERT INTO siglim.emparejamientos (id, grupo_id, vuelta, numero_fecha, equipo_local_id) VALUES
+  ('5d000000-0000-4000-8000-0000000000f4', '52000000-0000-4000-8000-000000000002', 1, 97, '60000000-0000-4000-8000-00000000000b');
+SET session_replication_role = origin;
+
+SET LOCAL ROLE siglim_publico;
+SELECT prueba.verifica(
+  (SELECT sancionado = 'Jugador (dato reservado)' AND equipo = 'Atlético A Segunda' AND categoria IS NOT NULL
+          AND partidos = 2 AND partidos_cumplidos = 0 AND articulo = 'P-1' AND articulo_descripcion = 'Suspensión por expulsión'
+     FROM siglim.v_publica_sanciones WHERE sujeto = 'JUGADOR'),
+  'DEC-278: la sanción del jugador publicada trae el equipo y la categoría de su registro, los partidos cumplidos y el artículo');
+SELECT prueba.verifica(
+  (SELECT sancionado = 'Club Atlético A' AND equipo_id IS NULL AND categoria_id IS NULL
+     FROM siglim.v_publica_sanciones WHERE sancion_id = 'c4000000-0000-4000-8000-0000000000f1'),
+  'DEC-278: la multa al club aparece con su nombre, sin equipo ni categoría');
+SELECT prueba.verifica(
+  NOT EXISTS (SELECT 1 FROM siglim.v_publica_sanciones WHERE sancion_id = 'c4000000-0000-4000-8000-0000000000f2'),
+  'RF-087: una sanción CUMPLIDA no aparece aunque esté publicada');
+SELECT prueba.verifica(
+  (SELECT fecha_inicio = DATE '2026-12-05' AND fecha_fin = DATE '2026-12-06' AND NOT es_fase_final
+     FROM siglim.v_publica_jornadas WHERE jornada_id = '5e000000-0000-4000-8000-0000000000f1'),
+  'DEC-276: la jornada publicada trae el primer y el último día de su fecha de programación');
+SELECT prueba.verifica(
+  NOT EXISTS (SELECT 1 FROM siglim.v_publica_jornadas WHERE jornada_id = '5e000000-0000-4000-8000-0000000000f2'),
+  'VAL-014: una jornada BORRADOR no aparece en el calendario');
+SELECT prueba.verifica(
+  (SELECT string_agg(equipo, ',') FROM siglim.v_publica_descansos WHERE grupo_id = '52000000-0000-4000-8000-000000000002')
+  = 'Unión C Segunda',
+  'RF-037, DEC-276: solo el descanso vigente de la jornada publicada; ni el de la BORRADOR ni el reemplazado');
+SELECT prueba.verifica(
+  NOT EXISTS (SELECT 1 FROM siglim.v_publica_descansos
+               WHERE jornada_id = '5e000000-0000-4000-8000-0000000000f3'
+                  OR emparejamiento_id = '5d000000-0000-4000-8000-0000000000f4'),
+  'DEC-276: una jornada de fase final publicada no se cruza con el descanso vigente de su mismo número de fecha');
+SELECT prueba.verifica(
+  (SELECT bool_and(club_id IS NOT NULL) AND count(*) > 0
+     FROM siglim.v_publica_equipos WHERE grupo_id = '52000000-0000-4000-8000-000000000002'),
+  'DEC-279: v_publica_equipos trae el identificador del club');
+SELECT prueba.espera_error($$SELECT * FROM siglim.emparejamientos$$, 'permission denied');
+SELECT prueba.espera_error($$SELECT * FROM siglim.sanciones$$, 'permission denied');
+RESET ROLE;
+
+SELECT prueba.verifica(
+  NOT EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'siglim'
+                 AND table_name IN ('v_publica_sanciones', 'v_publica_equipos', 'v_publica_comunicados',
+                                    'v_publica_jornadas', 'v_publica_descansos')
+                 AND column_name IN ('curp', 'persona_id', 'folio', 'expediente_id', 'monto', 'correo', 'telefono',
+                                     'fecha_nacimiento', 'redactado_por', 'aprobado_por')),
+  'RNF-012, DEC-278: las vistas del portal no exponen CURP, persona, folio, monto ni redactor');
+SELECT prueba.verifica(
+  has_table_privilege('siglim_publico', 'siglim.v_publica_jornadas', 'SELECT')
+  AND has_table_privilege('siglim_publico', 'siglim.v_publica_descansos', 'SELECT')
+  AND has_table_privilege('siglim_publico', 'siglim.v_publica_sanciones', 'SELECT')
+  AND has_table_privilege('siglim_publico', 'siglim.v_publica_equipos', 'SELECT')
+  AND has_table_privilege('siglim_app', 'siglim.v_publica_jornadas', 'SELECT')
+  AND NOT has_table_privilege('siglim_app', 'siglim.v_publica_jornadas', 'INSERT')
+  AND NOT has_table_privilege('siglim_app', 'siglim.v_publica_descansos', 'UPDATE')
+  AND NOT has_table_privilege('anon', 'siglim.v_publica_jornadas', 'SELECT')
+  AND NOT has_table_privilege('authenticated', 'siglim.v_publica_descansos', 'SELECT'),
+  'ADR-0014: siglim_publico lee las vistas nuevas y las redefinidas; nadie escribe en las nuevas');
+ROLLBACK;
+\o

@@ -8,6 +8,8 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import mx.tecnm.morelia.siglim.disciplina.SujetoSancion;
+import mx.tecnm.morelia.siglim.disciplina.TipoSancion;
 import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
 import mx.tecnm.morelia.siglim.temporadas.EstadoTemporada;
 import mx.tecnm.morelia.siglim.temporadas.TipoCategoria;
@@ -15,8 +17,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * SQL del portal público. Solo lee {@code v_publica_estructura}, {@code v_publica_programacion},
- * {@code v_publica_resultados} y {@code calcular_tabla()}, nunca tablas base: la transacción corre
+ * SQL del portal público. Solo lee las vistas {@code v_publica_*} (estructura, programación, resultados,
+ * jornadas, descansos, comunicados, sanciones, equipos y estadísticas de jugador) y
+ * {@code calcular_tabla()}, nunca tablas base: la transacción corre
  * como {@code siglim_publico}, que no puede leer otra cosa (ADR-0014), y las vistas ya dejan fuera lo
  * no publicado (VAL-014) y los datos personales (RNF-012). Todos los valores van como parámetros.
  *
@@ -24,7 +27,8 @@ import org.springframework.stereotype.Repository;
  * {@code LEFT JOIN} para no perder un partido publicado si su temporada no aparece en la estructura.
  * Los instantes se devuelven en la zona de la liga (convenciones de API §1).
  *
- * <p>Refs: H-19.1, RF-082, RF-083, RF-084, RF-089, VAL-014, RNF-012, DEC-247 a DEC-250, ADR-0014
+ * <p>Refs: H-19.1, B-26.1, RF-082 a RF-089, VAL-014, RNF-012, DEC-247 a DEC-250, DEC-276 a DEC-279,
+ * ADR-0014
  */
 @Repository
 class PortalRepository {
@@ -188,7 +192,225 @@ class PortalRepository {
                 .list();
     }
 
+    // ── Calendario (B-26.1, DEC-276) ─────────────────────────────────────────────────────────
+
+    /**
+     * Jornadas publicadas del grupo ({@code v_publica_jornadas}) sin partidos: primero la fase regular y
+     * luego las de fase final, cada una por número.
+     */
+    List<JornadaCalendarioDto> jornadasPublicadas(UUID ligaId, UUID grupoId) {
+        return jdbc.sql("""
+                        SELECT jornada_id, numero, es_fase_final, fecha_inicio, fecha_fin
+                          FROM v_publica_jornadas
+                         WHERE liga_id = :ligaId AND grupo_id = :grupoId
+                         ORDER BY es_fase_final, numero, fecha_inicio NULLS LAST, jornada_id
+                        """)
+                .param("ligaId", ligaId)
+                .param("grupoId", grupoId)
+                .query((fila, numero) -> new JornadaCalendarioDto(fila.getObject("jornada_id", UUID.class),
+                        fila.getInt("numero"), fila.getBoolean("es_fase_final"),
+                        fila.getObject("fecha_inicio", LocalDate.class), fila.getObject("fecha_fin", LocalDate.class),
+                        List.of()))
+                .list();
+    }
+
+    /**
+     * Partidos de las jornadas publicadas del grupo ({@code v_publica_programacion}), sin los
+     * {@code CANCELADO} como en la programación (DEC-248), con su resultado oficial vigente si lo tienen
+     * ({@code v_publica_resultados}). Por inicio, cancha e identificador.
+     */
+    List<FilaCalendario> partidosCalendario(UUID ligaId, UUID grupoId) {
+        return jdbc.sql("""
+                        SELECT p.jornada_id, p.partido_id, p.inicio, p.estado, p.cancha, p.sede,
+                               p.equipo_local_id, p.equipo_local, p.equipo_visitante_id, p.equipo_visitante,
+                               r.partido_id AS con_resultado, r.goles_local, r.goles_visitante, r.penales_local,
+                               r.penales_visitante, r.por_default
+                          FROM v_publica_programacion p
+                          LEFT JOIN v_publica_resultados r ON r.partido_id = p.partido_id
+                         WHERE p.liga_id = :ligaId AND p.grupo_id = :grupoId
+                           AND p.estado <> 'CANCELADO'
+                         ORDER BY p.inicio, p.cancha, p.partido_id
+                        """)
+                .param("ligaId", ligaId)
+                .param("grupoId", grupoId)
+                .query((fila, numero) -> {
+                    ResultadoCalendarioDto resultado = fila.getObject("con_resultado", UUID.class) == null ? null
+                            : new ResultadoCalendarioDto(fila.getInt("goles_local"), fila.getInt("goles_visitante"),
+                                    fila.getObject("penales_local", Integer.class),
+                                    fila.getObject("penales_visitante", Integer.class), fila.getBoolean("por_default"));
+                    String cancha = fila.getString("cancha");
+                    return new FilaCalendario(fila.getObject("jornada_id", UUID.class), new PartidoCalendarioDto(
+                            fila.getObject("partido_id", UUID.class),
+                            false,
+                            enZona(fila.getObject("inicio", OffsetDateTime.class)),
+                            cancha == null ? null : new CanchaPublicaDto(cancha),
+                            fila.getString("sede"),
+                            referencia(fila, "equipo_local_id", "equipo_local"),
+                            referencia(fila, "equipo_visitante_id", "equipo_visitante"),
+                            EstadoPartido.valueOf(fila.getString("estado")),
+                            resultado));
+                })
+                .list();
+    }
+
+    /** Descansos de las jornadas publicadas del grupo ({@code v_publica_descansos}, RF-037), por equipo. */
+    List<FilaCalendario> descansos(UUID ligaId, UUID grupoId) {
+        return jdbc.sql("""
+                        SELECT jornada_id, emparejamiento_id, equipo_id, equipo
+                          FROM v_publica_descansos
+                         WHERE liga_id = :ligaId AND grupo_id = :grupoId
+                         ORDER BY equipo, emparejamiento_id
+                        """)
+                .param("ligaId", ligaId)
+                .param("grupoId", grupoId)
+                .query((fila, numero) -> new FilaCalendario(fila.getObject("jornada_id", UUID.class),
+                        new PartidoCalendarioDto(fila.getObject("emparejamiento_id", UUID.class), true, null, null, null,
+                                referencia(fila, "equipo_id", "equipo"), null, null, null)))
+                .list();
+    }
+
+    // ── Comunicados (B-26.1, DEC-277) ────────────────────────────────────────────────────────
+
+    /** Comunicados publicados de la liga, del más reciente al más antiguo, con el cuerpo completo. */
+    List<ComunicadoPublicoDto> comunicados(UUID ligaId, long desplazamiento, int tamano) {
+        return jdbc.sql("""
+                        SELECT comunicado_id, titulo, cuerpo, publicado_en
+                          FROM v_publica_comunicados
+                         WHERE liga_id = :ligaId
+                         ORDER BY publicado_en DESC NULLS LAST, comunicado_id
+                         LIMIT :tamano OFFSET :desplazamiento
+                        """)
+                .param("ligaId", ligaId)
+                .param("tamano", tamano)
+                .param("desplazamiento", desplazamiento)
+                .query(PortalRepository::comunicado)
+                .list();
+    }
+
+    /** Total de comunicados publicados de la liga, para la envoltura de paginación. */
+    long contarComunicados(UUID ligaId) {
+        return jdbc.sql("SELECT count(*) FROM v_publica_comunicados WHERE liga_id = :ligaId")
+                .param("ligaId", ligaId)
+                .query(Long.class)
+                .single();
+    }
+
+    /** El comunicado, si está publicado y es de la liga. */
+    Optional<ComunicadoPublicoDto> comunicado(UUID ligaId, UUID comunicadoId) {
+        return jdbc.sql("""
+                        SELECT comunicado_id, titulo, cuerpo, publicado_en
+                          FROM v_publica_comunicados
+                         WHERE liga_id = :ligaId AND comunicado_id = :id
+                        """)
+                .param("ligaId", ligaId)
+                .param("id", comunicadoId)
+                .query(PortalRepository::comunicado)
+                .optional();
+    }
+
+    // ── Sanciones (B-26.1, DEC-278) ──────────────────────────────────────────────────────────
+
+    /**
+     * Sanciones vigentes y publicadas ({@code v_publica_sanciones}), de la más reciente a la más antigua
+     * por {@code vigente_desde}. {@code categoriaId} es la categoría del catálogo y {@code equipoId} el
+     * equipo sancionado o el del registro del jugador. La vista no expone CURP, folio ni monto.
+     */
+    List<SancionPublicaDto> sanciones(UUID ligaId, UUID categoriaId, UUID equipoId) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT sancion_id, tipo, sujeto, sancionado, equipo_id, equipo, categoria_id, categoria,
+                       partidos, partidos_cumplidos, vigente_desde, vigente_hasta, articulo, articulo_descripcion
+                  FROM v_publica_sanciones
+                 WHERE liga_id = :ligaId
+                """);
+        if (categoriaId != null) {
+            sql.append(" AND categoria_id = :categoriaId");
+        }
+        if (equipoId != null) {
+            sql.append(" AND equipo_id = :equipoId");
+        }
+        sql.append(" ORDER BY vigente_desde DESC, publicada_en DESC, sancion_id");
+        JdbcClient.StatementSpec sentencia = jdbc.sql(sql.toString()).param("ligaId", ligaId);
+        if (categoriaId != null) {
+            sentencia.param("categoriaId", categoriaId);
+        }
+        if (equipoId != null) {
+            sentencia.param("equipoId", equipoId);
+        }
+        return sentencia.query((fila, numero) -> {
+            Integer partidos = fila.getObject("partidos", Integer.class);
+            String articulo = fila.getString("articulo");
+            return new SancionPublicaDto(
+                    fila.getObject("sancion_id", UUID.class),
+                    TipoSancion.valueOf(fila.getString("tipo")),
+                    SujetoSancion.valueOf(fila.getString("sujeto")),
+                    fila.getString("sancionado"),
+                    referenciaOpcional(fila, "equipo_id", "equipo"),
+                    referenciaOpcional(fila, "categoria_id", "categoria"),
+                    partidos,
+                    partidos == null ? null : fila.getInt("partidos_cumplidos"),
+                    fila.getObject("vigente_desde", LocalDate.class),
+                    fila.getObject("vigente_hasta", LocalDate.class),
+                    articulo == null ? null : new ArticuloPublicoDto(articulo, fila.getString("articulo_descripcion")));
+        }).list();
+    }
+
+    // ── Equipos (B-26.1, DEC-279) ────────────────────────────────────────────────────────────
+
+    /**
+     * Equipos activos de una temporada publicada ({@code v_publica_equipos}), por orden de categoría,
+     * nombre del equipo y grupo. Con {@code grupoId}, los de ese grupo; sin él, los de la temporada
+     * vigente (la misma de {@link #estructuraVigente}), con {@code categoriaId} opcional.
+     */
+    List<EquipoPublicoDto> equipos(UUID ligaId, UUID categoriaId, UUID grupoId) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT q.equipo_id, q.equipo, q.club_id, q.club, q.categoria_id, q.categoria, q.grupo_id, q.grupo
+                  FROM v_publica_equipos q
+                  LEFT JOIN v_publica_estructura e ON e.grupo_id = q.grupo_id
+                 WHERE q.liga_id = :ligaId
+                   AND q.estado <> 'BAJA'
+                """);
+        if (grupoId != null) {
+            sql.append(" AND q.grupo_id = :grupoId");
+        } else {
+            sql.append("""
+                     AND q.temporada_id = (SELECT temporada_id FROM v_publica_estructura
+                                            WHERE liga_id = :ligaId
+                                            ORDER BY temporada_estado = 'ACTIVA' DESC, fecha_inicio DESC, temporada_id
+                                            LIMIT 1)
+                    """);
+        }
+        if (categoriaId != null) {
+            sql.append(" AND q.categoria_id = :categoriaId");
+        }
+        sql.append(" ORDER BY e.categoria_orden NULLS LAST, q.categoria, q.equipo, q.grupo, q.equipo_id");
+        JdbcClient.StatementSpec sentencia = jdbc.sql(sql.toString()).param("ligaId", ligaId);
+        if (grupoId != null) {
+            sentencia.param("grupoId", grupoId);
+        }
+        if (categoriaId != null) {
+            sentencia.param("categoriaId", categoriaId);
+        }
+        return sentencia.query((fila, numero) -> new EquipoPublicoDto(
+                fila.getObject("equipo_id", UUID.class),
+                fila.getString("equipo"),
+                referencia(fila, "club_id", "club"),
+                referencia(fila, "categoria_id", "categoria"),
+                referenciaOpcional(fila, "grupo_id", "grupo"))).list();
+    }
+
     // ── Apoyo ───────────────────────────────────────────────────────────────────────────────
+
+    private static ComunicadoPublicoDto comunicado(ResultSet fila, int numero) throws SQLException {
+        return new ComunicadoPublicoDto(fila.getObject("comunicado_id", UUID.class), fila.getString("titulo"),
+                fila.getString("cuerpo"), enZona(fila.getObject("publicado_en", OffsetDateTime.class)));
+    }
+
+    /** La referencia, o {@code null} si la columna del identificador viene vacía. */
+    private static ReferenciaPublicaDto referenciaOpcional(ResultSet fila, String columnaId, String columnaNombre)
+            throws SQLException {
+        UUID id = fila.getObject(columnaId, UUID.class);
+        return id == null ? null : new ReferenciaPublicaDto(id, fila.getString(columnaNombre));
+    }
 
     /** Agrega solo las condiciones de los filtros presentes; los valores van como parámetros. */
     private static void filtros(StringBuilder sql, String alias, ConsultaPortal consulta) {
