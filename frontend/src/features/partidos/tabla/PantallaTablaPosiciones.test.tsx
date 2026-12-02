@@ -163,6 +163,9 @@ function responder(
       const jornadaId = ruta.split('/')[1]
       return Promise.resolve(GUARDADAS[jornadaId] ?? GUARDADAS['j-2'])
     }
+    if (ruta.includes('/estadisticas-jugador')) {
+      return Promise.resolve({ contenido: [], pagina: 0, tamano: 20, totalElementos: 0, totalPaginas: 0 })
+    }
     return respuesta instanceof ApiError ? Promise.reject(respuesta) : Promise.resolve(respuesta)
   })
 }
@@ -190,7 +193,7 @@ function montar(busqueda = '') {
 function consultasDeTabla(): string[] {
   return get.mock.calls
     .map(([ruta]) => String(ruta))
-    .filter((ruta) => /^grupos\/[^/]+\/tabla$/.test(ruta))
+    .filter((ruta) => /^grupos\/[^/]+\/(tabla$|estadisticas-jugador)/.test(ruta))
 }
 
 function consultasDeHistorial(): string[] {
@@ -382,6 +385,22 @@ describe('PantallaTablaPosiciones (F-29, H-18.2)', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
+  it('B-17.2 · RF-054 · DEC-272: la pestaña Jugadores pide las estadísticas del grupo solo al abrirla', async () => {
+    montar()
+
+    await screen.findByRole('table')
+    expect(consultasDeTabla()).toEqual(['grupos/g-a/tabla'])
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Jugadores' }))
+
+    await waitFor(() =>
+      expect(consultasDeTabla()).toContain('grupos/g-a/estadisticas-jugador?pagina=0'),
+    )
+    expect(
+      await screen.findByText('Este grupo aún no tiene estadísticas de jugadores'),
+    ).toBeInTheDocument()
+  })
+
   it('RF-049: sin parámetros en la temporada explica por qué no hay tabla', async () => {
     responder(tabla({ parametros: null, filas: [], empatesPendientes: [] }))
     montar()
@@ -392,13 +411,12 @@ describe('PantallaTablaPosiciones (F-29, H-18.2)', () => {
 
   it('B-16.2 · RF-051: «Histórico por jornada» muestra la foto más reciente, distinguida y sin sorteo', async () => {
     otorgar(...CONSULTAR, SORTEO)
-    const enrutador = montar()
+    montar()
 
     await screen.findByRole('table')
     await userEvent.click(screen.getByRole('tab', { name: 'Histórico por jornada' }))
 
     expect(await screen.findByRole('heading', { name: 'Jornada 2 · Libre Primera · Grupo A' })).toBeInTheDocument()
-    expect(enrutador.state.location.search).toBe('?temporada=t-activa&grupo=g-a&vista=historico')
     expect(consultasDeHistorial()).toEqual(['grupos/g-a/tabla/historial'])
     expect(consultasDeGuardada()).toEqual(['jornadas/j-2/tabla'])
     expect(screen.getByText('Foto guardada')).toBeInTheDocument()
@@ -408,8 +426,8 @@ describe('PantallaTablaPosiciones (F-29, H-18.2)', () => {
     expect(screen.queryByRole('button', { name: /Registrar sorteo/ })).not.toBeInTheDocument()
   })
 
-  it('B-16.2: elegir otra jornada carga su foto y la conserva en la URL', async () => {
-    const enrutador = montar()
+  it('B-16.2: elegir otra jornada carga su foto', async () => {
+    montar()
 
     await screen.findByRole('table')
     await userEvent.click(screen.getByRole('tab', { name: 'Histórico por jornada' }))
@@ -418,14 +436,13 @@ describe('PantallaTablaPosiciones (F-29, H-18.2)', () => {
     await userEvent.selectOptions(screen.getByLabelText('Jornada cerrada'), 'j-1')
 
     expect(await screen.findByRole('heading', { name: 'Jornada 1 · Libre Primera · Grupo A' })).toBeInTheDocument()
-    expect(enrutador.state.location.search).toBe('?temporada=t-activa&grupo=g-a&vista=historico&jornada=j-1')
     expect(consultasDeGuardada()).toContain('jornadas/j-1/tabla')
     expect(screen.queryByText('Un empate quedó pendiente al cierre')).not.toBeInTheDocument()
   })
 
   it('B-16.2: sin fotos guardadas lo explica y permite volver a la tabla actual', async () => {
     responder(tabla(), [])
-    const enrutador = montar()
+    montar()
 
     await screen.findByRole('table')
     await userEvent.click(screen.getByRole('tab', { name: 'Histórico por jornada' }))
@@ -436,8 +453,7 @@ describe('PantallaTablaPosiciones (F-29, H-18.2)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ver tabla actual' }))
 
     expect(await screen.findByRole('table')).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Tabla actual' })).toHaveAttribute('aria-selected', 'true')
-    expect(enrutador.state.location.search).toBe('?temporada=t-activa&grupo=g-a')
+    expect(screen.getByRole('tab', { name: 'Equipos' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('RF-051: si la foto no está disponible, explica el 409 y no muestra la tabla', async () => {

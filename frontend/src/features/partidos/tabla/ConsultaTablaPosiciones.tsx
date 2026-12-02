@@ -1,11 +1,13 @@
-import { useId, useMemo, useState, type KeyboardEvent } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { CircleCheck, Dices, History, ListOrdered, Trophy } from 'lucide-react'
+import { CircleCheck, Dices, History, ListOrdered, Trophy, Users } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { CampoSeleccion } from '@/components/ui/CampoSeleccion'
 import { ErrorConsulta } from '@/components/ui/ErrorConsulta'
 import { EstadoCarga } from '@/components/ui/EstadoCarga'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
+import { Pestanas } from '@/components/ui/Pestanas'
+import { SeccionEstadisticasJugador } from '@/features/partidos/estadisticas/SeccionEstadisticasJugador'
 import { useRegistrarSorteo, useTablaGrupo, useTablasGuardadas } from '@/features/partidos/tabla/api'
 import { ModalSorteo } from '@/features/partidos/tabla/ModalSorteo'
 import { OrdenDesempate } from '@/features/partidos/tabla/OrdenDesempate'
@@ -22,13 +24,17 @@ import { reintentarConsulta } from '@/lib/api/errores'
 
 export const PERMISO_SORTEO = 'partidos.sorteo:REGISTRAR'
 
+/**
+ * Las vistas de B-01: la tabla vigente del grupo, la foto guardada de una jornada cerrada (B-16.2) y
+ * el goleo y la disciplina de sus jugadores (B-17.2).
+ */
 const VISTAS = [
-  { valor: 'actual', texto: 'Tabla actual', icono: ListOrdered },
-  { valor: 'historico', texto: 'Histórico por jornada', icono: History },
+  { valor: 'equipos', etiqueta: 'Equipos', icono: Trophy },
+  { valor: 'historico', etiqueta: 'Histórico por jornada', icono: History },
+  { valor: 'jugadores', etiqueta: 'Jugadores', icono: Users },
 ] as const
 
 type Vista = (typeof VISTAS)[number]['valor']
-
 /** La temporada activa o, si no hay, la más reciente de la lista. */
 function temporadaInicial(temporadas: readonly Temporada[]): string {
   return (temporadas.find(({ estado }) => estado === 'ACTIVA') ?? temporadas[0])?.id ?? ''
@@ -40,7 +46,7 @@ function Encabezado() {
       <h1 className="text-display-lg-mobile text-text-main sm:text-display-lg">Tabla de posiciones</h1>
       <p className="mt-1 max-w-3xl text-body-md text-text-muted">
         Calculada en cada consulta con los resultados oficiales y los parámetros vigentes de la temporada. Elige el
-        grupo para ver cómo se definió cada empate.
+        grupo para ver cómo se definió cada empate y las estadísticas de sus jugadores.
       </p>
     </header>
   )
@@ -55,9 +61,9 @@ function Encabezado() {
  *   <li>La tabla es la de `GET /grupos/{id}/tabla`, en su orden: el nombre nunca decide (RF-050). Cada fila
  *       que empató en puntos lleva el criterio que la separó, con su explicación en un tooltip.</li>
  *   <li>«No oficial» si los parámetros son de demostración; el indicador calculado va aparte (RF-055).</li>
- *   <li>«Tabla actual» se calcula con los resultados vigentes; «Histórico por jornada» muestra la foto
- *       guardada al cerrar la jornada elegida (B-16.2, RF-051), de solo lectura y distinguida de la
- *       actual.</li>
+ *   <li>«Equipos» muestra la tabla vigente; «Histórico por jornada» la foto guardada al cerrar la jornada
+ *       elegida (B-16.2, RF-051), de solo lectura y distinguida de la vigente; «Jugadores» el goleo y la
+ *       disciplina del grupo (B-17.2).</li>
  *   <li>Un empate que persiste se resuelve con «Registrar sorteo» si la sesión tiene `partidos.sorteo:REGISTRAR`
  *       y el sorteo está entre los criterios vigentes (DEC-27, DEC-271). En el histórico no se ofrece:
  *       la foto no cambia.</li>
@@ -75,53 +81,29 @@ export function ConsultaTablaPosiciones() {
     [categorias.data],
   )
   const grupoId = url.get('grupo') || grupos[0]?.id || ''
-  const vista: Vista = url.get('vista') === 'historico' ? 'historico' : 'actual'
-  const tabla = useTablaGrupo(grupoId, vista === 'actual')
-  const fotos = useTablasGuardadas(grupoId, vista === 'historico')
-  const jornadaUrl = url.get('jornada') ?? ''
+  const [vista, setVista] = useState<Vista>('equipos')
+  const [jornadaId, setJornadaId] = useState('')
+  /* Cada pestaña pide lo suyo: la tabla vigente solo se consulta en «Equipos» y las fotos en «Histórico». */
+  const tabla = useTablaGrupo(grupoId, { enabled: vista === 'equipos' })
+  const fotos = useTablasGuardadas(grupoId, { enabled: vista === 'historico' })
+  /* La jornada elegida se conserva al cambiar de pestaña; si ya no existe, se muestra la más reciente. */
   const jornadaSeleccionada = fotos.data
-    ? fotos.data.some((foto) => foto.jornada.id === jornadaUrl)
-      ? jornadaUrl
+    ? fotos.data.some((foto) => foto.jornada.id === jornadaId)
+      ? jornadaId
       : (fotos.data.at(-1)?.jornada.id ?? '')
     : ''
 
-  const cambiarTemporada = (temporada: string) => setUrl(new URLSearchParams({ temporada }))
+  const cambiarTemporada = (temporada: string) => {
+    setJornadaId('')
+    setUrl(new URLSearchParams({ temporada }))
+  }
 
   const cambiarGrupo = (grupo: string) => {
-    const siguiente = new URLSearchParams({ temporada: temporadaId, grupo })
-    if (vista === 'historico') {
-      siguiente.set('vista', 'historico')
-    }
-    setUrl(siguiente)
+    setJornadaId('')
+    setUrl(new URLSearchParams({ temporada: temporadaId, grupo }))
   }
 
-  const cambiarVista = (siguienteVista: Vista) => {
-    const siguiente = new URLSearchParams({ temporada: temporadaId, grupo: grupoId })
-    if (siguienteVista === 'historico') {
-      siguiente.set('vista', 'historico')
-    }
-    setUrl(siguiente)
-  }
-
-  const cambiarJornada = (jornada: string) => {
-    setUrl(new URLSearchParams({ temporada: temporadaId, grupo: grupoId, vista: 'historico', jornada }))
-  }
-
-  const navegarVistas = (evento: KeyboardEvent<HTMLDivElement>) => {
-    if (evento.key !== 'ArrowLeft' && evento.key !== 'ArrowRight') {
-      return
-    }
-
-    evento.preventDefault()
-    const actual = VISTAS.findIndex((opcion) => opcion.valor === vista)
-    const paso = evento.key === 'ArrowRight' ? 1 : -1
-    const siguiente = VISTAS[(actual + paso + VISTAS.length) % VISTAS.length].valor
-
-    cambiarVista(siguiente)
-    document.getElementById(`${id}-vista-${siguiente}`)?.focus()
-  }
-
-  const verActual = () => cambiarVista('actual')
+  const verActual = () => setVista('equipos')
 
   if (temporadas.isPending) {
     return (
@@ -201,115 +183,118 @@ export function ConsultaTablaPosiciones() {
         />
       )}
 
-      <div
-        role="tablist"
-        aria-label="Vista de la tabla"
-        onKeyDown={navegarVistas}
-        className="flex w-fit gap-1 rounded-md bg-border/50 p-1"
-      >
-        {VISTAS.map(({ valor, texto, icono: Icono }) => {
-          const activa = vista === valor
+      {grupos.length > 0 && (
+        <>
+          <Pestanas
+            etiqueta="Vista de la tabla y las estadísticas"
+            pestanas={VISTAS}
+            activa={vista}
+            onCambiar={(valor) => setVista(valor as Vista)}
+          />
 
-          return (
-            <button
-              key={valor}
-              type="button"
-              role="tab"
-              id={`${id}-vista-${valor}`}
-              aria-selected={activa}
-              aria-controls={`${id}-panel-${valor}`}
-              tabIndex={activa ? 0 : -1}
-              onClick={() => cambiarVista(valor)}
-              className={[
-                'inline-flex min-h-11 items-center gap-2 rounded-md px-4 text-label-md transition-colors',
-                activa ? 'bg-surface text-text-main shadow-sm' : 'text-text-muted hover:text-text-main',
-              ].join(' ')}
-            >
-              <Icono aria-hidden="true" className="size-4 shrink-0" />
-              {texto}
-            </button>
-          )
-        })}
-      </div>
+          <div
+            role="tabpanel"
+            id="panel-equipos"
+            aria-labelledby="pestana-equipos"
+            className={vista === 'equipos' ? 'flex flex-col gap-6' : 'hidden'}
+          >
+            {vista === 'equipos' && grupoId && tabla.isPending && (
+              <EstadoCarga etiqueta="Calculando la tabla…" filas={8} columnas={8} />
+            )}
 
-      {vista === 'actual' && (
-        <div
-          role="tabpanel"
-          id={`${id}-panel-actual`}
-          aria-labelledby={`${id}-vista-actual`}
-          className="flex flex-col gap-4"
-        >
-          {grupoId && tabla.isPending && <EstadoCarga etiqueta="Calculando la tabla…" filas={8} columnas={8} />}
+            {vista === 'equipos' && grupoId && tabla.isError && (
+              <ErrorConsulta
+                error={tabla.error}
+                onReintentar={
+                  reintentarConsulta(0, tabla.error) ? () => void tabla.refetch() : undefined
+                }
+              />
+            )}
 
-          {grupoId && tabla.isError && (
-            <ErrorConsulta
-              error={tabla.error}
-              onReintentar={reintentarConsulta(0, tabla.error) ? () => void tabla.refetch() : undefined}
-            />
-          )}
+            {vista === 'equipos' && tabla.data && !tabla.isError && (
+              <ResultadoTabla
+                tabla={tabla.data}
+                actualizando={tabla.isFetching}
+                onRecargar={() => void tabla.refetch()}
+              />
+            )}
+          </div>
 
-          {tabla.data && !tabla.isError && (
-            <ResultadoTabla tabla={tabla.data} actualizando={tabla.isFetching} onRecargar={() => void tabla.refetch()} />
-          )}
-        </div>
-      )}
+          <div
+            role="tabpanel"
+            id="panel-historico"
+            aria-labelledby="pestana-historico"
+            className={vista === 'historico' ? 'flex flex-col gap-4' : 'hidden'}
+          >
+            {vista === 'historico' && grupoId && fotos.isPending && (
+              <EstadoCarga etiqueta="Buscando jornadas cerradas…" filas={4} columnas={4} />
+            )}
 
-      {vista === 'historico' && (
-        <div
-          role="tabpanel"
-          id={`${id}-panel-historico`}
-          aria-labelledby={`${id}-vista-historico`}
-          className="flex flex-col gap-4"
-        >
-          {grupoId && fotos.isPending && (
-            <EstadoCarga etiqueta="Buscando jornadas cerradas…" filas={4} columnas={4} />
-          )}
+            {vista === 'historico' && grupoId && fotos.isError && (
+              <ErrorConsulta
+                error={fotos.error}
+                onReintentar={
+                  reintentarConsulta(0, fotos.error) ? () => void fotos.refetch() : undefined
+                }
+              />
+            )}
 
-          {grupoId && fotos.isError && (
-            <ErrorConsulta
-              error={fotos.error}
-              onReintentar={reintentarConsulta(0, fotos.error) ? () => void fotos.refetch() : undefined}
-            />
-          )}
+            {vista === 'historico' && grupoId && fotos.data && fotos.data.length === 0 && (
+              <EstadoVacio
+                icono={History}
+                titulo="Este grupo todavía no tiene tablas guardadas"
+                descripcion="La tabla se guarda sola al cerrar cada jornada, cuando todos sus partidos están finalizados o cancelados y al menos uno se jugó. Mientras tanto, consulta la tabla vigente."
+                accion={
+                  <Button variante="secundario" onClick={verActual}>
+                    Ver tabla actual
+                  </Button>
+                }
+              />
+            )}
 
-          {grupoId && fotos.data && fotos.data.length === 0 && (
-            <EstadoVacio
-              icono={History}
-              titulo="Este grupo todavía no tiene tablas guardadas"
-              descripcion="La tabla se guarda sola al cerrar cada jornada, cuando todos sus partidos están finalizados o cancelados y al menos uno se jugó. Mientras tanto, consulta la tabla actual."
-              accion={
-                <Button variante="secundario" onClick={verActual}>
-                  Ver tabla actual
-                </Button>
-              }
-            />
-          )}
-
-          {grupoId && fotos.data && fotos.data.length > 0 && (
-            <>
-              <section
-                aria-label="Jornada guardada"
-                className="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:max-w-md"
-              >
-                <CampoSeleccion
-                  id={`${id}-jornada`}
-                  etiqueta="Jornada cerrada"
-                  ayuda="Solo aparecen las jornadas que ya tienen su tabla guardada."
-                  value={jornadaSeleccionada}
-                  onChange={(evento) => cambiarJornada(evento.target.value)}
+            {vista === 'historico' && grupoId && fotos.data && fotos.data.length > 0 && (
+              <>
+                <section
+                  aria-label="Jornada guardada"
+                  className="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:max-w-md"
                 >
-                  {fotos.data.map((foto) => (
-                    <option key={foto.jornada.id} value={foto.jornada.id}>
-                      Jornada {foto.jornada.numero} · guardada el {formatearFechaHora(foto.generadaEn)}
-                    </option>
-                  ))}
-                </CampoSeleccion>
-              </section>
+                  <CampoSeleccion
+                    id={`${id}-jornada`}
+                    etiqueta="Jornada cerrada"
+                    ayuda="Solo aparecen las jornadas que ya tienen su tabla guardada."
+                    value={jornadaSeleccionada}
+                    onChange={(evento) => setJornadaId(evento.target.value)}
+                  >
+                    {fotos.data.map((foto) => (
+                      <option key={foto.jornada.id} value={foto.jornada.id}>
+                        Jornada {foto.jornada.numero} · guardada el {formatearFechaHora(foto.generadaEn)}
+                      </option>
+                    ))}
+                  </CampoSeleccion>
+                </section>
 
-              {jornadaSeleccionada && <TablaHistorica jornadaId={jornadaSeleccionada} onVerActual={verActual} />}
-            </>
-          )}
-        </div>
+                {jornadaSeleccionada && (
+                  <TablaHistorica jornadaId={jornadaSeleccionada} onVerActual={verActual} />
+                )}
+              </>
+            )}
+          </div>
+
+          <div
+            role="tabpanel"
+            id="panel-jugadores"
+            aria-labelledby="pestana-jugadores"
+            className={vista === 'jugadores' ? 'flex flex-col gap-4' : 'hidden'}
+          >
+            {grupoId && (
+              <SeccionEstadisticasJugador
+                key={grupoId}
+                grupoId={grupoId}
+                activa={vista === 'jugadores'}
+              />
+            )}
+          </div>
+        </>
       )}
     </div>
   )

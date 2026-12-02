@@ -9,12 +9,15 @@ export const clavesTabla = {
   guardada: (jornadaId: string) => ['tabla-posiciones', 'guardada', jornadaId] as const,
 }
 
-/** Tabla calculada del grupo (RF-049, RN-022): se pide cada vez, el backend no la guarda. */
-export function useTablaGrupo(grupoId: string, habilitada = true) {
+/**
+ * Tabla calculada del grupo (RF-049, RN-022): se pide cada vez, el backend no la guarda. `enabled`
+ * permite no pedirla mientras la pantalla muestra otra pestaña (B-17.2).
+ */
+export function useTablaGrupo(grupoId: string, { enabled = true } = {}) {
   return useQuery({
     queryKey: clavesTabla.grupo(grupoId),
     queryFn: () => api.get<TablaPosiciones>(`grupos/${encodeURIComponent(grupoId)}/tabla`),
-    enabled: Boolean(grupoId) && habilitada,
+    enabled: Boolean(grupoId) && enabled,
     retry: reintentarConsulta,
   })
 }
@@ -23,11 +26,11 @@ export function useTablaGrupo(grupoId: string, habilitada = true) {
  * Jornadas del grupo que ya tienen su tabla guardada (B-16.2, RF-051), por número. Solo se piden
  * cuando F-29 está en la vista histórica.
  */
-export function useTablasGuardadas(grupoId: string, habilitada: boolean) {
+export function useTablasGuardadas(grupoId: string, { enabled = true } = {}) {
   return useQuery({
     queryKey: clavesTabla.historial(grupoId),
     queryFn: () => api.get<FotoTabla[]>(`grupos/${encodeURIComponent(grupoId)}/tabla/historial`),
-    enabled: Boolean(grupoId) && habilitada,
+    enabled: Boolean(grupoId) && enabled,
     retry: reintentarConsulta,
   })
 }
