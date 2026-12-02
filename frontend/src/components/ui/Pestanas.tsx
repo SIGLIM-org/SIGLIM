@@ -57,7 +57,9 @@ export function Pestanas({ etiqueta, pestanas, activa, onCambiar }: Props) {
       role="tablist"
       aria-label={etiqueta}
       onKeyDown={navegar}
-      className="flex min-w-0 overflow-x-auto border-b-2 border-border"
+      // La línea base es una sombra interior y no un borde, como en `EstructuraTemporada`: queda
+      // dentro de la caja y la línea activa se encima sin desbordar (sin barra vertical en Windows).
+      className="flex min-w-0 overflow-x-auto overflow-y-hidden shadow-[inset_0_-2px_0_var(--color-border)]"
     >
       {pestanas.map(({ valor, etiqueta: texto, icono: Icono }, indice) => {
         const seleccionada = valor === activa
@@ -76,7 +78,7 @@ export function Pestanas({ etiqueta, pestanas, activa, onCambiar }: Props) {
             tabIndex={seleccionada ? 0 : -1}
             onClick={() => onCambiar(valor)}
             className={[
-              '-mb-0.5 flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-label-md transition-colors sm:px-4',
+              'flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-label-md transition-colors sm:px-4',
               seleccionada
                 ? 'border-primary text-primary'
                 : 'border-transparent text-text-muted hover:text-text-main',
