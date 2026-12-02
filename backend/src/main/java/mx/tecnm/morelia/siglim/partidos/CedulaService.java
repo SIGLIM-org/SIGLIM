@@ -664,7 +664,7 @@ public class CedulaService {
         cedulas.finalizarPartido(cedula.partidoId());
         boolean porDefault = cedula.noPresentadoEquipoId() != null;
         // RF-048 · VAL-009: el único INSERT en resultados del backend; ninguna otra ruta crea un resultado
-        // por cédula (criterio 5 de H-17). Corregirlo será una versión nueva por resolución (RF-052).
+        // por cédula (criterio 5 de H-17). Corregirlo es una versión nueva por resolución (RF-052, ResultadosService).
         UUID resultadoId = cedulas.insertarResultadoDeCedula(cedula.partidoId(), cedulaId, cedula.golesLocal(),
                 cedula.golesVisitante(), cedula.penalesLocal(), cedula.penalesVisitante(), porDefault, motivo, perfil);
         Map<String, Object> detalle = new LinkedHashMap<>();

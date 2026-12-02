@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.49 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.50 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -98,6 +98,7 @@ Versión 5.49 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.47 | 1 de diciembre de 2026 | B-26.1: §8 con el contrato de los cuatro endpoints `B` del portal (DEC-276 a DEC-279): `GET /publico/calendario?grupoId=` (obligatorio; toda la temporada del grupo por jornada `PUBLICADO`, partidos sin `CANCELADO` con su resultado oficial y los descansos con `descanso: true`; `404` si el grupo no es de una temporada publicada); `GET /publico/comunicados?pagina=&tamano=` (envoltura de paginación, `tamano` 10 por defecto y hasta 50 **[PROPUESTA]**, `resumen` de hasta 200 caracteres sin partir palabras) y `GET /publico/comunicados/{id}` (`404` si no está publicado); `GET /publico/sanciones?categoriaId=&equipoId=` (vigentes y publicadas, con equipo, categoría, partidos cumplidos y artículo; nunca CURP, folio ni monto); `GET /publico/equipos?categoriaId=&grupoId=` (de la temporada vigente o del grupo pedido, sin `BAJA` **[PROPUESTA]**, con su club). La tabla de §8 deja de anunciar `vigente` en sanciones y `q` en equipos. Vistas nuevas `v_publica_jornadas` y `v_publica_descansos`; `v_publica_sanciones` y `v_publica_equipos` con columnas nuevas (diccionario 2.21). |
 | 5.48 | 2 de diciembre de 2026 | B-16.2: §6.8 agrega `GET /grupos/{id}/tabla/historial` (`partidos.partido:CONSULTAR`, mismo ámbito que la tabla vigente, `Cache-Control: no-store`), arreglo sin paginar por número de jornada con `{ jornada: { id, numero }, generadaEn }` de las jornadas que ya tienen foto, para que F-29 permita elegir la jornada y muestre la tabla guardada separada de la vigente. `404` si el grupo no existe, es de otra liga o queda fuera de ámbito (VAL-024). |
 | 5.49 | 2 de diciembre de 2026 | B-20.1: §6.9 completa la lista de castigados y la publicación de sanciones (RF-066, RF-068, DEC-288). `GET /sanciones` agrega los filtros `publicada`, `categoriaId` y `clubId` (sobre el contexto de la sanción) y los campos `publicadaEn`, `contexto { equipo, club, categoria }` (regla de `v_publica_sanciones`, DEC-278) y `acciones` (`PUBLICAR`), que también llegan en las sanciones del detalle del expediente. `POST /sanciones/{id}/publicacion` sin cuerpo (`disciplina.sancion:PUBLICAR` sobre la liga): `403 VAL-015` → `404` → no `VIGENTE` `409 RF-068` → ya publicada `409 RF-068`; publica y autoriza en un paso (`publicable` y `publicada_en`), responde `200` con la sanción y audita `PUBLICAR_SANCION`. §8: las sanciones llegan a `/publico/sanciones` por ese endpoint. |
+| 5.50 | 2 de diciembre de 2026 | H-28.1: §6.8 agrega `POST /partidos/{id}/resultados` (corrección del resultado oficial por resolución, `disciplina.expediente:RESOLVER` sobre la liga; cuerpo `{ resolucionId, golesLocal, golesVisitante, penalesLocal, penalesVisitante, porDefault, motivo }`; orden de errores `403 VAL-015` → `400 VALIDACION`/`400 RN-021` → `422 RF-047` → `404` → `403 VAL-010` → `409 RF-052`; `201` con las versiones y `Location`; auditoría `CORREGIR_RESULTADO`) y detalla `GET /partidos/{id}/resultados` (versiones de la más reciente a la más antigua, con `origen`, `cedulaId`, `resolucion { id, folio }`, `motivo`, `registradoEn` y `registradoPor`). Reemplaza la frase «no existe un endpoint para escribir un resultado oficial» (DEC-290). |
 
 ## Índice
 
@@ -2691,15 +2692,17 @@ a la vez; el resultado queda en `BORRADOR` para que el Programador lo revise.
 | `PUT /cedulas/{id}/observaciones` | Observaciones del partido | `partidos.cedula:CAPTURAR` | RF-025 | N |
 | `POST /cedulas/{id}/envio` · `/aprobacion` · `/devolucion` · `/reapertura` | Flujo de la cédula; la aprobación oficializa el resultado (detalle abajo) | `envio` y `reapertura`: `partidos.cedula:CAPTURAR` (`LIGA`) · `aprobacion`: `partidos.cedula:APROBAR` (central vigente) o `:APROBAR_VENCIDA` (`LIGA`, plazo vencido) · `devolucion`: `partidos.cedula:APROBAR` (central vigente) | RF-048, RF-122 a RF-125, VAL-021 | N |
 | `GET /cedulas?estado=&plazoVencido=&pagina=&tamano=` | Bandeja del árbitro o de la Comisión con las `acciones` de la sesión (DEC-222) | `partidos.cedula:CONSULTAR` (`LIGA`: todas; `PROPIO`: donde la sesión es central vigente) | RF-123, RF-124 | N |
-| `GET /partidos/{id}/resultados` | Versiones del resultado (vigente y anteriores) | `partidos.partido:CONSULTAR` | RF-052 | N |
+| `GET /partidos/{id}/resultados` | Versiones del resultado (vigente y anteriores; detalle abajo) | `partidos.partido:CONSULTAR` | RF-052 | N |
+| `POST /partidos/{id}/resultados` | Corregir el resultado oficial por resolución: versión nueva vigente, la anterior se conserva (detalle abajo) | `disciplina.expediente:RESOLVER` (`LIGA`) | RF-052, RN-024, VAL-010 | N |
 | `GET /grupos/{id}/tabla` | Tabla calculada con `calcular_tabla` y la versión de parámetros usada | `partidos.partido:CONSULTAR` | RF-049, RF-050, RF-053 | N |
 | `GET /jornadas/{id}/tabla` | Foto de la tabla guardada al cerrar la jornada (detalle abajo) | `partidos.partido:CONSULTAR` | RF-051 | B |
 | `GET /grupos/{id}/tabla/historial` | Jornadas del grupo que ya tienen tabla guardada, para elegir la jornada en F-29 (detalle abajo) | `partidos.partido:CONSULTAR` | RF-051 | B |
 | `POST /grupos/{id}/sorteos` | Registrar sorteo de desempate | `partidos.sorteo:REGISTRAR` | RF-050 | N |
 | `GET /grupos/{id}/estadisticas-jugador` | Partidos, goles, autogoles y tarjetas por jugador desde las cédulas aprobadas (detalle abajo) | `partidos.partido:CONSULTAR` | RF-054 | B |
 
-No existe un endpoint para escribir un resultado oficial: lo crea la aprobación de la cédula o una
-resolución disciplinaria (RF-048, VAL-010).
+El primer resultado oficial lo crea la aprobación de la cédula (RF-048); después solo cambia con una
+versión nueva ordenada por una resolución disciplinaria (`POST /partidos/{id}/resultados`, RF-052,
+VAL-010). Ningún endpoint modifica ni borra una versión (RN-024).
 
 #### Consulta y transiciones del partido (H-15.1, RF-043, RF-045, RF-046, DEC-160 a DEC-162)
 
@@ -3067,6 +3070,44 @@ publica dentro de la transacción, después de la auditoría. Lo escuchan
 transacción. La tabla vigente (H-18) se calcula en cada consulta (RN-022); el histórico guarda una foto
 por jornada cerrada. H-17.1 no agrega tipos de aviso: el de cédula devuelta
 que lista RF-142 sigue pendiente, como indica §6.14 (avisar al capturista queda anotado como mejora).
+
+#### Versiones y corrección del resultado oficial (H-28.1, RF-052, RN-024, VAL-010, DEC-290)
+
+**`GET /partidos/{id}/resultados`.** Exige `partidos.partido:CONSULTAR` con el mismo ámbito que el
+detalle del partido (DEC-161; fuera de alcance, `404`). Arreglo sin paginar de la versión más reciente
+a la más antigua; solo una tiene `vigente: true` y es la que cuenta en la tabla (RN-022):
+`[ { id, version, vigente, golesLocal, golesVisitante, penalesLocal, penalesVisitante, porDefault,
+origen, cedulaId, resolucion { id, folio }, motivo, registradoEn, registradoPor { id, nombre } } ]`.
+`origen` es `CEDULA` (con `cedulaId` y `resolucion: null`) o `RESOLUCION` (con `resolucion` y
+`cedulaId: null`); `folio` es el del expediente y va `null` si la sesión no ve el expediente;
+`registradoPor` va `null` si la versión la registró el sistema. Un partido sin resultado oficial
+devuelve `[]`. `Cache-Control: no-store`.
+
+**`POST /partidos/{id}/resultados`** con
+`{ resolucionId, golesLocal, golesVisitante, penalesLocal, penalesVisitante, porDefault, motivo }`
+(`porDefault` opcional, falso por omisión). Exige `disciplina.expediente:RESOLVER` sobre la liga
+**[PROPUESTA]**: quien dicta la resolución ejecuta la corrección que ordena (DEC-290). Orden de
+errores:
+
+1. `403 VAL-015` sin el permiso.
+2. `400 VALIDACION` (con `errores` por campo) si faltan los goles, van fuera de 0 a 99 o llega un
+   solo penal; `400 RN-021` si el motivo no tiene de 10 a 500 caracteres.
+3. `422 RF-047` si hay penales y el marcador corregido no es un empate.
+4. `404 NO_ENCONTRADO` si el partido no existe o es de otra liga.
+5. `403 VAL-010` si falta `resolucionId`, la resolución no existe en la liga, su expediente es de
+   otra temporada que el partido o se dictó sin sanción (con `resolucionId` en el cuerpo del error).
+   Una misma resolución puede corregir varios partidos de su temporada (DEC-24, DEC-32).
+6. `409 RF-052` si el partido todavía no tiene resultado oficial, o si la corrección es idéntica a la
+   versión vigente (goles, penales y `porDefault`, con `versionVigente`) **[PROPUESTA]**.
+
+Inserta la versión con `origen = RESOLUCION`; `tg_resultados_version` le da el número siguiente, la
+deja vigente y quita la marca a la anterior, que se conserva. La tabla se recalcula sola con
+`calcular_tabla()`; las fotos por jornada ya guardadas (DEC-274) no cambian. Responde `201` con el
+mismo arreglo que el `GET` y `Location: /api/v1/partidos/{id}/resultados` (la versión no tiene un
+`GET` propio), con `Cache-Control: no-store`. Audita `CORREGIR_RESULTADO` en M-08 sobre la versión
+nueva, con el motivo y `{ partidoId, resolucionId, folio, versionAnterior, marcadorAnterior,
+marcadorNuevo, porDefaultAnterior, porDefault }`. El portal muestra la versión vigente y
+`corregido: true` (§8).
 
 #### Tabla de posiciones interna y sorteo (H-18.1, RF-049, RF-050, RF-053, RF-055, VAL-011, DEC-27)
 
