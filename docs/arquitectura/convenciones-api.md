@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.48 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.49 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -97,6 +97,7 @@ Versión 5.48 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.46 | 1 de diciembre de 2026 | B-16.1: §6.8 «Foto de la tabla por jornada»: al cerrarse una jornada —todos sus partidos `FINALIZADO` o `CANCELADO` y al menos uno finalizado **[PROPUESTA]**— el oyente de `CedulaAprobada` (o la cancelación del último partido pendiente, DEC-274) guarda en `tabla_historial` la misma tabla de `GET /grupos/{id}/tabla`, en la transacción que cierra la jornada, con la jornada bloqueada y una sola foto (`UNIQUE (jornada_id)`, `ON CONFLICT DO NOTHING`); auditoría `GUARDAR_TABLA_HISTORIAL`. `GET /jornadas/{id}/tabla` (`partidos.partido:CONSULTAR`, mismo ámbito que la tabla vigente) devuelve `{ jornada, generadaEn, tabla }`, con `404` fuera de ámbito o de otra liga y `409 RF-051` si la jornada todavía no cerró. La foto no cambia al corregir un resultado (RF-051, RF-052, RN-022). |
 | 5.47 | 1 de diciembre de 2026 | B-26.1: §8 con el contrato de los cuatro endpoints `B` del portal (DEC-276 a DEC-279): `GET /publico/calendario?grupoId=` (obligatorio; toda la temporada del grupo por jornada `PUBLICADO`, partidos sin `CANCELADO` con su resultado oficial y los descansos con `descanso: true`; `404` si el grupo no es de una temporada publicada); `GET /publico/comunicados?pagina=&tamano=` (envoltura de paginación, `tamano` 10 por defecto y hasta 50 **[PROPUESTA]**, `resumen` de hasta 200 caracteres sin partir palabras) y `GET /publico/comunicados/{id}` (`404` si no está publicado); `GET /publico/sanciones?categoriaId=&equipoId=` (vigentes y publicadas, con equipo, categoría, partidos cumplidos y artículo; nunca CURP, folio ni monto); `GET /publico/equipos?categoriaId=&grupoId=` (de la temporada vigente o del grupo pedido, sin `BAJA` **[PROPUESTA]**, con su club). La tabla de §8 deja de anunciar `vigente` en sanciones y `q` en equipos. Vistas nuevas `v_publica_jornadas` y `v_publica_descansos`; `v_publica_sanciones` y `v_publica_equipos` con columnas nuevas (diccionario 2.21). |
 | 5.48 | 2 de diciembre de 2026 | B-16.2: §6.8 agrega `GET /grupos/{id}/tabla/historial` (`partidos.partido:CONSULTAR`, mismo ámbito que la tabla vigente, `Cache-Control: no-store`), arreglo sin paginar por número de jornada con `{ jornada: { id, numero }, generadaEn }` de las jornadas que ya tienen foto, para que F-29 permita elegir la jornada y muestre la tabla guardada separada de la vigente. `404` si el grupo no existe, es de otra liga o queda fuera de ámbito (VAL-024). |
+| 5.49 | 2 de diciembre de 2026 | B-20.1: §6.9 completa la lista de castigados y la publicación de sanciones (RF-066, RF-068, DEC-288). `GET /sanciones` agrega los filtros `publicada`, `categoriaId` y `clubId` (sobre el contexto de la sanción) y los campos `publicadaEn`, `contexto { equipo, club, categoria }` (regla de `v_publica_sanciones`, DEC-278) y `acciones` (`PUBLICAR`), que también llegan en las sanciones del detalle del expediente. `POST /sanciones/{id}/publicacion` sin cuerpo (`disciplina.sancion:PUBLICAR` sobre la liga): `403 VAL-015` → `404` → no `VIGENTE` `409 RF-068` → ya publicada `409 RF-068`; publica y autoriza en un paso (`publicable` y `publicada_en`), responde `200` con la sanción y audita `PUBLICAR_SANCION`. §8: las sanciones llegan a `/publico/sanciones` por ese endpoint. |
 
 ## Índice
 
@@ -3225,8 +3226,8 @@ partidos y, solo para presentar los iguales, el nombre. Errores en orden: págin
 | `POST /expedientes/{id}/resoluciones` | `{ articuloId, fundamentos, sinSancion, sanciones: [ { tipo, sujeto, personaId\|equipoId\|clubId, partidos, puntos, monto, vigenteDesde, vigenteHasta } ] }` | `disciplina.expediente:RESOLVER` | RF-062 a RF-065 | N |
 | `POST /expedientes/{id}/evidencias` | Adjuntar evidencia (`multipart/form-data`: `archivo`); `201` sin `Location` (§7, B-18.1) | `disciplina.expediente:RESOLVER` | RF-059 | B |
 | `GET /expedientes/{id}/evidencias` · `GET /expedientes/{id}/evidencias/{evidenciaId}/enlace` | Evidencias del expediente y URL prefirmada de lectura (§7, B-18.1) | `disciplina.expediente:CONSULTAR` | RF-059 | B |
-| `GET /sanciones?vigente=&sujeto=&temporadaId=` | Sanciones con su vigencia; `vigente=true` es la lista de castigados (RF-066 completo, con su difusión, sigue en backlog) | `disciplina.expediente:CONSULTAR` | RF-063, RF-064, RF-066 | N |
-| `POST /sanciones/{id}/publicacion` | Autorizar difusión | `disciplina.sancion:PUBLICAR` | RF-068 | B |
+| `GET /sanciones?vigente=&sujeto=&temporadaId=&publicada=&categoriaId=&clubId=` | Sanciones con su vigencia, contexto y acciones; `vigente=true` es la lista de castigados de todos los sujetos (RF-066, DEC-288) | `disciplina.expediente:CONSULTAR` | RF-063, RF-064, RF-066 | N |
+| `POST /sanciones/{id}/publicacion` | Autorizar la difusión en el portal (publicar = autorizar, DEC-288) | `disciplina.sancion:PUBLICAR` | RF-068 | B |
 | `POST /expedientes/{id}/recursos` · `POST /recursos/{id}/resolucion` | Recurso de inconformidad | `disciplina.recurso:*` | RF-067 | B |
 
 Los dos catálogos son de la liga y **no se borran**: un elemento que deja de usarse se desactiva con
@@ -3285,16 +3286,33 @@ Las resoluciones son inmutables: no hay `PATCH` ni `PUT` sobre `resoluciones` ni
   de un jugador bloquea su alineación (RF-064, `422 VAL-002` con causa `RF-020`). No se aplican aún el cobro de
   la multa (RF-133), la baja del equipo (RF-130, RF-132), el efecto retroactivo (RF-131) ni la pérdida del
   partido (RF-052, H-28).
-- **`GET /sanciones?vigente=&sujeto=&temporadaId=&pagina=&tamano=`.** Ámbito: liga; club de la sanción o del
-  equipo sancionado; jugador con registro en un equipo del club en la temporada de la sanción; o titular
-  (`es_titular`). Orden: `vigenteDesde` descendente. Cada sanción: `id`, `tipo`, `sujeto`, `efecto`,
-  `persona`/`equipo`/`club` (`{ id, nombre }`), `partidos`, `partidosCumplidos`, `puntos`, `monto`,
-  `vigenteDesde`, `vigenteHasta`, `estado`, `expediente { id, folio }` y `articulo { id, numero, descripcion }`.
+- **`GET /sanciones?vigente=&sujeto=&temporadaId=&publicada=&categoriaId=&clubId=&pagina=&tamano=`.** Ámbito:
+  liga; club de la sanción o del equipo sancionado; jugador con registro en un equipo del club en la temporada
+  de la sanción; o titular (`es_titular`). Orden: `vigenteDesde` descendente. `vigente=true` es la lista de
+  castigados de B-02 (UI-016) con todos los sujetos (RF-066, DEC-288). `publicada=true` deja las que tienen
+  `publicadaEn` y `false` las que no; `categoriaId` (categoría del catálogo) y `clubId` se comparan con el
+  `contexto`. Los filtros nuevos usan la misma condición en el total. Cada sanción: `id`, `tipo`, `sujeto`,
+  `efecto`, `persona`/`equipo`/`club` (`{ id, nombre }`), `partidos`, `partidosCumplidos`, `puntos`, `monto`,
+  `vigenteDesde`, `vigenteHasta`, `estado`, `expediente { id, folio }`, `articulo { id, numero, descripcion }`,
+  `publicadaEn` (`null` si no está publicada), `contexto { equipo, club, categoria }` y `acciones`. El
+  `contexto` sigue la regla de `v_publica_sanciones` (DEC-278): de un jugador, el equipo de su registro en la
+  temporada de la sanción (el vigente o, si no hay, el más reciente), su club y su categoría; de un equipo, ese
+  equipo, su club y su categoría; de un club, solo el club (`equipo` y `categoria` `null`). `acciones` trae
+  `PUBLICAR` solo si la sanción está `VIGENTE`, sin publicar y la sesión tiene `disciplina.sancion:PUBLICAR`.
+  Las sanciones de `GET /expedientes/{id}` traen los mismos campos.
+- **`POST /sanciones/{id}/publicacion`** sin cuerpo (RF-068, DEC-288): `disciplina.sancion:PUBLICAR` sobre la
+  liga. Orden: `403 VAL-015` → inexistente o de otra liga `404` → estado distinto de `VIGENTE` `409 RF-068`
+  («Solo se publican sanciones vigentes.») → ya publicada `409 RF-068` («La sanción ya está publicada.»). En
+  una transacción toma el candado de la sanción y marca `publicable = true` y `publicada_en = now()`:
+  publicar y autorizar son un solo paso. La publicación no se retira **[PROPUESTA]**. Responde `200` con la
+  sanción actualizada (`publicadaEn` lleno y `acciones` vacía).
 - **Auditoría (M-09, entidad `expedientes`).** `ABRIR_EXPEDIENTE` (manual) con `{ folio, origen,
   temporadaId }`; `INICIAR_REVISION_EXPEDIENTE` con `{ folio }`; `RESOLVER_EXPEDIENTE` con `{ folio,
   resolucionId, articuloId, articuloNumero, sinSancion, sanciones: [ { id, tipo, sujeto, partidos, puntos,
   monto, vigenteDesde, vigenteHasta } ] }`. Sin descripciones, fundamentos ni datos personales. El historial
-  guarda los motivos fijos de apertura manual, revisión y resolución.
+  guarda los motivos fijos de apertura manual, revisión y resolución. `PUBLICAR_SANCION` (entidad `sanciones`,
+  `entidad_id` = la sanción, motivo fijo) con `{ folio, tipo, sujeto, temporadaId }`, sin nombres, CURP ni
+  monto.
 
 **Apertura automática por incidencia (H-27.1, RF-057, RF-058, RN-046).** No tiene endpoint: el oyente
 `AperturaExpedientes` escucha `CedulaAprobada` dentro de la transacción de la aprobación
@@ -3991,7 +4009,8 @@ observaciones.
 completo. `404 NO_ENCONTRADO` si no existe, es de otra liga o está en `BORRADOR` o `REVISION`.
 
 **`GET /publico/sanciones?categoriaId=&equipoId=` (RF-087, DEC-278).** Solo lo que devuelve
-`v_publica_sanciones`: sanciones `VIGENTE` y publicadas (`publicada_en`); las no publicables, `CUMPLIDA` y
+`v_publica_sanciones`: sanciones `VIGENTE` y publicadas (`publicada_en`, que pone
+`POST /sanciones/{id}/publicacion`, §6.9, DEC-288); las no publicables, `CUMPLIDA` y
 `REVOCADA` no salen. Por `vigenteDesde` descendente. `sancionado`: de un jugador, nombre y primer apellido
 solo si consintió la difusión, si no «Jugador (dato reservado)» (RF-145, como DEC-273); de un equipo o un
 club, su nombre. `equipo` y `categoria` son los del equipo sancionado o los del registro del jugador en la

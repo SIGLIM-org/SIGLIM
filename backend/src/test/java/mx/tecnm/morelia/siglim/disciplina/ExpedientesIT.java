@@ -11,9 +11,11 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import mx.tecnm.morelia.siglim.BaseDatosPrueba;
 import mx.tecnm.morelia.siglim.compartido.contexto.AutenticacionSiglim;
+import mx.tecnm.morelia.siglim.compartido.contexto.MotivoOperacion;
 import mx.tecnm.morelia.siglim.compartido.error.RecursoNoEncontradoException;
 import mx.tecnm.morelia.siglim.compartido.error.ReglaNegocioException;
 import mx.tecnm.morelia.siglim.disciplina.ResolverExpedienteRequest.SancionRequest;
+import mx.tecnm.morelia.siglim.portal.PortalService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * H-27.2 contra PostgreSQL real con {@link ExpedientesService} completo: expediente manual, revisión y
@@ -37,7 +41,18 @@ class ExpedientesIT extends BaseDatosPrueba {
     @Autowired
     private ExpedientesService servicio;
 
+    @Autowired
+    private PortalService portal;
+
+    @Autowired
+    private MotivoOperacion motivoOperacion;
+
+    @Autowired
+    private PlatformTransactionManager transacciones;
+
     private UUID temporada;
+    private UUID categoria;
+    private UUID grupo;
     private UUID clubA;
     private UUID clubB;
     private UUID equipoA;
@@ -51,7 +66,7 @@ class ExpedientesIT extends BaseDatosPrueba {
                         VALUES (:liga, :nombre, DATE '2035-08-01') RETURNING id
                         """).param("liga", LIGA).param("nombre", "Temporada " + UUID.randomUUID())
                 .query(UUID.class).single();
-        UUID categoria = jdbc.sql("""
+        categoria = jdbc.sql("""
                         INSERT INTO siglim.categorias (liga_id, nombre, tipo, orden)
                         SELECT :liga, :nombre, 'LIBRE', coalesce(max(orden), 0) + 1 FROM siglim.categorias RETURNING id
                         """).param("liga", LIGA).param("nombre", "Categoría " + UUID.randomUUID())
@@ -59,7 +74,7 @@ class ExpedientesIT extends BaseDatosPrueba {
         UUID categoriaTemporada = jdbc.sql("""
                         INSERT INTO siglim.categorias_temporada (temporada_id, categoria_id) VALUES (:t, :c) RETURNING id
                         """).param("t", temporada).param("c", categoria).query(UUID.class).single();
-        UUID grupo = jdbc.sql("INSERT INTO siglim.grupos (categoria_temporada_id, nombre) VALUES (:ct, 'A') RETURNING id")
+        grupo = jdbc.sql("INSERT INTO siglim.grupos (categoria_temporada_id, nombre) VALUES (:ct, 'A') RETURNING id")
                 .param("ct", categoriaTemporada).query(UUID.class).single();
         clubA = club("Halcones");
         clubB = club("Toros");
@@ -259,7 +274,185 @@ class ExpedientesIT extends BaseDatosPrueba {
         esperarError(() -> servicio.iniciarRevision(expediente), "VAL-015", HttpStatus.FORBIDDEN);
     }
 
+    // ── Publicación de sanciones y lista de castigados (B-20.1) ─────────────────────────────────
+
+    @Test
+    @DisplayName("RF-068 · DEC-288: la Comisión publica una sanción vigente; llega a v_publica_sanciones y al portal, y se audita")
+    void publicarSancionVigente() {
+        UUID articulo = articulo("SUSPENSION_PARTIDOS", "JUGADOR", "partidos_suspension", 2);
+        iniciarSesion(comision);
+        UUID sancion = resolverCon(articulo, sancionA(jugador, null, null));
+        assertThat(soloSancion().acciones()).containsExactly(AccionSancion.PUBLICAR);
+        assertThat(publicadas(sancion)).as("sin publicar no está en la vista").isZero();
+
+        SancionDto publicada = servicio.publicarSancion(sancion);
+
+        assertThat(publicada.id()).isEqualTo(sancion);
+        assertThat(publicada.publicadaEn()).isNotNull();
+        assertThat(publicada.acciones()).isEmpty();
+        assertThat(publicada.contexto().equipo().id()).isEqualTo(equipoA);
+        assertThat(publicadas(sancion)).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT publicable FROM siglim.sanciones WHERE id = :id").param("id", sancion)
+                .query(Boolean.class).single()).isTrue();
+        assertThat(jdbc.sql("""
+                        SELECT a.accion || ' ' || a.motivo || ' ' ||
+                               (SELECT string_agg(k, ',' ORDER BY k) FROM jsonb_object_keys(a.detalle) k)
+                          FROM siglim.auditoria a WHERE a.entidad = 'sanciones' AND a.entidad_id = :id
+                        """).param("id", sancion.toString()).query(String.class).list())
+                .containsExactly("PUBLICAR_SANCION " + ExpedientesService.MOTIVO_PUBLICACION
+                        + " folio,sujeto,temporadaId,tipo");
+
+        SecurityContextHolder.clearContext();
+        assertThat(portal.sanciones(categoria, null)).singleElement().satisfies(publica -> {
+            assertThat(publica.id()).isEqualTo(sancion);
+            assertThat(publica.equipo().id()).isEqualTo(equipoA);
+        });
+    }
+
+    @Test
+    @DisplayName("RF-068: publicar dos veces o una sanción CUMPLIDA responde 409 RF-068; la Directiva recibe 403 VAL-015")
+    void publicarSancionErrores() {
+        UUID articulo = articulo("SUSPENSION_PARTIDOS", "JUGADOR", "partidos_suspension", 2);
+        iniciarSesion(comision);
+        UUID vigente = resolverCon(articulo, sancionA(jugador, null, null));
+        UUID cumplida = resolverCon(articulo, sancionA(jugador, null, null));
+        jdbc.sql("UPDATE siglim.sanciones SET estado = 'CUMPLIDA' WHERE id = :id").param("id", cumplida).update();
+
+        iniciarSesion(perfilDeClub(clubA));
+        esperarError(() -> servicio.publicarSancion(vigente), "VAL-015", HttpStatus.FORBIDDEN);
+
+        iniciarSesion(comision);
+        servicio.publicarSancion(vigente);
+        esperarError(() -> servicio.publicarSancion(vigente), "RF-068", HttpStatus.CONFLICT);
+        esperarError(() -> servicio.publicarSancion(cumplida), "RF-068", HttpStatus.CONFLICT);
+        assertThatThrownBy(() -> servicio.publicarSancion(UUID.randomUUID()))
+                .isInstanceOf(RecursoNoEncontradoException.class);
+        assertThat(jdbc.sql("SELECT publicada_en IS NULL FROM siglim.sanciones WHERE id = :id").param("id", cumplida)
+                .query(Boolean.class).single()).isTrue();
+    }
+
+    @Test
+    @DisplayName("RF-066 · DEC-288: contexto de jugador (registro vigente), equipo y club, y filtros publicada, categoriaId y clubId")
+    void contextoYFiltrosDeCastigados() {
+        UUID categoriaOtra = jdbc.sql("""
+                        INSERT INTO siglim.categorias (liga_id, nombre, tipo, orden)
+                        SELECT :liga, :nombre, 'LIBRE', coalesce(max(orden), 0) + 1 FROM siglim.categorias RETURNING id
+                        """).param("liga", LIGA).param("nombre", "Categoría " + UUID.randomUUID())
+                .query(UUID.class).single();
+        UUID categoriaTemporadaOtra = jdbc.sql("""
+                        INSERT INTO siglim.categorias_temporada (temporada_id, categoria_id) VALUES (:t, :c) RETURNING id
+                        """).param("t", temporada).param("c", categoriaOtra).query(UUID.class).single();
+        UUID grupoOtro = jdbc.sql("INSERT INTO siglim.grupos (categoria_temporada_id, nombre) VALUES (:ct, 'B') RETURNING id")
+                .param("ct", categoriaTemporadaOtra).query(UUID.class).single();
+        // Otro jugador con dos registros en la temporada: uno en otra categoría, con el alta más reciente pero
+        // rechazado, y el vigente en equipoA. Manda el vigente, no el más reciente (DEC-278).
+        UUID castigado = jdbc.sql("""
+                        INSERT INTO siglim.personas (curp, nombre, apellido_paterno, apellido_materno, fecha_nacimiento)
+                        VALUES (:curp, 'Raúl', 'Castañeda', 'Prueba', DATE '1994-01-01') RETURNING id
+                        """).param("curp", curp()).query(UUID.class).single();
+        UUID equipoBaja = equipo(clubA, grupoOtro);
+        UUID registroBaja = jdbc.sql("""
+                        INSERT INTO siglim.registros_jugador (persona_id, equipo_id, temporada_id, alta_en)
+                        VALUES (:persona, :equipo, :temporada, DATE '2035-08-25') RETURNING id
+                        """).param("persona", castigado).param("equipo", equipoBaja).param("temporada", temporada)
+                .query(UUID.class).single();
+        iniciarSesion(comision);
+        new TransactionTemplate(transacciones).executeWithoutResult(estado -> {
+            motivoOperacion.fijar("Registro rechazado para la prueba de castigados");
+            jdbc.sql("UPDATE siglim.registros_jugador SET estado = 'RECHAZADO' WHERE id = :id")
+                    .param("id", registroBaja).update();
+        });
+        jdbc.sql("""
+                        INSERT INTO siglim.registros_jugador (persona_id, equipo_id, temporada_id, alta_en)
+                        VALUES (:persona, :equipo, :temporada, DATE '2035-08-15')
+                        """).param("persona", castigado).param("equipo", equipoA).param("temporada", temporada).update();
+        UUID equipoB = equipo(clubB, grupo);
+        UUID suspension = articulo("SUSPENSION_PARTIDOS", "JUGADOR", "partidos_suspension", 2);
+        UUID puntos = articulo("PERDIDA_PUNTOS", "EQUIPO", "puntos", 3);
+        UUID multa = articulo("MULTA", "CLUB", "monto_multa", 500);
+        iniciarSesion(comision);
+        UUID deJugador = resolverCon(suspension, sancionA(castigado, null, null));
+        UUID deEquipo = resolverCon(puntos, sancionA(null, equipoB, null));
+        UUID deClub = resolverCon(multa, sancionA(null, null, clubB));
+        servicio.publicarSancion(deJugador);
+
+        List<SancionDto> todas = castigados(null, null, null);
+        assertThat(todas).extracting(SancionDto::id).containsExactlyInAnyOrder(deJugador, deEquipo, deClub);
+        assertThat(todas).filteredOn(s -> s.id().equals(deJugador)).singleElement().satisfies(s -> {
+            assertThat(s.contexto().equipo().id()).as("registro vigente, no el más reciente").isEqualTo(equipoA);
+            assertThat(s.contexto().club().id()).isEqualTo(clubA);
+            assertThat(s.contexto().categoria().id()).isEqualTo(categoria);
+        });
+        assertThat(todas).filteredOn(s -> s.id().equals(deEquipo)).singleElement().satisfies(s -> {
+            assertThat(s.contexto().equipo().id()).isEqualTo(equipoB);
+            assertThat(s.contexto().club().id()).isEqualTo(clubB);
+            assertThat(s.contexto().categoria().id()).isEqualTo(categoria);
+        });
+        assertThat(todas).filteredOn(s -> s.id().equals(deClub)).singleElement().satisfies(s -> {
+            assertThat(s.contexto().equipo()).isNull();
+            assertThat(s.contexto().club().id()).isEqualTo(clubB);
+            assertThat(s.contexto().categoria()).isNull();
+        });
+
+        assertThat(castigados(true, null, null)).extracting(SancionDto::id).containsExactly(deJugador);
+        assertThat(castigados(false, null, null)).extracting(SancionDto::id).containsExactlyInAnyOrder(deEquipo, deClub);
+        assertThat(castigados(null, categoria, null)).extracting(SancionDto::id)
+                .containsExactlyInAnyOrder(deJugador, deEquipo);
+        assertThat(castigados(null, categoriaOtra, null)).isEmpty();
+        assertThat(castigados(null, null, clubA)).extracting(SancionDto::id).containsExactly(deJugador);
+        assertThat(castigados(null, null, clubB)).extracting(SancionDto::id).containsExactlyInAnyOrder(deEquipo, deClub);
+        assertThat(servicio.listarSanciones(new FiltroSanciones(true, null, temporada, false, categoria, clubB, 0, 20))
+                .totalElementos()).as("el total usa la misma condición").isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("RF-068: PUBLICAR aparece para la Comisión y no para el Presidente (CONSULTAR sin PUBLICAR), también en el detalle")
+    void accionesSegunElPermiso() {
+        UUID articulo = articulo("SUSPENSION_PARTIDOS", "JUGADOR", "partidos_suspension", 2);
+        iniciarSesion(comision);
+        UUID expediente = enRevision();
+        servicio.resolver(expediente, new ResolverExpedienteRequest(articulo, FUNDAMENTOS, false,
+                List.of(sancionA(jugador, null, null))));
+        assertThat(soloSancion().acciones()).containsExactly(AccionSancion.PUBLICAR);
+        assertThat(servicio.consultar(expediente).resoluciones().getFirst().sanciones().getFirst().acciones())
+                .containsExactly(AccionSancion.PUBLICAR);
+
+        iniciarSesion(perfilDeLiga("PRESIDENTE"));
+        UUID sancion = soloSancion().id();
+        assertThat(soloSancion().acciones()).isEmpty();
+        assertThat(servicio.consultar(expediente).resoluciones().getFirst().sanciones().getFirst().acciones()).isEmpty();
+        esperarError(() -> servicio.publicarSancion(sancion), "VAL-015", HttpStatus.FORBIDDEN);
+    }
+
     // ── Apoyo ───────────────────────────────────────────────────────────────────────────────────
+
+    /** Expediente manual resuelto con una sanción; devuelve el id de la sanción. */
+    private UUID resolverCon(UUID articulo, SancionRequest sancion) {
+        return servicio.resolver(enRevision(), new ResolverExpedienteRequest(articulo, FUNDAMENTOS, false,
+                List.of(sancion))).resoluciones().getFirst().sanciones().getFirst().id();
+    }
+
+    private SancionDto soloSancion() {
+        List<SancionDto> sanciones = castigados(null, null, null);
+        assertThat(sanciones).hasSize(1);
+        return sanciones.getFirst();
+    }
+
+    private List<SancionDto> castigados(Boolean publicada, UUID categoriaId, UUID clubId) {
+        return servicio.listarSanciones(new FiltroSanciones(true, null, temporada, publicada, categoriaId, clubId, 0, 20))
+                .contenido();
+    }
+
+    private int publicadas(UUID sancion) {
+        return jdbc.sql("SELECT count(*) FROM siglim.v_publica_sanciones WHERE sancion_id = :id")
+                .param("id", sancion).query(Integer.class).single();
+    }
+
+    private UUID equipo(UUID club, UUID grupoDelEquipo) {
+        return jdbc.sql("INSERT INTO siglim.equipos (club_id, grupo_id, nombre) VALUES (:club, :grupo, :nombre) RETURNING id")
+                .param("club", club).param("grupo", grupoDelEquipo).param("nombre", "Equipo " + UUID.randomUUID())
+                .query(UUID.class).single();
+    }
 
     private UUID enRevision() {
         UUID id = servicio.abrirManual(new CrearExpedienteRequest(temporada, "Hechos reportados por el árbitro")).id();
