@@ -486,7 +486,7 @@ class NotificacionesIT extends BaseDatosPrueba {
     @DisplayName("Correo de los avisos: bandeja de salida y despacho (B-32.1, RF-143, ADR-0010)")
     class CorreoDeLosAvisos {
 
-        /** El oyente con el correo habilitado; el del contexto lo tiene apagado, como en desarrollo. */
+        /** El oyente con el correo habilitado; el del contexto lo tiene apagado (BaseDatosPrueba, DEC-280). */
         private OyenteAvisos oyenteConCorreo() {
             return new OyenteAvisos(repositorioAvisos, repositorioCorreos,
                     new PropiedadesCorreo(true, "avisos@siglim.test", 20, null), propiedadesInvitacion);
