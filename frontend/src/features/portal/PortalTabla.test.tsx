@@ -4,7 +4,12 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PortalTabla } from '@/features/portal/PortalTabla'
-import type { FilaTablaPublica, TablaPublica, TemporadaPublica } from '@/features/portal/tipos'
+import type {
+  EstadisticaJugadorPublica,
+  FilaTablaPublica,
+  TablaPublica,
+  TemporadaPublica,
+} from '@/features/portal/tipos'
 import { ApiError } from '@/lib/api/ApiError'
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }))
@@ -65,6 +70,23 @@ const NOMBRES: Record<string, { categoria: string; grupo: string }> = {
   [GRUPO_V]: { categoria: 'Veteranos', grupo: 'Único' },
 }
 
+function estadistica(
+  jugador: string,
+  equipo: string,
+  cambios: Partial<EstadisticaJugadorPublica> = {},
+): EstadisticaJugadorPublica {
+  return {
+    jugador,
+    equipo: { id: `eq-${equipo}`, nombre: equipo },
+    partidos: 3,
+    goles: 2,
+    autogoles: 0,
+    tarjetasAmarillas: 1,
+    tarjetasRojas: 0,
+    ...cambios,
+  }
+}
+
 let noPublicos: string[] = []
 let parametrosDemo = true
 let filas: FilaTablaPublica[] = [
@@ -72,6 +94,11 @@ let filas: FilaTablaPublica[] = [
   fila(2, 'Toros', 0, 4),
   fila(2, 'Leones', 0, 4),
   fila(4, 'Pumas', -3, 1),
+]
+
+let jugadores: EstadisticaJugadorPublica[] = [
+  estadistica('Ana Halcón', 'Halcones', { goles: 4, autogoles: 1, tarjetasAmarillas: 2 }),
+  estadistica('Beto Toro', 'Toros'),
 ]
 
 function simularApi() {
@@ -98,6 +125,24 @@ function simularApi() {
         filas,
       }
       return respuesta
+    }
+    const estadisticas = /^publico\/grupos\/([^/]+)\/estadisticas-jugador$/.exec(ruta)
+    if (estadisticas) {
+      const grupoId = estadisticas[1]
+      if (noPublicos.includes(grupoId) || !NOMBRES[grupoId]) {
+        throw new ApiError({
+          title: 'No encontrado',
+          status: 404,
+          detail: 'El grupo no existe o no es público.',
+          codigo: 'NO_ENCONTRADO',
+        })
+      }
+      return {
+        temporada: { id: TEMPORADA.id, nombre: TEMPORADA.nombre },
+        categoria: { id: 'cat', nombre: NOMBRES[grupoId].categoria },
+        grupo: { id: grupoId, nombre: NOMBRES[grupoId].grupo },
+        jugadores,
+      }
     }
     throw new Error(`Ruta no simulada: ${ruta}`)
   })
@@ -129,6 +174,10 @@ describe('PortalTabla', () => {
     noPublicos = []
     parametrosDemo = true
     filas = [fila(1, 'Halcones', 5, 7), fila(2, 'Toros', 0, 4), fila(2, 'Leones', 0, 4), fila(4, 'Pumas', -3, 1)]
+    jugadores = [
+      estadistica('Ana Halcón', 'Halcones', { goles: 4, autogoles: 1, tarjetasAmarillas: 2 }),
+      estadistica('Beto Toro', 'Toros'),
+    ]
     simularApi()
   })
 
@@ -204,7 +253,7 @@ describe('PortalTabla', () => {
     expect(
       screen.getByText('Valores de demostración hasta que la Liga confirme su reglamento.'),
     ).toBeInTheDocument()
-    expect(screen.getByText(/La tabla es un indicador calculado/)).toBeInTheDocument()
+    expect(screen.getByText(/La tabla y las estadísticas son indicadores calculados/)).toBeInTheDocument()
   })
 
   it('H-19.2 · DEC-72: con parámetros oficiales no hay rótulo', async () => {
@@ -252,5 +301,51 @@ describe('PortalTabla', () => {
     expect(await screen.findByText('Aún no hay una temporada publicada')).toBeInTheDocument()
     expect(get).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('combobox', { name: 'Categoría' })).not.toBeInTheDocument()
+  })
+
+  it('B-17.2 · RF-145 · DEC-273: la pestaña Jugadores pide el goleo del grupo y avisa que solo salen quienes dieron consentimiento', async () => {
+    montar()
+    await tabla()
+
+    /* La otra pestaña no se pide hasta abrirla. */
+    expect(get).not.toHaveBeenCalledWith(`publico/grupos/${GRUPO_A}/estadisticas-jugador`)
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Jugadores' }))
+
+    const goleo = await screen.findByRole('table', {
+      name: 'Goleo y disciplina de Primera Fuerza · Grupo A',
+    })
+    expect(get).toHaveBeenCalledWith(`publico/grupos/${GRUPO_A}/estadisticas-jugador`)
+
+    const nombres = within(goleo)
+      .getAllByRole('rowheader')
+      .map((celda) => celda.textContent)
+    expect(nombres[0]).toContain('Ana Halcón')
+    expect(nombres[1]).toContain('Beto Toro')
+
+    for (const abreviatura of ['PJ', 'G', 'AG', 'TA', 'TR']) {
+      expect(within(goleo).getByRole('columnheader', { name: abreviatura })).toBeInTheDocument()
+    }
+    expect(
+      screen.getByText(/Solo se muestran los jugadores que autorizaron la difusión de sus datos/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Las cifras son indicadores calculados/)).toBeInTheDocument()
+  })
+
+  it('B-17.2 · RF-145 · DEC-273: sin jugadores con difusión autorizada lo explica en vez de mostrar la lista', async () => {
+    jugadores = []
+    montar()
+    await tabla()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Jugadores' }))
+
+    expect(
+      await screen.findByText(
+        'Ningún jugador de este grupo autorizó la difusión de sus estadísticas',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('table', { name: /Goleo y disciplina/ }),
+    ).not.toBeInTheDocument()
   })
 })
