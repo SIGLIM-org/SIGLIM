@@ -1,8 +1,13 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { CargandoPagina } from '@/app/CargandoPagina'
 import { PortalAvisoPrivacidad } from '@/features/portal/PortalAvisoPrivacidad'
+import { PortalCalendario } from '@/features/portal/PortalCalendario'
+import { PortalComunicado } from '@/features/portal/PortalComunicado'
+import { PortalComunicados } from '@/features/portal/PortalComunicados'
+import { PortalEquipos } from '@/features/portal/PortalEquipos'
 import { PortalProgramacion } from '@/features/portal/PortalProgramacion'
 import { PortalResultados } from '@/features/portal/PortalResultados'
+import { PortalSanciones } from '@/features/portal/PortalSanciones'
 import { PortalTabla } from '@/features/portal/PortalTabla'
 import { PublicLayout } from '@/layouts/PublicLayout'
 import { seccionesApp } from '@/layouts/navegacion'
@@ -54,6 +59,11 @@ export const rutas: RouteObject[] = [
       { path: '/', element: <PortalProgramacion /> },
       { path: '/resultados', element: <PortalResultados /> },
       { path: '/tabla', element: <PortalTabla /> },
+      { path: '/calendario', element: <PortalCalendario /> },
+      { path: '/comunicados', element: <PortalComunicados /> },
+      { path: '/comunicados/:id', element: <PortalComunicado /> },
+      { path: '/sanciones', element: <PortalSanciones /> },
+      { path: '/equipos', element: <PortalEquipos /> },
       { path: '/aviso-de-privacidad', element: <PortalAvisoPrivacidad /> },
       { path: '*', element: <PaginaNoEncontrada /> },
     ],

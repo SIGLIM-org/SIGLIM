@@ -7,11 +7,19 @@ import {
   esFechaValida,
   esUuid,
   leerFiltros,
+  leerPagina,
 } from '@/features/portal/filtros'
 import { rutaPortal } from '@/features/portal/api'
 import {
+  etiquetaJornadaCalendario,
   formatearDiferencia,
+  formatearFecha,
+  formatearFechaDeInstante,
   formatearRangoCorto,
+  formatearRangoFechas,
+  jornadaActual,
+  textoPartidosSuspension,
+  textoVigencia,
   nombreGrupo,
   nombreTemporada,
 } from '@/features/portal/formato'
@@ -154,5 +162,46 @@ describe('filtros del portal', () => {
     expect(formatearDiferencia(5)).toBe('+5')
     expect(formatearDiferencia(-3)).toBe('-3')
     expect(formatearDiferencia(0)).toBe('0')
+  })
+})
+
+describe('formato del portal (B-26.2)', () => {
+  it('fechas cortas con año, de un día o de un instante en la zona de la liga', () => {
+    expect(formatearFecha('2026-11-20')).toBe('20 nov 2026')
+    expect(formatearFechaDeInstante('2026-11-26T03:00:00Z')).toBe('25 nov 2026')
+    expect(formatearRangoFechas('2026-11-28', '2026-11-29')).toBe('28 – 29 nov 2026')
+    expect(formatearRangoFechas('2026-11-28', '2026-11-28')).toBe('28 nov 2026')
+  })
+
+  it('DEC-281: rótulo de jornada y jornada actual', () => {
+    expect(etiquetaJornadaCalendario({ numero: 3, faseFinal: false })).toBe('Jornada 3')
+    expect(etiquetaJornadaCalendario({ numero: 1, faseFinal: true })).toBe('Fase final · Jornada 1')
+
+    const jornadas = [
+      { id: 'j1', fechaFin: '2026-11-22' },
+      { id: 'j2', fechaFin: null },
+      { id: 'j3', fechaFin: '2026-11-30' },
+      { id: 'j4', fechaFin: '2026-12-06' },
+    ]
+    expect(jornadaActual(jornadas, '2026-11-30')).toBe('j3')
+    expect(jornadaActual(jornadas, '2026-12-01')).toBe('j4')
+    expect(jornadaActual(jornadas, '2026-12-07')).toBeUndefined()
+  })
+
+  it('DEC-283: partidos de suspensión y vigencia', () => {
+    expect(textoPartidosSuspension(3, 1)).toBe('3 partidos (1 cumplido)')
+    expect(textoPartidosSuspension(1, 0)).toBe('1 partido (0 cumplidos)')
+    expect(textoPartidosSuspension(2, null)).toBe('2 partidos')
+    expect(textoVigencia('2026-11-20', null)).toBe('Desde 20 nov 2026')
+    expect(textoVigencia('2026-11-20', '2026-12-05')).toBe('Desde 20 nov 2026 hasta 5 dic 2026')
+  })
+
+  it('DEC-282: ?pagina= empieza en 1 y lo inválido es la página 1', () => {
+    expect(leerPagina(null)).toBe(1)
+    expect(leerPagina('3')).toBe(3)
+    expect(leerPagina('2147483647')).toBe(2147483647)
+    for (const invalido of ['0', '-2', 'dos', '1.5', '', '2147483648', '99999999999999999999']) {
+      expect(leerPagina(invalido)).toBe(1)
+    }
   })
 })

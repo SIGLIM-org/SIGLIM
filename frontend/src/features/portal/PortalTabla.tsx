@@ -1,119 +1,42 @@
-import { useCallback, useEffect, useId, useState } from 'react'
-import { useSearchParams } from 'react-router'
-import { Info, Trophy } from 'lucide-react'
-import { CampoSeleccion } from '@/components/ui/CampoSeleccion'
+import { Trophy } from 'lucide-react'
 import { ErrorConsulta } from '@/components/ui/ErrorConsulta'
 import { EstadoCarga } from '@/components/ui/EstadoCarga'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
 import { InsigniaNoOficial } from '@/components/ui/InsigniaNoOficial'
 import { AvisoPublicacion } from '@/features/portal/AvisoPublicacion'
 import { EncabezadoPortal } from '@/features/portal/EncabezadoPortal'
+import { EnlaceGrupo } from '@/features/portal/EnlaceGrupo'
+import { SelectorGrupo } from '@/features/portal/SelectorGrupo'
 import { SinTemporada } from '@/features/portal/SinTemporada'
 import { TablaPosiciones } from '@/features/portal/TablaPosiciones'
 import { useTablaPublica, useTemporadaPublica } from '@/features/portal/api'
-import { esUuid } from '@/features/portal/filtros'
-import { etiquetaCategoriaGrupo, nombreGrupo, nombreTemporada } from '@/features/portal/formato'
-import type { CategoriaPublica } from '@/features/portal/tipos'
+import { etiquetaCategoriaGrupo, nombreTemporada } from '@/features/portal/formato'
+import { useGrupoPublico } from '@/features/portal/useGrupoPublico'
 import { esNoEncontrado } from '@/lib/api/errores'
-
-/** Primer grupo de la lista de categorías que no se sabe que dejó de ser público. */
-function primerGrupo(categorias: (CategoriaPublica | undefined)[], descartados: string[]) {
-  for (const categoria of categorias) {
-    const grupo = categoria?.grupos.find(({ id }) => !descartados.includes(id))
-    if (grupo) {
-      return grupo.id
-    }
-  }
-
-  return undefined
-}
 
 /**
  * Tabla de posiciones del portal (ruta `/tabla`, F-04). Se elige categoría y grupo de la temporada
  * publicada; por omisión, la primera categoría por orden y su primer grupo, con `?grupo=<id>` en la
  * URL (DEC-252, DEC-256). Un grupo que ya no es público (404 o enlace viejo) vuelve al primero de la
- * categoría con un aviso. Con parámetros de demostración la tabla se rotula «No oficial» (DEC-72). Es
- * un indicador calculado a partir de los resultados oficiales (RN-022).
+ * categoría con un aviso (`useGrupoPublico`). Con parámetros de demostración la tabla se rotula
+ * «No oficial» (DEC-72). Es un indicador calculado a partir de los resultados oficiales (RN-022).
  *
- * Refs: H-19.2, F-04, UI-012, UI-020, RF-084, RF-089, RN-022, DEC-72, DEC-252, DEC-256, DEC-257
+ * Refs: H-19.2, B-26.2, F-04, UI-012, UI-020, RF-084, RF-089, RN-022, DEC-72, DEC-252, DEC-256,
+ * DEC-257, DEC-281
  */
 export function PortalTabla() {
-  const id = useId()
   const temporada = useTemporadaPublica()
-  const [parametros, setParametros] = useSearchParams()
-  const [categoriaSinGrupos, setCategoriaSinGrupos] = useState<string>()
-  const [descartados, setDescartados] = useState<string[]>([])
-  const [avisoGrupo, setAvisoGrupo] = useState(false)
   const sinTemporada = temporada.isError && esNoEncontrado(temporada.error)
-
-  const categorias = temporada.data?.categorias ?? []
-  const categoriaDe = (grupoId?: string) =>
-    categorias.find(({ grupos }) => grupos.some(({ id: idGrupo }) => idGrupo === grupoId))
-
-  const parametroGrupo = parametros.get('grupo')
-  const grupoUrl = esUuid(parametroGrupo) ? parametroGrupo : undefined
-  const grupoUrlValido =
-    grupoUrl && categoriaDe(grupoUrl) && !descartados.includes(grupoUrl) ? grupoUrl : undefined
-  const grupoId = categoriaSinGrupos
-    ? undefined
-    : (grupoUrlValido ?? primerGrupo([categoriaDe(grupoUrl), categorias[0]], descartados))
-  const categoria = categoriaSinGrupos
-    ? categorias.find(({ id: idCategoria }) => idCategoria === categoriaSinGrupos)
-    : (categoriaDe(grupoId) ?? categorias[0])
-
-  const tabla = useTablaPublica(grupoId, { enabled: temporada.isSuccess })
-  const grupoNoPublico = tabla.isError && esNoEncontrado(tabla.error)
-
-  const elegirGrupo = useCallback(
-    (nuevo: string | undefined) => {
-      setParametros(
-        (actuales) => {
-          const siguientes = new URLSearchParams(actuales)
-          if (nuevo) {
-            siguientes.set('grupo', nuevo)
-          } else {
-            siguientes.delete('grupo')
-          }
-          return siguientes
-        },
-        { replace: true },
-      )
-    },
-    [setParametros],
-  )
-
-  /* Un grupo que respondió 404 ya no es público: se descarta y se elige otro. */
-  useEffect(() => {
-    if (grupoNoPublico && grupoId && !descartados.includes(grupoId)) {
-      setDescartados((actuales) => [...actuales, grupoId])
-    }
-  }, [grupoNoPublico, grupoId, descartados])
-
-  /* Si la URL pide un grupo que no se puede mostrar, se reemplaza por el que se muestra y se avisa. */
-  useEffect(() => {
-    if (temporada.isSuccess && grupoUrl && grupoId && grupoUrl !== grupoId) {
-      setAvisoGrupo(true)
-      elegirGrupo(grupoId)
-    }
-  }, [temporada.isSuccess, grupoUrl, grupoId, elegirGrupo])
-
-  const alCambiarCategoria = (idCategoria: string) => {
-    const elegida = categorias.find(({ id: idOpcion }) => idOpcion === idCategoria)
-    setAvisoGrupo(false)
-
-    if (elegida?.grupos.length) {
-      setCategoriaSinGrupos(undefined)
-      elegirGrupo(elegida.grupos[0].id)
-    } else {
-      setCategoriaSinGrupos(idCategoria)
-      elegirGrupo(undefined)
-    }
-  }
-
-  const alCambiarGrupo = (idGrupo: string) => {
-    setAvisoGrupo(false)
-    elegirGrupo(idGrupo)
-  }
+  const {
+    categorias,
+    categoria,
+    grupoId,
+    consulta: tabla,
+    cargando,
+    avisoGrupo,
+    alCambiarCategoria,
+    alCambiarGrupo,
+  } = useGrupoPublico(temporada.data, useTablaPublica)
 
   let contenido
   if (temporada.isPending) {
@@ -140,9 +63,9 @@ export function PortalTabla() {
         icono={Trophy}
       />
     )
-  } else if (tabla.isPending || (grupoNoPublico && !descartados.includes(grupoId))) {
+  } else if (cargando) {
     contenido = <EstadoCarga etiqueta="Cargando la tabla de posiciones…" columnas={5} />
-  } else if (tabla.isError) {
+  } else if (tabla.isError || !tabla.data) {
     contenido = <ErrorConsulta error={tabla.error} onReintentar={() => void tabla.refetch()} />
   } else {
     contenido = (
@@ -158,6 +81,11 @@ export function PortalTabla() {
             </p>
           )}
         </div>
+        <p className="-mt-2">
+          <EnlaceGrupo ruta="/calendario" grupoId={grupoId}>
+            Ver calendario
+          </EnlaceGrupo>
+        </p>
 
         {tabla.data.filas.length === 0 ? (
           <EstadoVacio
@@ -182,48 +110,14 @@ export function PortalTabla() {
       />
 
       {temporada.isSuccess && categorias.length > 0 && (
-        <section
-          aria-label="Elegir categoría y grupo"
-          className="mt-6 grid gap-4 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2"
-        >
-          <CampoSeleccion
-            id={`${id}-categoria`}
-            etiqueta="Categoría"
-            value={categoria?.id ?? ''}
-            onChange={(evento) => alCambiarCategoria(evento.target.value)}
-          >
-            {categorias.map((opcion) => (
-              <option key={opcion.id} value={opcion.id}>
-                {opcion.nombre}
-              </option>
-            ))}
-          </CampoSeleccion>
-
-          <CampoSeleccion
-            id={`${id}-grupo`}
-            etiqueta="Grupo"
-            value={grupoId ?? ''}
-            disabled={!categoria?.grupos.length}
-            onChange={(evento) => alCambiarGrupo(evento.target.value)}
-          >
-            {!categoria?.grupos.length && <option value="">Sin grupos</option>}
-            {categoria?.grupos.map((opcion) => (
-              <option key={opcion.id} value={opcion.id}>
-                {nombreGrupo(opcion.nombre)}
-              </option>
-            ))}
-          </CampoSeleccion>
-        </section>
-      )}
-
-      {avisoGrupo && (
-        <p
-          role="status"
-          className="mt-4 flex items-start gap-2 rounded-lg border border-info/30 bg-info/8 p-3 text-body-md text-info-strong"
-        >
-          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          Ese grupo no está disponible; se muestra el primero de la categoría.
-        </p>
+        <SelectorGrupo
+          categorias={categorias}
+          categoria={categoria}
+          grupoId={grupoId}
+          avisoGrupo={avisoGrupo}
+          onCategoria={alCambiarCategoria}
+          onGrupo={alCambiarGrupo}
+        />
       )}
 
       <section

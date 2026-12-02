@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PortalResultados } from '@/features/portal/PortalResultados'
 import type {
+  EquipoPublico,
   ResultadoPublico,
   ResultadosPublicos,
   TemporadaPublica,
@@ -79,10 +80,33 @@ const RESULTADOS: ResultadoPublico[] = [
   }),
 ]
 
+const PUMAS = '99999999-9999-4999-8999-999999999999'
+
+function equipoPublico(id: string, nombre: string): EquipoPublico {
+  return {
+    id,
+    nombre,
+    club: { id: `club-${nombre}`, nombre: `Club ${nombre}` },
+    categoria: { id: PRIMERA, nombre: 'Primera Fuerza' },
+    grupo: { id: GRUPO_A, nombre: 'A' },
+  }
+}
+
+/** Equipos de `GET /publico/equipos`: Pumas no tiene resultados en el rango (DEC-284). */
+const EQUIPOS: EquipoPublico[] = [
+  equipoPublico(HALCONES, 'Halcones'),
+  equipoPublico(LEONES, 'Leones'),
+  equipoPublico(PUMAS, 'Pumas'),
+  equipoPublico(TOROS, 'Toros'),
+]
+
 function simularApi(resultados: ResultadoPublico[] = RESULTADOS) {
   get.mockImplementation(async (ruta: string) => {
     if (ruta === 'publico/temporada') {
       return TEMPORADA
+    }
+    if (ruta.startsWith('publico/equipos')) {
+      return EQUIPOS
     }
     if (ruta.startsWith('publico/resultados')) {
       const parametros = new URLSearchParams(ruta.split('?')[1] ?? '')
@@ -188,17 +212,21 @@ describe('PortalResultados', () => {
     await waitFor(() => expect(ubicacion()).toHaveTextContent(/^$/))
   })
 
-  it('H-19.2 · RF-089 · DEC-254: las opciones de equipo vienen de los resultados', async () => {
+  it('B-26.2 · RF-089 · DEC-284: las opciones de equipo vienen de /publico/equipos, aunque no tengan resultados', async () => {
     montar()
     await lista()
 
     const equipo = screen.getByRole('combobox', { name: 'Equipo' })
-    expect(within(equipo).getAllByRole('option').map((opcion) => opcion.textContent)).toEqual([
-      'Todos los equipos',
-      'Halcones',
-      'Leones',
-      'Toros',
-    ])
+    await waitFor(() =>
+      expect(within(equipo).getAllByRole('option').map((opcion) => opcion.textContent)).toEqual([
+        'Todos los equipos',
+        'Halcones',
+        'Leones',
+        'Pumas',
+        'Toros',
+      ]),
+    )
+    expect(get).toHaveBeenCalledWith('publico/equipos')
 
     await userEvent.selectOptions(equipo, 'Leones')
     await waitFor(() => expect(ubicacion()).toHaveTextContent(`equipo=${LEONES}`))

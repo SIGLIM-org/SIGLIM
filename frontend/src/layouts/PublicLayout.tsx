@@ -5,7 +5,7 @@ import { enlacesPortal } from '@/layouts/navegacion'
 
 const clasesEnlace = ({ isActive }: { isActive: boolean }) =>
   [
-    'block rounded-md px-3 py-2 text-label-md transition-colors',
+    'block whitespace-nowrap rounded-md px-3 py-2 text-label-md transition-colors',
     isActive
       ? 'bg-primary text-on-primary'
       : 'text-text-main hover:bg-background',
@@ -19,7 +19,13 @@ const enlacesPie = [
   { nombre: 'Aviso de privacidad', ruta: '/aviso-de-privacidad' },
 ]
 
-/** Encabezado y pie del portal público (F-01). */
+/**
+ * Encabezado y pie del portal público (F-01). Con los siete enlaces de B-26.2 la barra completa solo
+ * cabe desde `xl` (1280 px) junto al logo y «Iniciar sesión», sin el nombre de la Liga bajo el logo
+ * (sigue en el encabezado de cada página y en el pie); por debajo se usa el menú.
+ *
+ * Refs: H-19.2, B-26.2, F-01, UI-020
+ */
 export function PublicLayout() {
   const [menuAbierto, setMenuAbierto] = useState(false)
   const { pathname } = useLocation()
@@ -65,7 +71,7 @@ export function PublicLayout() {
             </span>
             <span className="flex flex-col leading-tight">
               <span className="text-headline-sm text-text-main">SIGLIM</span>
-              <span className="hidden text-body-sm text-text-muted sm:block">
+              <span className="hidden text-body-sm text-text-muted sm:block xl:hidden">
                 Liga Municipal de Futbol Amateur Morelia
               </span>
             </span>
@@ -73,7 +79,7 @@ export function PublicLayout() {
 
           <nav
             aria-label="Navegación del portal"
-            className="ml-auto hidden items-center gap-1 lg:flex"
+            className="ml-auto hidden items-center gap-1 xl:flex"
           >
             {enlacesPortal.map((enlace) => (
               <NavLink
@@ -87,7 +93,7 @@ export function PublicLayout() {
             ))}
           </nav>
 
-          <div className="ml-auto flex items-center gap-2 lg:ml-3">
+          <div className="ml-auto flex items-center gap-2 xl:ml-3">
             <Link
               to="/login"
               className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-2 text-label-md text-on-primary transition-colors hover:bg-primary-hover active:bg-primary-active sm:gap-2 sm:px-3"
@@ -101,7 +107,7 @@ export function PublicLayout() {
               aria-expanded={menuAbierto}
               aria-controls="menu-portal"
               onClick={() => setMenuAbierto((abierto) => !abierto)}
-              className="inline-flex size-11 items-center justify-center rounded-md border border-border text-text-main transition-colors hover:bg-background lg:hidden"
+              className="inline-flex size-11 items-center justify-center rounded-md border border-border text-text-main transition-colors hover:bg-background xl:hidden"
             >
               {menuAbierto ? (
                 <X aria-hidden="true" className="size-5" />
@@ -115,7 +121,7 @@ export function PublicLayout() {
         <nav
           id="menu-portal"
           aria-label="Navegación del portal"
-          className="border-t border-border px-4 py-3 sm:px-6 lg:hidden"
+          className="border-t border-border px-4 py-3 sm:px-6 xl:hidden"
           hidden={!menuAbierto}
         >
           <ul className="flex flex-col gap-1">

@@ -48,7 +48,7 @@ import { esNoEncontrado } from '@/lib/api/errores'
  * conservan debajo.
  *
  * Refs: H-19.2, F-01, F-02, UI-020, RF-056, RF-082, RF-089, VAL-014, RNF-012, DEC-252 a DEC-255,
- * DEC-257
+ * DEC-257, DEC-284 (B-26.2)
  */
 export function PortalProgramacion() {
   const temporada = useTemporadaPublica()
@@ -63,13 +63,9 @@ export function PortalProgramacion() {
     { desde: lunes, hasta: domingo, ...seleccion },
     { enabled: temporada.isSuccess },
   )
-  const { equipos } = useOpcionesEquipo(
-    { desde: lunes, hasta: domingo },
-    seleccion.categoriaId,
-    seleccion.grupoId,
-    'programacion',
-    { enabled: temporada.isSuccess },
-  )
+  const { equipos } = useOpcionesEquipo(seleccion.categoriaId, seleccion.grupoId, {
+    enabled: temporada.isSuccess,
+  })
 
   const irASemana = (semana: string) =>
     actualizar({ semana: semana === actual ? undefined : semana })

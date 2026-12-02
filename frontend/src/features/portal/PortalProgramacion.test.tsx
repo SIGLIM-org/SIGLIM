@@ -11,6 +11,7 @@ import {
 } from '@/features/canchas/fechas'
 import { PortalProgramacion } from '@/features/portal/PortalProgramacion'
 import type {
+  EquipoPublico,
   PartidoPublico,
   ProgramacionPublica,
   TemporadaPublica,
@@ -88,10 +89,36 @@ const PARTIDOS: PartidoPublico[] = [
 
 let partidos: PartidoPublico[] = PARTIDOS
 
+/** Equipos de `GET /publico/equipos` (DEC-284). */
+const EQUIPOS: EquipoPublico[] = [
+  {
+    id: HALCONES,
+    nombre: 'Halcones',
+    club: { id: 'club-halcones', nombre: 'Club Halcones' },
+    categoria: { id: PRIMERA, nombre: 'Primera Fuerza' },
+    grupo: { id: GRUPO_A, nombre: 'A' },
+  },
+  {
+    id: TOROS,
+    nombre: 'Toros',
+    club: { id: 'club-toros', nombre: 'Club Toros' },
+    categoria: { id: PRIMERA, nombre: 'Primera Fuerza' },
+    grupo: { id: GRUPO_A, nombre: 'A' },
+  },
+]
+
 function simularApi() {
   get.mockImplementation(async (ruta: string) => {
     if (ruta === 'publico/temporada') {
       return TEMPORADA
+    }
+    if (ruta.startsWith('publico/equipos')) {
+      const parametros = new URLSearchParams(ruta.split('?')[1] ?? '')
+      return EQUIPOS.filter(
+        ({ categoria, grupo }) =>
+          (!parametros.get('categoriaId') || categoria.id === parametros.get('categoriaId')) &&
+          (!parametros.get('grupoId') || grupo.id === parametros.get('grupoId')),
+      )
     }
     if (ruta.startsWith('publico/programacion?')) {
       const parametros = new URLSearchParams(ruta.split('?')[1])
