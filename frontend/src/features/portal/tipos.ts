@@ -1,9 +1,12 @@
 /**
  * Respuestas del portal público (`/api/v1/publico`), con la forma exacta de convenciones de API §8.
- * Los campos opcionales son los que el backend omite cuando no existen.
+ * En las de H-19.1 los campos opcionales se omiten cuando no existen; en las de B-26.1 (al final)
+ * vienen presentes con `null`.
  *
- * Refs: H-19.2, RF-082, RF-083, RF-084, RF-089
+ * Refs: H-19.2, B-26.2, RF-082 a RF-089
  */
+
+import type { SujetoSancion, TipoSancion } from '@/features/disciplina/tipos'
 
 /** Equipo, categoría, grupo o temporada en una respuesta del portal: solo identificador y nombre. */
 export type ReferenciaPublica = {
@@ -135,4 +138,112 @@ export type FiltroConsultaPortal = {
   categoriaId?: string
   grupoId?: string
   equipoId?: string
+}
+
+/*
+ * Respuestas de B-26.1 (DEC-276 a DEC-279). A diferencia de las de arriba, en estas los opcionales
+ * vienen **presentes con `null`**, no se omiten (convenciones de API §8).
+ */
+
+/** Marcador oficial vigente de un partido del calendario; penales `null` si no hubo tanda. */
+export type ResultadoCalendario = {
+  golesLocal: number
+  golesVisitante: number
+  penalesLocal: number | null
+  penalesVisitante: number | null
+  porDefault: boolean
+}
+
+/** Partido no cancelado de una jornada publicada, por `inicio`. */
+export type PartidoJugadoCalendario = {
+  id: string
+  descanso: false
+  inicio: string
+  cancha: { nombre: string }
+  sede: string | null
+  equipoLocal: ReferenciaPublica
+  equipoVisitante: ReferenciaPublica
+  estado: EstadoPartidoPublico
+  /** Solo si el partido está `FINALIZADO` con resultado oficial. */
+  resultado: ResultadoCalendario | null
+}
+
+/**
+ * Equipo que descansa en la jornada (RF-037): el `id` es del emparejamiento, no de un partido, y el
+ * equipo viene en `equipoLocal` [PROPUESTA] (DEC-276).
+ */
+export type DescansoCalendario = {
+  id: string
+  descanso: true
+  inicio: null
+  cancha: null
+  sede: null
+  equipoLocal: ReferenciaPublica
+  equipoVisitante: null
+  estado: null
+  resultado: null
+}
+
+export type PartidoCalendario = PartidoJugadoCalendario | DescansoCalendario
+
+export type JornadaCalendario = {
+  id: string
+  numero: number
+  faseFinal: boolean
+  /** Primer y último día de la jornada en la zona de la liga; `null` si no tiene ninguno. */
+  fechaInicio: string | null
+  fechaFin: string | null
+  /** Los partidos por `inicio` y, al final, los descansos. Puede venir vacía. */
+  partidos: PartidoCalendario[]
+}
+
+/** `GET /publico/calendario?grupoId=` (DEC-276): jornadas `PUBLICADO`, primero la fase regular. */
+export type CalendarioPublico = {
+  grupo: ReferenciaPublica & { categoria: ReferenciaPublica }
+  jornadas: JornadaCalendario[]
+}
+
+/** Elemento de `GET /publico/comunicados` (DEC-277): `resumen` en lugar del cuerpo. */
+export type ComunicadoResumen = {
+  id: string
+  titulo: string
+  resumen: string
+  publicadoEn: string | null
+}
+
+/** `GET /publico/comunicados/{id}` (DEC-277): el cuerpo completo, en texto plano. */
+export type ComunicadoPublico = {
+  id: string
+  titulo: string
+  cuerpo: string
+  publicadoEn: string | null
+}
+
+/**
+ * Sanción vigente y publicada (DEC-278). Nunca trae CURP, folio, expediente ni monto (RNF-012).
+ * `equipo` y `categoria` son `null` en una sanción a un club.
+ */
+export type SancionPublica = {
+  id: string
+  tipo: TipoSancion
+  sujeto: SujetoSancion
+  /** Nombre del equipo o club, o del jugador con consentimiento; si no, «Jugador (dato reservado)». */
+  sancionado: string
+  equipo: ReferenciaPublica | null
+  categoria: ReferenciaPublica | null
+  /** Solo en una suspensión por partidos. */
+  partidos: number | null
+  partidosCumplidos: number | null
+  vigenteDesde: string
+  vigenteHasta: string | null
+  articulo: { numero: string; descripcion: string } | null
+}
+
+/** `GET /publico/equipos` (DEC-279): sin directiva, jugadores, estado ni folio. */
+export type EquipoPublico = {
+  id: string
+  nombre: string
+  club: ReferenciaPublica
+  categoria: ReferenciaPublica
+  grupo: ReferenciaPublica
 }

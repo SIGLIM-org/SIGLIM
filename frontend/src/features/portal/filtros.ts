@@ -172,3 +172,16 @@ export function useFiltrosPortal() {
 
   return { filtros: leerFiltros(parametros), actualizar }
 }
+
+/** Mayor página que acepta el backend: `pagina` es un `int` de Java. */
+export const PAGINA_MAXIMA = 2_147_483_647
+
+/**
+ * `?pagina=` de los comunicados, empezando en 1 (DEC-282): lo que no es un entero de 1 a
+ * `PAGINA_MAXIMA` es la página 1.
+ */
+export function leerPagina(valor: string | null): number {
+  const numero = valor && /^\d+$/.test(valor) ? Number(valor) : 1
+
+  return Number.isSafeInteger(numero) && numero >= 1 && numero <= PAGINA_MAXIMA ? numero : 1
+}

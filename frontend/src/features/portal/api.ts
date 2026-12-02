@@ -1,13 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
 import type {
+  CalendarioPublico,
+  ComunicadoPublico,
+  ComunicadoResumen,
+  EquipoPublico,
   FiltroConsultaPortal,
   ProgramacionPublica,
   ResultadosPublicos,
+  SancionPublica,
   TablaPublica,
   TemporadaPublica,
 } from '@/features/portal/tipos'
 import { api } from '@/lib/api/cliente'
 import { reintentarConsulta } from '@/lib/api/errores'
+import type { Pagina } from '@/lib/api/tipos'
 
 /**
  * Vigencia de las consultas del portal: la misma que `Cache-Control: max-age=60` (DEC-251). Consultar
@@ -57,7 +63,19 @@ export const clavesPortal = {
   resultados: (filtro: FiltroConsultaPortal) =>
     ['portal', 'resultados', filtroLimpio(filtro)] as const,
   tabla: (grupoId: string) => ['portal', 'tabla', grupoId] as const,
+  calendario: (grupoId: string) => ['portal', 'calendario', grupoId] as const,
+  comunicados: (pagina: number) => ['portal', 'comunicados', pagina] as const,
+  comunicado: (id: string) => ['portal', 'comunicado', id] as const,
+  sanciones: (filtro: FiltroSancionesPublicas) =>
+    ['portal', 'sanciones', filtroLimpio(filtro)] as const,
+  equipos: (filtro: FiltroEquiposPublicos) => ['portal', 'equipos', filtroLimpio(filtro)] as const,
 }
+
+/** Filtros de `GET /publico/sanciones` (DEC-278); `categoriaId` es la categoría del catálogo. */
+export type FiltroSancionesPublicas = Pick<FiltroConsultaPortal, 'categoriaId' | 'equipoId'>
+
+/** Filtros de `GET /publico/equipos` (DEC-279). */
+export type FiltroEquiposPublicos = Pick<FiltroConsultaPortal, 'categoriaId' | 'grupoId'>
 
 type OpcionesConsulta = { enabled?: boolean }
 
@@ -125,5 +143,93 @@ export function useTablaPublica(grupoId: string | undefined, { enabled = true }:
     staleTime: VIGENCIA_PORTAL,
     retry: reintentarConsulta,
     enabled: Boolean(grupoId) && enabled,
+  })
+}
+
+/**
+ * Calendario de toda la temporada del grupo, por jornada publicada (DEC-276). Un 404 indica un grupo
+ * que no es público, como en la tabla.
+ *
+ * Refs: B-26.2, RF-085, DEC-276
+ */
+export function useCalendarioPublico(
+  grupoId: string | undefined,
+  { enabled = true }: OpcionesConsulta = {},
+) {
+  return useQuery({
+    queryKey: clavesPortal.calendario(grupoId ?? ''),
+    queryFn: () =>
+      api.get<CalendarioPublico>(`publico/calendario?grupoId=${encodeURIComponent(grupoId ?? '')}`),
+    staleTime: VIGENCIA_PORTAL,
+    retry: reintentarConsulta,
+    enabled: Boolean(grupoId) && enabled,
+  })
+}
+
+/**
+ * Comunicados publicados, del más reciente al más antiguo (DEC-277). `pagina` empieza en 0, como en
+ * el API; el tamaño es el de omisión del backend (10).
+ *
+ * Refs: B-26.2, RF-086, DEC-277
+ */
+export function useComunicadosPublicos(pagina: number) {
+  return useQuery({
+    queryKey: clavesPortal.comunicados(pagina),
+    queryFn: () => api.get<Pagina<ComunicadoResumen>>(`publico/comunicados?pagina=${pagina}`),
+    staleTime: VIGENCIA_PORTAL,
+    retry: reintentarConsulta,
+  })
+}
+
+/**
+ * Comunicado publicado con su cuerpo completo (DEC-277). Un 404 indica que no existe o que no está
+ * publicado.
+ *
+ * Refs: B-26.2, RF-086, DEC-277
+ */
+export function useComunicadoPublico(id: string | undefined, { enabled = true }: OpcionesConsulta = {}) {
+  return useQuery({
+    queryKey: clavesPortal.comunicado(id ?? ''),
+    queryFn: () => api.get<ComunicadoPublico>(`publico/comunicados/${encodeURIComponent(id ?? '')}`),
+    staleTime: VIGENCIA_PORTAL,
+    retry: reintentarConsulta,
+    enabled: Boolean(id) && enabled,
+  })
+}
+
+/**
+ * Sanciones vigentes y publicadas (DEC-278), por `vigenteDesde` descendente.
+ *
+ * Refs: B-26.2, RF-087, DEC-278
+ */
+export function useSancionesPublicas(
+  filtro: FiltroSancionesPublicas,
+  { enabled = true }: OpcionesConsulta = {},
+) {
+  return useQuery({
+    queryKey: clavesPortal.sanciones(filtro),
+    queryFn: () => api.get<SancionPublica[]>(rutaPortal('sanciones', filtro)),
+    staleTime: VIGENCIA_PORTAL,
+    retry: reintentarConsulta,
+    enabled,
+  })
+}
+
+/**
+ * Equipos de la temporada vigente o del grupo (DEC-279), en el orden de la categoría, el nombre del
+ * equipo y el grupo.
+ *
+ * Refs: B-26.2, RF-088, DEC-279, DEC-284
+ */
+export function useEquiposPublicos(
+  filtro: FiltroEquiposPublicos,
+  { enabled = true }: OpcionesConsulta = {},
+) {
+  return useQuery({
+    queryKey: clavesPortal.equipos(filtro),
+    queryFn: () => api.get<EquipoPublico[]>(rutaPortal('equipos', filtro)),
+    staleTime: VIGENCIA_PORTAL,
+    retry: reintentarConsulta,
+    enabled,
   })
 }

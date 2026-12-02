@@ -69,11 +69,15 @@ export function tienePermisoPropio(permisos: readonly PermisoMenu[], codigo: str
   return permisos.some((permiso) => permiso.codigo === codigo && permiso.ambito === 'PROPIO')
 }
 
-/** Navegación del portal público según F-01. */
+/** Navegación del portal público según F-01, ampliada con las páginas de B-26.2 (B-10, RF-085 a RF-088). */
 export const enlacesPortal: EnlacePortal[] = [
   { nombre: 'Programación', ruta: '/' },
   { nombre: 'Resultados', ruta: '/resultados' },
   { nombre: 'Tablas de posiciones', ruta: '/tabla' },
+  { nombre: 'Calendario', ruta: '/calendario' },
+  { nombre: 'Comunicados', ruta: '/comunicados' },
+  { nombre: 'Sanciones', ruta: '/sanciones' },
+  { nombre: 'Equipos', ruta: '/equipos' },
 ]
 
 /**
