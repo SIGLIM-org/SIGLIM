@@ -224,6 +224,14 @@ export const seccionesApp: SeccionApp[] = [
         permiso: ['partidos.cedula:APROBAR', 'partidos.cedula:APROBAR_VENCIDA'],
         descripcion: 'Cédulas enviadas a validación, con el plazo del árbitro.',
       },
+      {
+        // F-29 (H-18.2, DEC-270): elegir temporada y grupo pide también consultar temporadas.
+        nombre: 'Tabla de posiciones',
+        ruta: '/app/partidos/tabla',
+        permiso: ['partidos.partido:CONSULTAR', 'temporadas.temporada:CONSULTAR'],
+        requiereTodos: true,
+        descripcion: 'Tabla calculada de cada grupo, con el criterio de cada empate y el sorteo.',
+      },
     ],
   },
   {
