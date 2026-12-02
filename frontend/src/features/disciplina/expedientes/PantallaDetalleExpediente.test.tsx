@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { expediente, permisos } from '@/features/disciplina/expedientes/datosPruebaExpedientes'
+import { expediente, permisos, sancion } from '@/features/disciplina/expedientes/datosPruebaExpedientes'
 import { PantallaDetalleExpediente } from '@/features/disciplina/expedientes/PantallaDetalleExpediente'
 import type { Expediente } from '@/features/disciplina/expedientes/tipos'
 import type { Permiso } from '@/features/seguridad/tipos'
@@ -83,12 +83,7 @@ describe('PantallaDetalleExpediente (F-30, H-27.3)', () => {
       resoluciones: [{
         id: 'r1', instancia: 'PRIMERA', articulo: { id: 'a1', numero: '48', descripcion: 'Juego brusco grave' },
         fundamentos: 'Conducta acreditada.', sinSancion: false, resueltaEn: '2035-09-09T18:00:00-06:00',
-        sanciones: [{
-          id: 's1', tipo: 'SUSPENSION_PARTIDOS', sujeto: 'JUGADOR', efecto: 'HACIA_ADELANTE',
-          persona: { id: 'p1', nombre: 'Miguel Pantoja' }, equipo: null, club: null, partidos: 3, partidosCumplidos: 1,
-          puntos: null, monto: null, vigenteDesde: '2035-09-09', vigenteHasta: null, estado: 'VIGENTE',
-          expediente: { id: 'x1', folio: 'EXP-2035-0001' }, articulo: null,
-        }],
+        sanciones: [sancion({ articulo: null, acciones: [] })],
       }],
     }))
 

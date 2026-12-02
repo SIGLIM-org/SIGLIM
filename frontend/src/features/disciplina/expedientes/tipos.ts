@@ -36,6 +36,16 @@ export type IncidenciaExpediente = {
 
 export type ArticuloCitado = { id: string; numero: string; descripcion: string }
 
+/** Lo que la sesión puede hacer con la sanción; `PUBLICAR` solo si está vigente y sin publicar (DEC-288). */
+export type AccionSancion = 'PUBLICAR'
+
+/** Equipo, club y categoría de la sanción con la regla de `v_publica_sanciones` (DEC-278). */
+export type ContextoSancion = {
+  equipo: Referencia | null
+  club: Referencia | null
+  categoria: Referencia | null
+}
+
 export type Sancion = {
   id: string
   tipo: TipoSancion
@@ -54,6 +64,21 @@ export type Sancion = {
   estado: EstadoSancion
   expediente: { id: string; folio: string }
   articulo: ArticuloCitado | null
+  /** Instante de la publicación en el portal; `null` si no está publicada (RF-068). */
+  publicadaEn: string | null
+  contexto: ContextoSancion
+  acciones: AccionSancion[]
+}
+
+/** Filtros de `GET /sanciones` (§6.9, B-20.1); `tamano` de 1 a 100. */
+export type FiltroSanciones = {
+  vigente?: boolean
+  sujeto?: SujetoSancion
+  publicada?: boolean
+  categoriaId?: string
+  clubId?: string
+  pagina?: number
+  tamano?: number
 }
 
 export type Resolucion = {

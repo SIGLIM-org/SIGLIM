@@ -214,6 +214,19 @@ describe('subsecciones', () => {
     )
     expect(seccionDeRuta('/app/disciplina/expedientes/x1/resolucion')?.nombre).toBe('Disciplina')
   })
+
+  it('B-20.2: «Castigados» es la primera subsección de Disciplina, con CONSULTAR', () => {
+    const disciplina = seccionesApp.find(({ nombre }) => nombre === 'Disciplina')
+
+    expect(disciplina?.subsecciones?.[0]).toEqual(
+      expect.objectContaining({
+        nombre: 'Castigados',
+        ruta: '/app/disciplina/castigados',
+        permiso: 'disciplina.expediente:CONSULTAR',
+      }),
+    )
+    expect(seccionDeRuta('/app/disciplina/castigados')?.nombre).toBe('Disciplina')
+  })
 })
 
 const permiso = (codigo: string, modulo: string, ambito: Ambito = 'LIGA') => ({

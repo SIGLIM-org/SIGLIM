@@ -1,4 +1,4 @@
-import type { Expediente, ExpedienteResumen } from '@/features/disciplina/expedientes/tipos'
+import type { Expediente, ExpedienteResumen, Sancion } from '@/features/disciplina/expedientes/tipos'
 import type { Articulo } from '@/features/disciplina/tipos'
 import type { Permiso } from '@/features/seguridad/tipos'
 import type { Pagina } from '@/lib/api/tipos'
@@ -53,6 +53,36 @@ export function expediente(cambios: Partial<Expediente> = {}): Expediente {
     ],
     resoluciones: [],
     acciones: ['RESOLVER'],
+    ...cambios,
+  }
+}
+
+/** Suspensión vigente de un jugador, sin publicar y publicable por la sesión (B-20.2). */
+export function sancion(cambios: Partial<Sancion> = {}): Sancion {
+  return {
+    id: 's1',
+    tipo: 'SUSPENSION_PARTIDOS',
+    sujeto: 'JUGADOR',
+    efecto: 'HACIA_ADELANTE',
+    persona: { id: 'p1', nombre: 'Miguel Pantoja' },
+    equipo: null,
+    club: null,
+    partidos: 3,
+    partidosCumplidos: 1,
+    puntos: null,
+    monto: null,
+    vigenteDesde: '2035-09-09',
+    vigenteHasta: null,
+    estado: 'VIGENTE',
+    expediente: { id: 'x1', folio: 'EXP-2035-0001' },
+    articulo: { id: 'a1', numero: '48', descripcion: 'Juego brusco grave' },
+    publicadaEn: null,
+    contexto: {
+      equipo: { id: 'e1', nombre: 'Halcones Primera' },
+      club: { id: 'c1', nombre: 'Club Halcones' },
+      categoria: { id: 'k1', nombre: 'Libre Primera' },
+    },
+    acciones: ['PUBLICAR'],
     ...cambios,
   }
 }

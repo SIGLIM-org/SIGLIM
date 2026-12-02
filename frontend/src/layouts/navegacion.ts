@@ -245,6 +245,13 @@ export const seccionesApp: SeccionApp[] = [
     modulos: ['M-09'],
     subsecciones: [
       {
+        // B-02 / UI-016 (B-20.2): lista de castigados y su publicación en el portal (RF-066, RF-068).
+        nombre: 'Castigados',
+        ruta: '/app/disciplina/castigados',
+        permiso: 'disciplina.expediente:CONSULTAR',
+        descripcion: 'Sanciones vigentes de todos los sujetos y su publicación en el portal.',
+      },
+      {
         // F-30 y F-31 (H-27.3): bandeja, expediente y resolución cuelgan de esta ruta.
         nombre: 'Expedientes',
         ruta: '/app/disciplina/expedientes',
