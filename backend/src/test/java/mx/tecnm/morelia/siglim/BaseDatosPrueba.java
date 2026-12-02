@@ -39,6 +39,14 @@ import org.testcontainers.utility.MountableFile;
  * <p>AWS S3 se reemplaza por {@link AlmacenamientoEnMemoriaPrueba} (DEC-56): ninguna prueba llama a
  * AWS y, al importarse aquí, todas las {@code *IT} siguen compartiendo el mismo contexto.
  *
+ * <p>Las pruebas no dependen de {@code backend/.env} (DEC-280): {@code application.yml} lo importa
+ * con {@code optional:file:.env}, así que toda variable que cambie el comportamiento se fija aquí.
+ * Las propiedades inline de {@code @SpringBootTest} ganan a {@code .env} y a las variables de entorno
+ * del sistema. El correo va apagado ({@code siglim.correo.habilitado=false}, DEF-13): con
+ * {@code SIGLIM_CORREO_HABILITADO=true} en {@code .env}, el {@code OyenteAvisos} del contexto
+ * encolaba correos. Las pruebas que necesitan el correo construyen su propio {@code OyenteAvisos}
+ * (ver {@code NotificacionesIT.CorreoDeLosAvisos#oyenteConCorreo()}).
+ *
  * <p>Requiere Docker; sin Docker las pruebas se omiten (decisión del equipo del 22 oct 2026).
  */
 @SpringBootTest(properties = {
@@ -49,6 +57,7 @@ import org.testcontainers.utility.MountableFile;
         "SIGLIM_S3_BUCKET=siglim-documentos-prueba",
         "AWS_REGION=us-east-2",
         "SIGLIM_CORS_ORIGEN=http://localhost:5173",
+        "siglim.correo.habilitado=false",
         "spring.datasource.hikari.maximum-pool-size=1"
 })
 @Import(AlmacenamientoEnMemoriaPrueba.class)

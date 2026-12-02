@@ -169,3 +169,6 @@ repositorio + prueba del servicio).
   usa `compartido.contexto.ContextoTransaccionIT` como plantilla. Requieren **Docker** encendido; sin
   Docker se omiten (`@Testcontainers(disabledWithoutDocker = true)`), así que antes de dar por
   terminada una tarea con BD verifica que se ejecutaron (`Tests run` de failsafe).
+  Las `*IT` **no dependen de `backend/.env`**: toda variable que cambie el comportamiento (como
+  `siglim.correo.habilitado`) se fija en las `properties` de `BaseDatosPrueba`, que ganan a `.env` y
+  a las variables de entorno; la prueba que necesite otro valor construye su propio bean (DEC-280).
