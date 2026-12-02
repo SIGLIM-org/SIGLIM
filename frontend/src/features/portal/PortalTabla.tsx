@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { Info, Trophy } from 'lucide-react'
+import { Info, Trophy, Users } from 'lucide-react'
 import { CampoSeleccion } from '@/components/ui/CampoSeleccion'
 import { ErrorConsulta } from '@/components/ui/ErrorConsulta'
 import { EstadoCarga } from '@/components/ui/EstadoCarga'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
 import { InsigniaNoOficial } from '@/components/ui/InsigniaNoOficial'
+import { Pestanas } from '@/components/ui/Pestanas'
 import { AvisoPublicacion } from '@/features/portal/AvisoPublicacion'
 import { EncabezadoPortal } from '@/features/portal/EncabezadoPortal'
+import { EstadisticasJugadores } from '@/features/portal/EstadisticasJugadores'
 import { SinTemporada } from '@/features/portal/SinTemporada'
 import { TablaPosiciones } from '@/features/portal/TablaPosiciones'
 import { useTablaPublica, useTemporadaPublica } from '@/features/portal/api'
@@ -15,6 +17,14 @@ import { esUuid } from '@/features/portal/filtros'
 import { etiquetaCategoriaGrupo, nombreGrupo, nombreTemporada } from '@/features/portal/formato'
 import type { CategoriaPublica } from '@/features/portal/tipos'
 import { esNoEncontrado } from '@/lib/api/errores'
+
+type Vista = 'equipos' | 'jugadores'
+
+/** Las dos vistas de la pantalla de estadísticas B-01: la tabla del grupo y el goleo de sus jugadores. */
+const VISTAS = [
+  { valor: 'equipos', etiqueta: 'Equipos', icono: Trophy },
+  { valor: 'jugadores', etiqueta: 'Jugadores', icono: Users },
+] as const
 
 /** Primer grupo de la lista de categorías que no se sabe que dejó de ser público. */
 function primerGrupo(categorias: (CategoriaPublica | undefined)[], descartados: string[]) {
@@ -61,7 +71,11 @@ export function PortalTabla() {
     ? categorias.find(({ id: idCategoria }) => idCategoria === categoriaSinGrupos)
     : (categoriaDe(grupoId) ?? categorias[0])
 
-  const tabla = useTablaPublica(grupoId, { enabled: temporada.isSuccess })
+  const [vista, setVista] = useState<Vista>('equipos')
+  /* Cada pestaña pide lo suyo: la tabla no se consulta mientras se ven las estadísticas. */
+  const tabla = useTablaPublica(grupoId, {
+    enabled: temporada.isSuccess && vista === 'equipos',
+  })
   const grupoNoPublico = tabla.isError && esNoEncontrado(tabla.error)
 
   const elegirGrupo = useCallback(
@@ -140,12 +154,21 @@ export function PortalTabla() {
         icono={Trophy}
       />
     )
-  } else if (tabla.isPending || (grupoNoPublico && !descartados.includes(grupoId))) {
-    contenido = <EstadoCarga etiqueta="Cargando la tabla de posiciones…" columnas={5} />
+  }
+
+  let contenidoTabla
+  const cargandoTabla =
+    grupoId !== undefined &&
+    (tabla.isPending || (grupoNoPublico && !descartados.includes(grupoId)))
+
+  if (cargandoTabla) {
+    contenidoTabla = <EstadoCarga etiqueta="Cargando la tabla de posiciones…" columnas={5} />
   } else if (tabla.isError) {
-    contenido = <ErrorConsulta error={tabla.error} onReintentar={() => void tabla.refetch()} />
-  } else {
-    contenido = (
+    contenidoTabla = (
+      <ErrorConsulta error={tabla.error} onReintentar={() => void tabla.refetch()} />
+    )
+  } else if (tabla.data) {
+    contenidoTabla = (
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="titulo-tabla" className="text-headline-lg text-balance text-text-main">
@@ -178,7 +201,7 @@ export function PortalTabla() {
         seccion="Tabla de posiciones"
         titulo="Tabla de posiciones"
         temporada={temporada.data ? nombreTemporada(temporada.data.nombre) : undefined}
-        descripcion="Posiciones por categoría y grupo, calculadas a partir de los resultados oficiales."
+        descripcion="Posiciones por categoría y grupo y goleo de sus jugadores, calculados a partir de los resultados oficiales."
       />
 
       {temporada.isSuccess && categorias.length > 0 && (
@@ -228,17 +251,51 @@ export function PortalTabla() {
 
       <section
         id="tabla"
-        aria-labelledby={tabla.isSuccess ? 'titulo-tabla' : undefined}
-        aria-label={tabla.isSuccess ? undefined : 'Tabla publicada'}
+        aria-label={contenido ? 'Estadísticas publicadas' : undefined}
         className="mt-8 scroll-mt-20"
       >
         {contenido}
+
+        {!contenido && (
+          <>
+            <Pestanas
+              etiqueta="Vista de las estadísticas"
+              pestanas={VISTAS}
+              activa={vista}
+              onCambiar={(valor) => setVista(valor as Vista)}
+            />
+
+            <div
+              role="tabpanel"
+              id="panel-equipos"
+              aria-labelledby="pestana-equipos"
+              className={vista === 'equipos' ? 'mt-6 flex flex-col gap-4' : 'hidden'}
+            >
+              {contenidoTabla}
+            </div>
+
+            <div
+              role="tabpanel"
+              id="panel-jugadores"
+              aria-labelledby="pestana-jugadores"
+              className={vista === 'jugadores' ? 'mt-6 flex flex-col gap-4' : 'hidden'}
+            >
+              {grupoId && (
+                <EstadisticasJugadores
+                  key={grupoId}
+                  grupoId={grupoId}
+                  activa={vista === 'jugadores'}
+                />
+              )}
+            </div>
+          </>
+        )}
       </section>
 
       <AvisoPublicacion>
-        <span className="font-medium">La tabla es un indicador calculado.</span>{' '}
-        El resultado del partido es el dato oficial; las posiciones se derivan de
-        los resultados publicados.
+        <span className="font-medium">La tabla y las estadísticas son indicadores calculados.</span>{' '}
+        El resultado del partido es el dato oficial; las posiciones y las cifras de los jugadores
+        se derivan de los resultados publicados.
       </AvisoPublicacion>
     </div>
   )

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type {
+  EstadisticasJugadorPublicas,
   FiltroConsultaPortal,
   ProgramacionPublica,
   ResultadosPublicos,
@@ -57,6 +58,7 @@ export const clavesPortal = {
   resultados: (filtro: FiltroConsultaPortal) =>
     ['portal', 'resultados', filtroLimpio(filtro)] as const,
   tabla: (grupoId: string) => ['portal', 'tabla', grupoId] as const,
+  estadisticasJugador: (grupoId: string) => ['portal', 'estadisticas-jugador', grupoId] as const,
 }
 
 type OpcionesConsulta = { enabled?: boolean }
@@ -122,6 +124,29 @@ export function useTablaPublica(grupoId: string | undefined, { enabled = true }:
   return useQuery({
     queryKey: clavesPortal.tabla(grupoId ?? ''),
     queryFn: () => api.get<TablaPublica>(`publico/grupos/${encodeURIComponent(grupoId ?? '')}/tabla`),
+    staleTime: VIGENCIA_PORTAL,
+    retry: reintentarConsulta,
+    enabled: Boolean(grupoId) && enabled,
+  })
+}
+
+/**
+ * Goleo y disciplina del grupo (B-17.1, DEC-273). El backend solo incluye a los jugadores que
+ * autorizaron la difusión de sus datos (RF-145): quien no la dio no aparece. Un 404 indica un grupo
+ * que no es público.
+ *
+ * Refs: B-17.2, RF-054, RF-145, DEC-273
+ */
+export function useEstadisticasJugadorPublicas(
+  grupoId: string | undefined,
+  { enabled = true }: OpcionesConsulta = {},
+) {
+  return useQuery({
+    queryKey: clavesPortal.estadisticasJugador(grupoId ?? ''),
+    queryFn: () =>
+      api.get<EstadisticasJugadorPublicas>(
+        `publico/grupos/${encodeURIComponent(grupoId ?? '')}/estadisticas-jugador`,
+      ),
     staleTime: VIGENCIA_PORTAL,
     retry: reintentarConsulta,
     enabled: Boolean(grupoId) && enabled,

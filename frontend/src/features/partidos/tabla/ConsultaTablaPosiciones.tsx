@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { CircleCheck, Dices, ListOrdered, Trophy } from 'lucide-react'
+import { CircleCheck, Dices, ListOrdered, Trophy, Users } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { CampoSeleccion } from '@/components/ui/CampoSeleccion'
 import { ErrorConsulta } from '@/components/ui/ErrorConsulta'
@@ -8,6 +8,8 @@ import { EstadoCarga } from '@/components/ui/EstadoCarga'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
 import { Insignia } from '@/components/ui/Insignia'
 import { InsigniaNoOficial } from '@/components/ui/InsigniaNoOficial'
+import { Pestanas } from '@/components/ui/Pestanas'
+import { SeccionEstadisticasJugador } from '@/features/partidos/estadisticas/SeccionEstadisticasJugador'
 import { useRegistrarSorteo, useTablaGrupo } from '@/features/partidos/tabla/api'
 import { ModalSorteo } from '@/features/partidos/tabla/ModalSorteo'
 import { TablaGrupo } from '@/features/partidos/tabla/TablaGrupo'
@@ -21,6 +23,14 @@ import { reintentarConsulta } from '@/lib/api/errores'
 
 export const PERMISO_SORTEO = 'partidos.sorteo:REGISTRAR'
 
+type Vista = 'equipos' | 'jugadores'
+
+/** Las dos vistas de la pantalla de estadísticas B-01: la tabla del grupo y el goleo de sus jugadores. */
+const VISTAS = [
+  { valor: 'equipos', etiqueta: 'Equipos', icono: Trophy },
+  { valor: 'jugadores', etiqueta: 'Jugadores', icono: Users },
+] as const
+
 /** La temporada activa o, si no hay, la más reciente de la lista. */
 function temporadaInicial(temporadas: readonly Temporada[]): string {
   return (temporadas.find(({ estado }) => estado === 'ACTIVA') ?? temporadas[0])?.id ?? ''
@@ -32,7 +42,7 @@ function Encabezado() {
       <h1 className="text-display-lg-mobile text-text-main sm:text-display-lg">Tabla de posiciones</h1>
       <p className="mt-1 max-w-3xl text-body-md text-text-muted">
         Calculada en cada consulta con los resultados oficiales y los parámetros vigentes de la temporada. Elige el
-        grupo para ver cómo se definió cada empate.
+        grupo para ver cómo se definió cada empate y las estadísticas de sus jugadores.
       </p>
     </header>
   )
@@ -63,7 +73,9 @@ export function ConsultaTablaPosiciones() {
     [categorias.data],
   )
   const grupoId = url.get('grupo') || grupos[0]?.id || ''
-  const tabla = useTablaGrupo(grupoId)
+  const [vista, setVista] = useState<Vista>('equipos')
+  /* Cada pestaña pide lo suyo: la tabla no se consulta mientras se ven las estadísticas. */
+  const tabla = useTablaGrupo(grupoId, { enabled: vista === 'equipos' })
 
   const cambiarTemporada = (temporada: string) => setUrl(new URLSearchParams({ temporada }))
   const cambiarGrupo = (grupo: string) => setUrl(new URLSearchParams({ temporada: temporadaId, grupo }))
@@ -146,17 +158,58 @@ export function ConsultaTablaPosiciones() {
         />
       )}
 
-      {grupoId && tabla.isPending && <EstadoCarga etiqueta="Calculando la tabla…" filas={8} columnas={8} />}
+      {grupos.length > 0 && (
+        <>
+          <Pestanas
+            etiqueta="Vista de las estadísticas"
+            pestanas={VISTAS}
+            activa={vista}
+            onCambiar={(valor) => setVista(valor as Vista)}
+          />
 
-      {grupoId && tabla.isError && (
-        <ErrorConsulta
-          error={tabla.error}
-          onReintentar={reintentarConsulta(0, tabla.error) ? () => void tabla.refetch() : undefined}
-        />
-      )}
+          <div
+            role="tabpanel"
+            id="panel-equipos"
+            aria-labelledby="pestana-equipos"
+            className={vista === 'equipos' ? 'flex flex-col gap-6' : 'hidden'}
+          >
+            {grupoId && tabla.isPending && (
+              <EstadoCarga etiqueta="Calculando la tabla…" filas={8} columnas={8} />
+            )}
 
-      {tabla.data && !tabla.isError && (
-        <ResultadoTabla tabla={tabla.data} actualizando={tabla.isFetching} onRecargar={() => void tabla.refetch()} />
+            {grupoId && tabla.isError && (
+              <ErrorConsulta
+                error={tabla.error}
+                onReintentar={
+                  reintentarConsulta(0, tabla.error) ? () => void tabla.refetch() : undefined
+                }
+              />
+            )}
+
+            {tabla.data && !tabla.isError && (
+              <ResultadoTabla
+                tabla={tabla.data}
+                actualizando={tabla.isFetching}
+                onRecargar={() => void tabla.refetch()}
+              />
+            )}
+          </div>
+
+          <div
+            role="tabpanel"
+            id="panel-jugadores"
+            aria-labelledby="pestana-jugadores"
+            className={vista === 'jugadores' ? 'flex flex-col gap-4' : 'hidden'}
+          >
+            {grupoId && (
+              <SeccionEstadisticasJugador
+                key={grupoId}
+                grupoId={grupoId}
+                activa={vista === 'jugadores'}
+              />
+            )}
+          </div>
+        </>
       )}
     </div>
   )

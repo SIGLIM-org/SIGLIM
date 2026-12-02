@@ -124,6 +124,9 @@ function responder(respuesta: TablaPosiciones | ApiError = tabla()) {
     if (ruta.includes('/categorias')) {
       return Promise.resolve(CATEGORIAS)
     }
+    if (ruta.includes('/estadisticas-jugador')) {
+      return Promise.resolve({ contenido: [], pagina: 0, tamano: 20, totalElementos: 0, totalPaginas: 0 })
+    }
     return respuesta instanceof ApiError ? Promise.reject(respuesta) : Promise.resolve(respuesta)
   })
 }
@@ -331,6 +334,22 @@ describe('PantallaTablaPosiciones (F-29, H-18.2)', () => {
 
     expect(await screen.findByText(/No encontramos esta información/)).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('B-17.2 · RF-054 · DEC-272: la pestaña Jugadores pide las estadísticas del grupo solo al abrirla', async () => {
+    montar()
+
+    await screen.findByRole('table')
+    expect(consultasDeTabla()).toEqual(['grupos/g-a/tabla'])
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Jugadores' }))
+
+    await waitFor(() =>
+      expect(consultasDeTabla()).toContain('grupos/g-a/estadisticas-jugador?pagina=0'),
+    )
+    expect(
+      await screen.findByText('Este grupo aún no tiene estadísticas de jugadores'),
+    ).toBeInTheDocument()
   })
 
   it('RF-049: sin parámetros en la temporada explica por qué no hay tabla', async () => {

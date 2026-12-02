@@ -128,6 +128,28 @@ export type TablaPublica = {
   filas: FilaTablaPublica[]
 }
 
+export type EstadisticaJugadorPublica = {
+  /** Nombre y primer apellido: sin identificadores de la persona ni del registro (DEC-273). */
+  jugador: string
+  equipo: ReferenciaPublica
+  partidos: number
+  goles: number
+  autogoles: number
+  tarjetasAmarillas: number
+  tarjetasRojas: number
+}
+
+/**
+ * `GET /publico/grupos/{id}/estadisticas-jugador` (B-17.1, DEC-273): solo los jugadores con un
+ * consentimiento no revocado de difusión, sin paginar, como la tabla del portal.
+ */
+export type EstadisticasJugadorPublicas = {
+  temporada: ReferenciaPublica
+  categoria: ReferenciaPublica
+  grupo: ReferenciaPublica
+  jugadores: EstadisticaJugadorPublica[]
+}
+
 /** Filtros que aceptan la programación y los resultados del portal. */
 export type FiltroConsultaPortal = {
   desde?: string
