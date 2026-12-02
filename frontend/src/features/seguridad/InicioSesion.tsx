@@ -39,6 +39,8 @@ export function InicioSesion() {
   const ubicacion = useLocation()
   const [parametros] = useSearchParams()
   const estadoUbicacion = (ubicacion.state ?? null) as EstadoUbicacion
+  // La ruta de regreso se usa una sola vez: se navega con `replace`, que
+  // sustituye la entrada de `/login` que la traía (DEF-11, DEC-275).
   const destino = destinoSeguro(estadoUbicacion?.desde)
 
   const [modo, setModo] = useState<Modo>(
