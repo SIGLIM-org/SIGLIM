@@ -172,3 +172,6 @@ repositorio + prueba del servicio).
   Las `*IT` **no dependen de `backend/.env`**: toda variable que cambie el comportamiento (como
   `siglim.correo.habilitado`) se fija en las `properties` de `BaseDatosPrueba`, que ganan a `.env` y
   a las variables de entorno; la prueba que necesite otro valor construye su propio bean (DEC-280).
+- **Ids fijos cuando decide un desempate:** si el desempate por id (DEC-185) decide lo que la prueba
+  afirma (quién recibe un partido, cómo se reparte la carga), inserta las filas con ids fijos; no
+  uses UUID aleatorios, porque la prueba falla de forma intermitente (DEF-14, DEC-287).

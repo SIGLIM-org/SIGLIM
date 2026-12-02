@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@code DesignacionAutomaticaIT}.
  *
  * <p>Refs: H-34.2, RF-022, RF-023, RF-039, RF-041, RF-093, VAL-019, DEC-182, DEC-214, DEC-216, DEC-217,
- * DEC-218, DEC-219, DEC-220
+ * DEC-218, DEC-219, DEC-220, DEC-287
  */
 class AsignacionFechaArbitrosIT extends BaseDatosPrueba {
 
@@ -97,8 +97,14 @@ class AsignacionFechaArbitrosIT extends BaseDatosPrueba {
     @DisplayName("DEC-217 · VAL-019 · RF-039: PENDIENTES designa un central automático por partido, sin choques y con la carga repartida")
     void designaTodos() {
         Escenario e = escenario(true);
+        // Ids fijos (DEF-14, DEC-287): la designación es voraz y no garantiza diferencia ≤ 1 cuando VAL-019
+        // excluye a un árbitro de un partido. Con UUID aleatorios, si `delClub` tenía el mayor id por texto
+        // y su partido era el último, quedaba 2-1-1-0 (1 de cada 16 corridas). Con el menor id, `delClub`
+        // gana el primer desempate en que es elegible y, como su club juega un solo partido, recibe uno.
         UUID clubAjeno = club();
-        List<UUID> ajenos = List.of(arbitro(clubAjeno), arbitro(clubAjeno), arbitro(clubAjeno));
+        List<UUID> ajenos = List.of(arbitro(UUID.fromString("0def1400-0000-4000-8000-00000000000a"), clubAjeno),
+                arbitro(UUID.fromString("0def1400-0000-4000-8000-00000000000b"), clubAjeno),
+                arbitro(UUID.fromString("0def1400-0000-4000-8000-00000000000c"), clubAjeno));
         UUID clubDeEquipo = jdbc.sql("""
                         SELECT e.club_id FROM siglim.equipos e
                           JOIN siglim.grupos g ON g.id = e.grupo_id
@@ -106,7 +112,7 @@ class AsignacionFechaArbitrosIT extends BaseDatosPrueba {
                          WHERE ct.temporada_id = :temporada
                          ORDER BY e.id LIMIT 1
                         """).param("temporada", e.temporada()).query(UUID.class).single();
-        UUID delClub = arbitro(clubDeEquipo);
+        UUID delClub = arbitro(UUID.fromString("0def1400-0000-4000-8000-000000000001"), clubDeEquipo);
 
         AsignacionFechaDto resultado = asignacion.asignar(e.fecha(), PENDIENTES);
 
@@ -148,7 +154,8 @@ class AsignacionFechaArbitrosIT extends BaseDatosPrueba {
             cargas.add(carga.getOrDefault(arbitro, 0L));
         }
         assertThat(cargas.stream().mapToLong(Long::longValue).max().orElseThrow()
-                - cargas.stream().mapToLong(Long::longValue).min().orElseThrow()).as("DEC-214").isLessThanOrEqualTo(1);
+                - cargas.stream().mapToLong(Long::longValue).min().orElseThrow())
+                .as("DEC-214 · DEC-287: con estos ids la voraz reparte 1-1-1-1").isLessThanOrEqualTo(1);
 
         assertThat(fechas.verificar(e.fecha()).advertencias()).extracting(Aviso::codigo).doesNotContain("RF-023");
         assertThat(jdbc.sql("""
@@ -425,6 +432,18 @@ class AsignacionFechaArbitrosIT extends BaseDatosPrueba {
                         """)
                 .param("persona", persona()).param("club", club)
                 .query(UUID.class).single();
+        arbitrosCreados.add(id);
+        return id;
+    }
+
+    /** Como {@link #arbitro(UUID)}, con un id fijo para que el desempate por id (DEC-185) sea predecible. */
+    private UUID arbitro(UUID id, UUID club) {
+        jdbc.sql("""
+                        INSERT INTO siglim.arbitros (id, persona_id, club_id, estado)
+                        VALUES (:id, :persona, :club, 'VALIDADO')
+                        """)
+                .param("id", id).param("persona", persona()).param("club", club)
+                .update();
         arbitrosCreados.add(id);
         return id;
     }

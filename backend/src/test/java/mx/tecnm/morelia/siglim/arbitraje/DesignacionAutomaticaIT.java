@@ -43,7 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Para que la elección sea predecible, cada prueba deja como únicos árbitros {@code VALIDADO} de la
  * liga a los que crea: los de otras clases *IT pasan a {@code BAJA} y se restauran al terminar.
  *
- * <p>Refs: H-34.1, RF-023, RF-039, RF-115, VAL-015, VAL-019, DEC-182, DEC-213 a DEC-216
+ * <p>Refs: H-34.1, RF-023, RF-039, RF-115, VAL-015, VAL-019, DEC-182, DEC-213 a DEC-216, DEC-287
  */
 class DesignacionAutomaticaIT extends BaseDatosPrueba {
 
@@ -229,6 +229,50 @@ class DesignacionAutomaticaIT extends BaseDatosPrueba {
                 .query(Boolean.class).single()).isTrue();
     }
 
+    /**
+     * Documenta el límite aceptado en DEC-287, no un defecto: la designación es voraz, partido por
+     * partido, y cuando VAL-019 excluye a un árbitro del último partido la corrida puede terminar
+     * 2-1-1-0. La siguiente corrida lo compensa porque la menor carga va primero (DEC-214). Los ids
+     * son fijos porque el desempate por id (DEC-185) decide el resultado.
+     */
+    @Test
+    @DisplayName("DEC-287: con VAL-019 la voraz puede dejar 2-1-1-0 en una corrida y la siguiente lo compensa")
+    void vorazConVal019SeCompensaEntreCorridas() {
+        UUID grupo = grupo();
+        UUID jornada = jornada(grupo);
+        OffsetDateTime inicio = SABADO.plusDays(10);
+        List<UUID> partidos = List.of(partido(grupo, jornada, inicio), partido(grupo, jornada, inicio.plusHours(3)),
+                partido(grupo, jornada, inicio.plusHours(6)), partido(grupo, jornada, inicio.plusHours(9)));
+        UUID clubArbitros = club();
+        UUID a = arbitro(UUID.fromString("0def1400-0000-4000-8000-00000000000a"), clubArbitros);
+        UUID b = arbitro(UUID.fromString("0def1400-0000-4000-8000-00000000000b"), clubArbitros);
+        UUID c = arbitro(UUID.fromString("0def1400-0000-4000-8000-00000000000c"), clubArbitros);
+        // El mayor id por texto, del club local del ÚLTIMO partido: no puede pitarlo (VAL-019).
+        UUID delClub = arbitro(UUID.fromString("0def1400-0000-4000-8000-0000000000ff"), clubLocal(partidos.get(3)));
+        iniciarSesion(perfilConRol("PROGRAMADOR"));
+
+        ResultadoCentrales primera = designar(partidos);
+
+        assertThat(primera.sinCentral()).isEmpty();
+        assertThat(primera.designados()).extracting(CentralDesignado::partidoId).containsExactlyElementsOf(partidos);
+        assertThat(primera.designados()).extracting(CentralDesignado::arbitroId)
+                .as("a, b y c con carga 0 por id; en el último, empate de carga 1 y gana el último partido más antiguo")
+                .containsExactly(a, b, c, a);
+        Map<UUID, Long> carga = primera.designados().stream()
+                .collect(Collectors.groupingBy(CentralDesignado::arbitroId, Collectors.counting()));
+        assertThat(carga).containsOnly(Map.entry(a, 2L), Map.entry(b, 1L), Map.entry(c, 1L));
+        assertThat(carga).doesNotContainKey(delClub);
+
+        UUID quinto = partido(grupo, jornada, inicio.plusHours(12));
+        ResultadoCentrales segunda = designar(List.of(quinto));
+
+        assertThat(segunda.sinCentral()).isEmpty();
+        assertThat(segunda.designados()).singleElement().satisfies(d -> {
+            assertThat(d.partidoId()).isEqualTo(quinto);
+            assertThat(d.arbitroId()).as("carga 0: la siguiente corrida compensa").isEqualTo(delClub);
+        });
+    }
+
     @Test
     @DisplayName("DEC-182 · VAL-015: el Programador designa sin designacion:EDITAR y la Comisión, sin AUTOMATICA, recibe 403")
     void permisos() {
@@ -349,6 +393,18 @@ class DesignacionAutomaticaIT extends BaseDatosPrueba {
                         """)
                 .param("persona", persona()).param("club", club)
                 .query(UUID.class).single();
+        arbitrosCreados.add(id);
+        return id;
+    }
+
+    /** Como {@link #arbitro(UUID)}, con un id fijo para que el desempate por id (DEC-185) sea predecible. */
+    private UUID arbitro(UUID id, UUID club) {
+        jdbc.sql("""
+                        INSERT INTO siglim.arbitros (id, persona_id, club_id, estado)
+                        VALUES (:id, :persona, :club, 'VALIDADO')
+                        """)
+                .param("id", id).param("persona", persona()).param("club", club)
+                .update();
         arbitrosCreados.add(id);
         return id;
     }
