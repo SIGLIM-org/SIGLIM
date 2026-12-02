@@ -27,7 +27,9 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <ul>
  *   <li><b>Cuándo se guarda.</b> Oyente síncrono de {@link CedulaAprobada}, en la misma transacción
- *       de la aprobación (ADR-0006), como los expedientes de M-09. La jornada cierra cuando todos
+ *       de la aprobación (ADR-0006), como los expedientes de M-09, y al cancelar un partido en
+ *       {@link PartidosService#transicionar}, porque el último pendiente puede cerrar la jornada
+ *       (DEC-274). La jornada cierra cuando todos
  *       sus partidos están {@code FINALIZADO} o {@code CANCELADO} y al menos uno se finalizó
  *       <b>[PROPUESTA]</b>: una jornada sin partidos jugados no cambia la tabla y no genera foto.
  *       Si guardar la foto falla, la aprobación se revierte (RNF-004).</li>
@@ -46,7 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       versión de parámetros y conteo de partidos; sin datos personales.</li>
  * </ul>
  *
- * <p>Refs: B-16.1, RF-051, RF-052, RF-093, RNF-004, RN-022, VAL-024, ADR-0006, ADR-0007
+ * <p>Refs: B-16.1, RF-051, RF-052, RF-093, RNF-004, RN-022, VAL-024, DEC-274, ADR-0006, ADR-0007
  */
 @Service
 public class TablaHistorialService {
@@ -81,7 +83,17 @@ public class TablaHistorialService {
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void alAprobarCedula(CedulaAprobada evento) {
-        JornadaEnLiga jornada = historial.bloquearJornadaDePartido(evento.ligaId(), evento.partidoId()).orElse(null);
+        guardarSiCerro(evento.ligaId(), evento.partidoId());
+    }
+
+    /**
+     * Guarda la foto si la jornada del partido acaba de cerrar. La llaman la aprobación de la cédula
+     * ({@link #alAprobarCedula}) y la cancelación del partido ({@link PartidosService#transicionar}): si el
+     * último partido pendiente de la jornada se cancela, la jornada también cierra (DEC-274).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void guardarSiCerro(UUID ligaPartido, UUID partidoId) {
+        JornadaEnLiga jornada = historial.bloquearJornadaDePartido(ligaPartido, partidoId).orElse(null);
         if (jornada == null || historial.existe(jornada.id())) {
             return;
         }
@@ -104,7 +116,7 @@ public class TablaHistorialService {
         detalle.put("partidos", cierre.partidos());
         detalle.put("finalizados", cierre.finalizados());
         detalle.put("cancelados", cierre.partidos() - cierre.finalizados() - cierre.pendientes());
-        auditoria.registrar(new EventoAuditoria(evento.ligaId(), MODULO, ACCION_AUDITORIA, ENTIDAD,
+        auditoria.registrar(new EventoAuditoria(ligaPartido, MODULO, ACCION_AUDITORIA, ENTIDAD,
                 jornada.id().toString(), MOTIVO_CIERRE, detalle));
     }
 

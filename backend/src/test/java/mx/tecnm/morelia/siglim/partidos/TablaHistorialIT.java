@@ -11,6 +11,7 @@ import mx.tecnm.morelia.siglim.compartido.error.RecursoNoEncontradoException;
 import mx.tecnm.morelia.siglim.compartido.error.ReglaNegocioException;
 import mx.tecnm.morelia.siglim.partidos.TablaPosicionesDto.FilaTablaDto;
 import mx.tecnm.morelia.siglim.partidos.eventos.CedulaAprobada;
+import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +45,9 @@ class TablaHistorialIT extends BaseDatosPrueba {
 
     @Autowired
     private PlatformTransactionManager transacciones;
+
+    @Autowired
+    private PartidosService partidos;
 
     @Test
     @DisplayName("RF-051: al cerrar la jornada guarda la tabla, la audita y GET /jornadas/{id}/tabla la devuelve")
@@ -148,6 +152,39 @@ class TablaHistorialIT extends BaseDatosPrueba {
     }
 
     // ── Apoyo ───────────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("RF-051 · DEC-274: cancelar el último partido pendiente cierra la jornada y guarda su tabla")
+    void cancelarElUltimoCierraLaJornada() {
+        Mundo m = sembrar();
+        UUID finalizado = UUID.randomUUID();
+        psql("-c", """
+                SET session_replication_role = replica;
+                UPDATE siglim.jornadas SET estado_publicacion = 'PUBLICADO' WHERE id = '%1$s';
+                INSERT INTO siglim.partidos (id, jornada_id, equipo_local_id, equipo_visitante_id, cancha_id, inicio,
+                                             fin_bloque, estado)
+                SELECT '%2$s', jornada_id, equipo_visitante_id, equipo_local_id, cancha_id, inicio - interval '3 hours',
+                       fin_bloque - interval '3 hours', 'FINALIZADO'
+                  FROM siglim.partidos WHERE id = '%3$s';
+                INSERT INTO siglim.resultados (partido_id, version, goles_local, goles_visitante, origen, resolucion_id, motivo)
+                VALUES ('%2$s', 1, 0, 0, 'RESOLUCION', '%4$s', 'prueba de la foto al cancelar');
+                SET session_replication_role = origin;
+                """.formatted(m.jornadaAbierta(), finalizado, m.partidoProgramado(), UUID.randomUUID()));
+        iniciarSesion(perfilConRol("PROGRAMADOR"));
+
+        partidos.transicionar(m.partidoProgramado(), new TransicionPartidoRequest(EstadoPartido.CANCELADO,
+                "La cancha quedó inundada y no hay fecha", null, null));
+
+        assertThat(cuentaFotos(m.jornadaAbierta())).isEqualTo(1);
+        assertThat(jdbc.sql("""
+                        SELECT count(*) FROM siglim.auditoria
+                         WHERE accion = 'GUARDAR_TABLA_HISTORIAL' AND entidad_id = :jornada
+                           AND detalle ->> 'cancelados' = '1' AND detalle ->> 'finalizados' = '1'
+                        """).param("jornada", m.jornadaAbierta().toString()).query(Integer.class).single())
+                .isEqualTo(1);
+        iniciarSesion(perfilConRol("PRESIDENTE"));
+        assertThat(servicio.consultar(m.jornadaAbierta()).tabla().filas()).hasSize(2);
+    }
 
     private record Mundo(UUID grupo, UUID jornadaCerrada, UUID jornadaAbierta, UUID partidoFinalizado,
                          UUID partidoProgramado, UUID alfa, UUID clubAlfa) {

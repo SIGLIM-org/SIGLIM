@@ -68,8 +68,9 @@ class PartidosServiceTest {
     private final Autorizacion autorizacion = mock(Autorizacion.class);
     private final AuditoriaService auditoria = mock(AuditoriaService.class);
     private final MotivoOperacion motivoOperacion = mock(MotivoOperacion.class);
+    private final TablaHistorialService historialTabla = mock(TablaHistorialService.class);
     private final PartidosService servicio = new PartidosService(partidos, reprogramacion, autorizacion, auditoria,
-            motivoOperacion, Clock.fixed(AHORA, ZoneOffset.UTC), new SiglimPropiedades(null, null, null, LIGA));
+            motivoOperacion, Clock.fixed(AHORA, ZoneOffset.UTC), historialTabla, new SiglimPropiedades(null, null, null, LIGA));
 
     @BeforeEach
     void permisos() {
@@ -219,6 +220,24 @@ class PartidosServiceTest {
         assertThat(evento.getValue().motivo()).isEqualTo(MOTIVO);
         assertThat(evento.getValue().detalle()).containsEntry("estadoAnterior", actual.name())
                 .containsEntry("estadoNuevo", nuevo.name());
+    }
+
+    @ParameterizedTest(name = "{0} → {1}")
+    @MethodSource("transicionesPermitidas")
+    @DisplayName("RF-051 · DEC-274: solo cancelar revisa si la jornada cerró para guardar su tabla, después de auditar")
+    void cancelarRevisaElCierreDeLaJornada(EstadoPartido actual, EstadoPartido nuevo) {
+        conPartido(actual);
+
+        servicio.transicionar(PARTIDO, hacia(nuevo));
+
+        if (nuevo == EstadoPartido.CANCELADO) {
+            org.mockito.InOrder orden = org.mockito.Mockito.inOrder(partidos, auditoria, historialTabla);
+            orden.verify(partidos).cambiarEstado(PARTIDO, nuevo);
+            orden.verify(auditoria).registrar(any());
+            orden.verify(historialTabla).guardarSiCerro(LIGA, PARTIDO);
+        } else {
+            verifyNoInteractions(historialTabla);
+        }
     }
 
     // ── Transiciones prohibidas ───────────────────────────────────────────────────────────────
