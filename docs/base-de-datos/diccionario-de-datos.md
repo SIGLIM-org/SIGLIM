@@ -1459,15 +1459,15 @@ Restricciones, índices y triggers:
 
 #### `tabla_historial`
 
-Instantánea de la tabla al cerrar cada jornada, solo lectura (RF-051; backlog). La tabla vigente siempre se calcula.
+Instantánea de la tabla al cerrar cada jornada, solo lectura (RF-051, B-16.1). La tabla vigente siempre se calcula. Hay una sola foto por jornada y no se reemplaza.
 
 | Columna | Tipo | Nulo | Predeterminado | Llave | Descripción |
 | --- | --- | --- | --- | --- | --- |
 | `id` | bigint | No | identidad | PK | Identificador único. |
 | `grupo_id` | uuid | No |  | FK → grupos.id | Grupo de la categoría en la temporada. |
 | `jornada_id` | uuid | No |  | FK → jornadas.id; UQ | Jornada. |
-| `datos` | jsonb | No |  |  | Tabla calculada al cierre de la jornada, en JSON. |
-| `generada_en` | timestamptz | No | now() |  | Fecha y hora de generación. |
+| `datos` | jsonb | No |  |  | Tabla calculada al cierre, en JSON con la forma de `GET /grupos/{id}/tabla`. |
+| `generada_en` | timestamptz | No | now() |  | Fecha y hora en que el sistema guardó la foto al cerrar la jornada. |
 
 ### 5.9 M-09 Disciplina
 

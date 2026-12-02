@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.45 · 1 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.46 · 1 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -94,6 +94,7 @@ Versión 5.45 · 1 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.43 | 30 de noviembre de 2026 | B-28.1: §6.12 con el contrato de `GET /reportes/{rep}` para REP-001 a REP-014 (DEC-243): rutas, filtros por reporte, respuesta tabular común, exportación a Excel y PDF por `Accept` (DEC-242), ámbito de club por reporte y datos personales (DEC-244), límites de página y de exportación (DEC-245) y orden de errores. |
 | 5.44 | 1 de diciembre de 2026 | H-18.1: §6.8 «Tabla de posiciones interna y sorteo»: `GET /grupos/{id}/tabla` (filas de `calcular_tabla` con expulsiones, `definidoPor` por fila, `indicadores.efectividad` aparte como indicador calculado, `parametros` con `version`, `esDemo` y `admiteSorteo`, y `empatesPendientes`; ámbito `LIGA`, `CLUB` y `PROPIO` como el reporte de tabla **[PROPUESTA]**) y `POST /grupos/{id}/sorteos` (`{ equipos, motivo }` con todos los equipos de un empate pendiente; `201` con la tabla resuelta; `400 VALIDACION`, `400 RN-021`, `409 VAL-011`, `409 RF-050`; auditoría `REGISTRAR_SORTEO`). |
 | 5.45 | 1 de diciembre de 2026 | B-17.1: §6.8 «Estadísticas de jugador»: `GET /grupos/{id}/estadisticas-jugador?pagina=&tamano=` (`partidos.partido:CONSULTAR`; grupo visible como en la tabla; filas acotadas al ámbito; envoltura de paginación, `no-store`; orden `400` → `403` → `404`) con partidos, goles, autogoles y tarjetas por jugador y equipo desde las cédulas aprobadas (DEC-272); §8 `GET /publico/grupos/{id}/estadisticas-jugador` solo con los jugadores con consentimiento de difusión, nombre y primer apellido (RF-145, DEC-273). |
+| 5.46 | 1 de diciembre de 2026 | B-16.1: §6.8 «Foto de la tabla por jornada»: al cerrarse una jornada —todos sus partidos `FINALIZADO` o `CANCELADO` y al menos uno finalizado **[PROPUESTA]**— el oyente de `CedulaAprobada` (o la cancelación del último partido pendiente, DEC-274) guarda en `tabla_historial` la misma tabla de `GET /grupos/{id}/tabla`, en la transacción que cierra la jornada, con la jornada bloqueada y una sola foto (`UNIQUE (jornada_id)`, `ON CONFLICT DO NOTHING`); auditoría `GUARDAR_TABLA_HISTORIAL`. `GET /jornadas/{id}/tabla` (`partidos.partido:CONSULTAR`, mismo ámbito que la tabla vigente) devuelve `{ jornada, generadaEn, tabla }`, con `404` fuera de ámbito o de otra liga y `409 RF-051` si la jornada todavía no cerró. La foto no cambia al corregir un resultado (RF-051, RF-052, RN-022). |
 
 ## Índice
 
@@ -2689,6 +2690,7 @@ a la vez; el resultado queda en `BORRADOR` para que el Programador lo revise.
 | `GET /cedulas?estado=&plazoVencido=&pagina=&tamano=` | Bandeja del árbitro o de la Comisión con las `acciones` de la sesión (DEC-222) | `partidos.cedula:CONSULTAR` (`LIGA`: todas; `PROPIO`: donde la sesión es central vigente) | RF-123, RF-124 | N |
 | `GET /partidos/{id}/resultados` | Versiones del resultado (vigente y anteriores) | `partidos.partido:CONSULTAR` | RF-052 | N |
 | `GET /grupos/{id}/tabla` | Tabla calculada con `calcular_tabla` y la versión de parámetros usada | `partidos.partido:CONSULTAR` | RF-049, RF-050, RF-053 | N |
+| `GET /jornadas/{id}/tabla` | Foto de la tabla guardada al cerrar la jornada (detalle abajo) | `partidos.partido:CONSULTAR` | RF-051 | B |
 | `POST /grupos/{id}/sorteos` | Registrar sorteo de desempate | `partidos.sorteo:REGISTRAR` | RF-050 | N |
 | `GET /grupos/{id}/estadisticas-jugador` | Partidos, goles, autogoles y tarjetas por jugador desde las cédulas aprobadas (detalle abajo) | `partidos.partido:CONSULTAR` | RF-054 | B |
 
@@ -3056,15 +3058,18 @@ resultadoId, porComision, golesLocal, golesVisitante, porDefault }`; `DEVOLVER_C
 historial de la cédula, no a la auditoría.
 
 **Evento de dominio `CedulaAprobada(ligaId, cedulaId, partidoId, resultadoId, porComision)`.** Se
-publica dentro de la transacción, después de la auditoría. Lo escucha `disciplina.AperturaExpedientes`
-(H-27.1, §6.9) en la misma transacción. La tabla (H-18) no lo escucha: se calcula en cada consulta (RN-022). H-17.1 no agrega tipos de aviso: el de cédula devuelta
+publica dentro de la transacción, después de la auditoría. Lo escuchan
+`disciplina.AperturaExpedientes` (H-27.1, §6.9) y `TablaHistorialService` (B-16.1, §6.8), en la misma
+transacción. La tabla vigente (H-18) se calcula en cada consulta (RN-022); el histórico guarda una foto
+por jornada cerrada. H-17.1 no agrega tipos de aviso: el de cédula devuelta
 que lista RF-142 sigue pendiente, como indica §6.14 (avisar al capturista queda anotado como mejora).
 
 #### Tabla de posiciones interna y sorteo (H-18.1, RF-049, RF-050, RF-053, RF-055, VAL-011, DEC-27)
 
-La tabla **se calcula** en cada consulta con `calcular_tabla()` y la versión vigente de los
-parámetros; no se guarda ni escucha eventos (RN-022): un resultado oficial nuevo o corregido se ve
-en la siguiente consulta. Las dos respuestas llevan `Cache-Control: no-store`.
+La tabla **vigente se calcula** en cada consulta con `calcular_tabla()` y la versión vigente de los
+parámetros; no se guarda ni se reemplaza (RN-022): un resultado oficial nuevo o corregido se ve en la
+siguiente consulta. Aparte, al cerrar cada jornada se guarda una **foto** en `tabla_historial`
+(B-16.1, RF-051), como se describe más abajo. Las respuestas llevan `Cache-Control: no-store`.
 
 **`GET /grupos/{id}/tabla`** (`partidos.partido:CONSULTAR`). `LIGA` ve todos los grupos de la liga;
 `CLUB`, los grupos donde juega alguno de sus equipos; `PROPIO`, los grupos donde la persona de la
@@ -3126,6 +3131,45 @@ que ya aplica el sorteo. Orden de errores:
 | Grupo inexistente o de otra liga | `404 NO_ENCONTRADO` |
 | `SORTEO` no está entre los criterios vigentes (no cambiaría la tabla) | `409 RF-050` |
 | Los equipos no son exactamente uno de los empates pendientes | `409 VAL-011` con `empatesPendientes` |
+
+#### Foto de la tabla por jornada (B-16.1, RF-051)
+
+Al cerrar una jornada —todos sus partidos en `FINALIZADO` o `CANCELADO` y al menos uno finalizado
+**[PROPUESTA]**, porque una jornada sin partidos jugados no cambia la tabla— el oyente de
+`CedulaAprobada` guarda en `tabla_historial` la misma tabla que responde `GET /grupos/{id}/tabla`, con
+sus parámetros, filas, desempates y empates pendientes. El oyente es síncrono y exige la transacción de
+la aprobación (ADR-0006): si guardar la foto falla, la aprobación se revierte. Lo mismo hace
+`POST /partidos/{id}/transiciones` al **cancelar** un partido: si era el último pendiente, la jornada
+cierra y su foto se guarda en esa transacción (DEC-274). Bloquea la jornada
+(`FOR UPDATE`) y usa `UNIQUE (jornada_id)` con `ON CONFLICT ... DO NOTHING`, así que dos últimas
+aprobaciones simultáneas producen una sola foto y una sola auditoría `GUARDAR_TABLA_HISTORIAL` (M-08,
+entidad `tabla_historial`, `entidad_id` = jornada, con grupo, número, filas, versión de parámetros y
+conteo de partidos). La foto **no se reemplaza** cuando después se corrige un resultado (RF-052): es el
+estado de la tabla al cierre (RF-051). La tabla vigente se sigue calculando (RN-022).
+
+**`GET /jornadas/{id}/tabla`** usa `partidos.partido:CONSULTAR` con el mismo ámbito que la tabla
+vigente: `LIGA` ve todas; `CLUB`, los grupos donde juega alguno de sus equipos; `PROPIO`, los grupos
+donde la persona de la sesión (o un menor bajo su tutela) tiene un registro no rechazado
+**[PROPUESTA]**. Responde `Cache-Control: no-store`.
+
+```json
+{
+  "jornada": { "id": "…", "numero": 3 },
+  "generadaEn": "2026-12-01T10:00:00-06:00",
+  "tabla": { "grupo": { "id": "…", "nombre": "A" }, "temporada": { "id": "…", "nombre": "Temporada 2031" },
+             "categoria": { "id": "…", "nombre": "Libre Primera" }, "parametros": { "…": "…" },
+             "filas": [ "…" ], "empatesPendientes": [] }
+}
+```
+
+`tabla` tiene exactamente la forma de `GET /grupos/{id}/tabla`, con los valores del momento del cierre.
+Orden de errores:
+
+| Caso | Respuesta |
+| --- | --- |
+| Sin el permiso | `403 VAL-015` |
+| Jornada inexistente, de otra liga o de un grupo fuera de ámbito | `404 NO_ENCONTRADO` (VAL-024) |
+| La jornada todavía no cerró y no tiene foto | `409 RF-051` con la explicación de cuándo se guarda |
 
 #### Estadísticas de jugador (B-17.1, RF-054, RF-055, DEC-272)
 

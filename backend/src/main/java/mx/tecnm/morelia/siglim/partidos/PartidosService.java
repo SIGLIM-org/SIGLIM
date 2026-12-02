@@ -73,16 +73,19 @@ public class PartidosService {
     private final AuditoriaService auditoria;
     private final MotivoOperacion motivoOperacion;
     private final Clock reloj;
+    private final TablaHistorialService historialTabla;
     private final UUID ligaId;
 
     PartidosService(PartidosRepository partidos, ValidacionReprogramacion reprogramacion, Autorizacion autorizacion,
-            AuditoriaService auditoria, MotivoOperacion motivoOperacion, Clock reloj, SiglimPropiedades propiedades) {
+            AuditoriaService auditoria, MotivoOperacion motivoOperacion, Clock reloj,
+            TablaHistorialService historialTabla, SiglimPropiedades propiedades) {
         this.partidos = partidos;
         this.reprogramacion = reprogramacion;
         this.autorizacion = autorizacion;
         this.auditoria = auditoria;
         this.motivoOperacion = motivoOperacion;
         this.reloj = reloj;
+        this.historialTabla = historialTabla;
         this.ligaId = propiedades.ligaId();
     }
 
@@ -153,6 +156,10 @@ public class PartidosService {
         }
         auditoria.registrar(new EventoAuditoria(ligaId, MODULO, ACCION_AUDITORIA, "partidos", partidoId.toString(),
                 motivo, detalleAuditoria(partido, peticion, canchaId)));
+        if (accion == AccionPartido.CANCELAR) {
+            // Si era el último partido pendiente, la jornada cierra: se guarda su tabla (RF-051, DEC-274).
+            historialTabla.guardarSiCerro(ligaId, partidoId);
+        }
         DatosPartido actualizado = partidos.bloquear(ligaId, partidoId).orElseThrow();
         return detalle(actualizado, true);
     }
