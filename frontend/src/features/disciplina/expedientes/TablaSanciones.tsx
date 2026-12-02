@@ -1,9 +1,8 @@
-import { Insignia, type VarianteInsignia } from '@/components/ui/Insignia'
+import { Insignia } from '@/components/ui/Insignia'
 import { etiquetaEfecto, etiquetaTipoSancion } from '@/features/disciplina/etiquetas'
-import type { EstadoSancion, Sancion } from '@/features/disciplina/expedientes/tipos'
-import { formatearFecha } from '@/features/temporadas/fechas'
+import { cantidad, estadoSancion, sancionado, vigencia } from '@/features/disciplina/expedientes/formatoSancion'
+import type { Sancion } from '@/features/disciplina/expedientes/tipos'
 
-const formatoMoneda = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' })
 const CLASE_ENCABEZADO = 'px-3 py-2 text-left text-label-sm uppercase tracking-wide text-text-muted'
 const CLASE_CELDA = 'flex min-w-0 flex-col gap-0.5 sm:table-cell sm:px-3 sm:py-2 sm:align-top'
 
@@ -14,35 +13,6 @@ function Rotulo({ children }: { children: string }) {
       {children}
     </span>
   )
-}
-
-const estadoSancion: Record<EstadoSancion, { texto: string; variante: VarianteInsignia }> = {
-  VIGENTE: { texto: 'Vigente', variante: 'error' },
-  CUMPLIDA: { texto: 'Cumplida', variante: 'exito' },
-  REVOCADA: { texto: 'Revocada', variante: 'neutra' },
-}
-
-function sancionado(sancion: Sancion): string {
-  const referencia = sancion.persona ?? sancion.equipo ?? sancion.club
-  return referencia?.nombre ?? 'Persona sin acceso a sus datos'
-}
-
-function cantidad(sancion: Sancion): string | null {
-  if (sancion.partidos !== null) {
-    return `${sancion.partidosCumplidos} de ${sancion.partidos} ${sancion.partidos === 1 ? 'partido' : 'partidos'}`
-  }
-  if (sancion.puntos !== null) {
-    return `${sancion.puntos} ${sancion.puntos === 1 ? 'punto' : 'puntos'}`
-  }
-  return sancion.monto !== null ? formatoMoneda.format(sancion.monto) : null
-}
-
-function vigencia(sancion: Sancion): string {
-  const desde = formatearFecha(sancion.vigenteDesde)
-  if (sancion.partidos !== null) {
-    return `Desde ${desde}, por partidos`
-  }
-  return sancion.vigenteHasta ? `${desde} – ${formatearFecha(sancion.vigenteHasta)}` : `Desde ${desde}`
 }
 
 /**

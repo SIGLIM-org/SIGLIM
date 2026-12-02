@@ -5,7 +5,9 @@ import type {
   Expediente,
   ExpedienteResumen,
   FiltroExpedientes,
+  FiltroSanciones,
   ResolverExpedientePeticion,
+  Sancion,
 } from '@/features/disciplina/expedientes/tipos'
 import { api } from '@/lib/api/cliente'
 import { reintentarConsulta } from '@/lib/api/errores'
@@ -19,20 +21,58 @@ export const clavesExpedientes = {
   evidencias: (id: string) => ['disciplina', 'expediente', id, 'evidencias'] as const,
 }
 
+export const clavesSanciones = {
+  /** Prefijo de todas las páginas de `GET /sanciones`. */
+  listas: ['disciplina', 'sanciones'] as const,
+  lista: (filtro: FiltroSanciones) => ['disciplina', 'sanciones', filtro] as const,
+}
+
+/** Cadena de consulta con los filtros definidos, en el orden en que se dan. */
+function aParametros(filtro: FiltroExpedientes | FiltroSanciones): string {
+  const parametros = new URLSearchParams()
+  for (const [clave, valor] of Object.entries(filtro)) {
+    if (valor !== undefined) {
+      parametros.set(clave, String(valor))
+    }
+  }
+  return parametros.toString()
+}
+
 /** `GET /expedientes` (F-30): página del ámbito de la sesión; un 4xx no se reintenta. */
 export function useExpedientes(filtro: FiltroExpedientes) {
   return useQuery({
     queryKey: clavesExpedientes.lista(filtro),
-    queryFn: () => {
-      const parametros = new URLSearchParams()
-      for (const [clave, valor] of Object.entries(filtro)) {
-        if (valor !== undefined) {
-          parametros.set(clave, String(valor))
-        }
-      }
-      return api.get<Pagina<ExpedienteResumen>>(`expedientes?${parametros.toString()}`)
-    },
+    queryFn: () => api.get<Pagina<ExpedienteResumen>>(`expedientes?${aParametros(filtro)}`),
     retry: reintentarConsulta,
+  })
+}
+
+/**
+ * `GET /sanciones` (B-20.2, RF-066): página del ámbito de la sesión, de la más reciente a la más antigua;
+ * con `vigente=true` es la lista de castigados de todos los sujetos (DEC-288).
+ */
+export function useSanciones(filtro: FiltroSanciones, opciones: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: clavesSanciones.lista(filtro),
+    queryFn: () => api.get<Pagina<Sancion>>(`sanciones?${aParametros(filtro)}`),
+    retry: reintentarConsulta,
+    ...opciones,
+  })
+}
+
+/**
+ * `POST /sanciones/{id}/publicacion` sin cuerpo (RF-068, DEC-288): publica y autoriza la difusión en un
+ * solo paso, sin vuelta atrás. Refresca la lista de castigados y el detalle de los expedientes.
+ */
+export function usePublicarSancion() {
+  const cliente = useQueryClient()
+
+  return useMutation({
+    mutationFn: (id: string) => api.post<Sancion>(`sanciones/${encodeURIComponent(id)}/publicacion`, {}),
+    onSuccess: () => {
+      void cliente.invalidateQueries({ queryKey: clavesSanciones.listas })
+      void cliente.invalidateQueries({ queryKey: ['disciplina', 'expediente'] })
+    },
   })
 }
 

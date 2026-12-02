@@ -380,6 +380,18 @@ export const rutas: RouteObject[] = [
                 HydrateFallback: CargandoPagina,
               },
               {
+                // B-20.2 (UI-016): lista de castigados y publicación de sanciones.
+                path: '/app/disciplina/castigados',
+                lazy: async () => {
+                  const { PantallaCastigados } = await import(
+                    '@/features/disciplina/castigados/PantallaCastigados'
+                  )
+
+                  return { Component: PantallaCastigados }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
                 path: '/app/disciplina/expedientes',
                 lazy: async () => {
                   const { PantallaExpedientes } = await import(
