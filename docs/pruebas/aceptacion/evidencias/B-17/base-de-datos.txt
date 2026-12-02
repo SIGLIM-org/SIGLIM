@@ -1,0 +1,65 @@
+# B-17.3 · Base de datos local (2026-12-02), antes de CA-5
+
+## Revocación del consentimiento de Carlos Toro (no hay flujo en la aplicación)
+
+-- B-17.3 · No hay flujo en la aplicación para revocar un consentimiento (ARCO, B-01 fuera de esta prueba):
+-- se marca revocado el de Carlos Toro para comprobar que la vista pública solo usa consentimientos vigentes.
+UPDATE siglim.consentimientos SET revocado_en = now()
+ WHERE persona_id = 'd1740003-0000-4000-8000-000000000001' AND revocado_en IS NULL;
+
+## Consultas
+
+SET
+== Eventos de las cédulas aprobadas (P1 y P3)
+      jugador       |  equipo  |       tipo       | minuto 
+--------------------+----------+------------------+--------
+ Ana Halcón Prueba  | Halcones | GOL              |     10
+ Beto Halcón Prueba | Halcones | GOL              |     25
+ Ana Halcón Prueba  | Halcones | GOL              |     40
+ Carlos Toro Prueba | Toros    | GOL              |     55
+ Beto Halcón Prueba | Halcones | TARJETA_AMARILLA |     60
+ Ana Halcón Segunda | Halcones | GOL              |     70
+ Daniel Toro Prueba | Toros    | TARJETA_ROJA     |     80
+ Daniel Toro Prueba | Toros    | AUTOGOL          |     85
+ Ana Halcón Prueba  | Halcones | GOL              |     30
+ Emilio Puma Prueba | Pumas    | TARJETA_AMARILLA |     50
+(10 rows)
+
+
+== Consentimientos (finalidades y revocación)
+      persona       |          finalidades          | revocado 
+--------------------+-------------------------------+----------
+ Ana Halcón Prueba  | {REGISTRO_DEPORTIVO,DIFUSION} | f
+ Beto Halcón Prueba | {REGISTRO_DEPORTIVO}          | f
+ Carlos Toro Prueba | {REGISTRO_DEPORTIVO,DIFUSION} | t
+ Daniel Toro Prueba |                               | f
+ Emilio Puma Prueba |                               | f
+ Fabián Puma Prueba |                               | f
+ Gael Lobo Prueba   |                               | f
+ Héctor Lobo Prueba |                               | f
+ Ana Halcón Segunda | {REGISTRO_DEPORTIVO,DIFUSION} | f
+(9 rows)
+
+
+== v_estadisticas_jugador (consulta interna)
+      jugador       |  equipo  | partidos | goles | autogoles | ta | tr 
+--------------------+----------+----------+-------+-----------+----+----
+ Ana Halcón Prueba  | Halcones |        2 |     3 |         0 |  0 |  0
+ Ana Halcón Segunda | Halcones |        2 |     1 |         0 |  0 |  0
+ Beto Halcón Prueba | Halcones |        1 |     1 |         0 |  1 |  0
+ Carlos Toro Prueba | Toros    |        1 |     1 |         0 |  0 |  0
+ Daniel Toro Prueba | Toros    |        1 |     0 |         1 |  0 |  1
+ Emilio Puma Prueba | Pumas    |        1 |     0 |         0 |  1 |  0
+ Fabián Puma Prueba | Pumas    |        1 |     0 |         0 |  0 |  0
+(7 rows)
+
+
+== v_publica_estadisticas_jugador (portal, rol siglim_publico)
+SET
+  equipo  |  jugador   | partidos | goles | autogoles | ta | tr 
+----------+------------+----------+-------+-----------+----+----
+ Halcones | Ana Halcón |        2 |     3 |         0 |  0 |  0
+ Halcones | Ana Halcón |        2 |     1 |         0 |  0 |  0
+(2 rows)
+
+RESET

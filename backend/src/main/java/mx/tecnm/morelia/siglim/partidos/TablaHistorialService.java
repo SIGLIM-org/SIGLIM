@@ -2,6 +2,7 @@ package mx.tecnm.morelia.siglim.partidos;
 
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,14 +42,16 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li><b>Consulta.</b> {@code GET /jornadas/{id}/tabla} exige
  *       {@code partidos.partido:CONSULTAR} con el mismo ámbito que la tabla vigente (ADR-0007); una
  *       jornada de otra liga o fuera de ámbito responde {@code 404} (VAL-024). Si la jornada todavía
- *       no cerró, {@code 409 RF-051} explica que aún no hay foto. La tabla vigente se sigue
- *       calculando en cada consulta (RN-022).</li>
+ *       no cerró, {@code 409 RF-051} explica que aún no hay foto. {@code GET
+ *       /grupos/{id}/tabla/historial} lista las jornadas del grupo que ya tienen foto, para que F-29
+ *       permita elegir la jornada (B-16.2). La tabla vigente se sigue calculando en cada consulta
+ *       (RN-022).</li>
  *   <li><b>Auditoría (RF-093).</b> {@code GUARDAR_TABLA_HISTORIAL} en M-08 sobre
  *       {@code tabla_historial} ({@code entidad_id} = jornada) con grupo, número de jornada, filas,
  *       versión de parámetros y conteo de partidos; sin datos personales.</li>
  * </ul>
  *
- * <p>Refs: B-16.1, RF-051, RF-052, RF-093, RNF-004, RN-022, VAL-024, DEC-274, ADR-0006, ADR-0007
+ * <p>Refs: B-16.1, B-16.2, RF-051, RF-052, RF-093, RNF-004, RN-022, VAL-024, DEC-274, ADR-0006, ADR-0007
  */
 @Service
 public class TablaHistorialService {
@@ -118,6 +121,23 @@ public class TablaHistorialService {
         detalle.put("cancelados", cierre.partidos() - cierre.finalizados() - cierre.pendientes());
         auditoria.registrar(new EventoAuditoria(ligaPartido, MODULO, ACCION_AUDITORIA, ENTIDAD,
                 jornada.id().toString(), MOTIVO_CIERRE, detalle));
+    }
+
+    /**
+     * Jornadas del grupo que ya tienen foto, por número (B-16.2). Mismo permiso y ámbito que la
+     * tabla vigente: {@code 403 VAL-015} sin permiso y {@code 404} si el grupo no existe, es de otra
+     * liga o queda fuera de ámbito (VAL-024).
+     */
+    @Transactional(readOnly = true)
+    public List<TablaHistorialResumenDto> listar(UUID grupoId) {
+        AlcanceAutorizacion alcance = autorizacion.alcance(CONSULTAR);
+        if (!tablas.grupoVisible(grupoId, alcance)) {
+            throw new RecursoNoEncontradoException("Grupo " + grupoId);
+        }
+        return historial.listar(grupoId).stream()
+                .map(foto -> new TablaHistorialResumenDto(
+                        new TablaHistorialDto.JornadaDto(foto.jornadaId(), foto.numero()), foto.generadaEn()))
+                .toList();
     }
 
     /**

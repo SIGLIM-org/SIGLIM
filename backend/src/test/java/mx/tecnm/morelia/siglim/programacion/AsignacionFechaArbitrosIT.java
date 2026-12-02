@@ -39,7 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@code DesignacionAutomaticaIT}.
  *
  * <p>Refs: H-34.2, RF-022, RF-023, RF-039, RF-041, RF-093, VAL-019, DEC-182, DEC-214, DEC-216, DEC-217,
- * DEC-218, DEC-219, DEC-220, DEC-286
+ * DEC-218, DEC-219, DEC-220, DEC-287
  */
 class AsignacionFechaArbitrosIT extends BaseDatosPrueba {
 
@@ -97,7 +97,7 @@ class AsignacionFechaArbitrosIT extends BaseDatosPrueba {
     @DisplayName("DEC-217 · VAL-019 · RF-039: PENDIENTES designa un central automático por partido, sin choques y con la carga repartida")
     void designaTodos() {
         Escenario e = escenario(true);
-        // Ids fijos (DEF-14, DEC-286): la designación es voraz y no garantiza diferencia ≤ 1 cuando VAL-019
+        // Ids fijos (DEF-14, DEC-287): la designación es voraz y no garantiza diferencia ≤ 1 cuando VAL-019
         // excluye a un árbitro de un partido. Con UUID aleatorios, si `delClub` tenía el mayor id por texto
         // y su partido era el último, quedaba 2-1-1-0 (1 de cada 16 corridas). Con el menor id, `delClub`
         // gana el primer desempate en que es elegible y, como su club juega un solo partido, recibe uno.
@@ -155,7 +155,7 @@ class AsignacionFechaArbitrosIT extends BaseDatosPrueba {
         }
         assertThat(cargas.stream().mapToLong(Long::longValue).max().orElseThrow()
                 - cargas.stream().mapToLong(Long::longValue).min().orElseThrow())
-                .as("DEC-214 · DEC-286: con estos ids la voraz reparte 1-1-1-1").isLessThanOrEqualTo(1);
+                .as("DEC-214 · DEC-287: con estos ids la voraz reparte 1-1-1-1").isLessThanOrEqualTo(1);
 
         assertThat(fechas.verificar(e.fecha()).advertencias()).extracting(Aviso::codigo).doesNotContain("RF-023");
         assertThat(jdbc.sql("""

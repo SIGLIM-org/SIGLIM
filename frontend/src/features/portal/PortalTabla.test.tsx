@@ -332,6 +332,23 @@ describe('PortalTabla', () => {
     expect(screen.getByText(/Las cifras son indicadores calculados/)).toBeInTheDocument()
   })
 
+  it('B-17.3 · RNF-012: dos homónimos del mismo equipo se muestran los dos, sin claves repetidas', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    jugadores = [
+      estadistica('Ana Halcón', 'Halcones', { goles: 2 }),
+      estadistica('Ana Halcón', 'Halcones', { goles: 1 }),
+    ]
+    montar()
+    await tabla()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Jugadores' }))
+
+    const goleo = await screen.findByRole('table', { name: /Goleo y disciplina/ })
+    expect(within(goleo).getAllByRole('rowheader', { name: /Ana Halcón/ })).toHaveLength(2)
+    expect(error.mock.calls.flat().join(' ')).not.toMatch(/same key/)
+    error.mockRestore()
+  })
+
   it('B-17.2 · RF-145 · DEC-273: sin jugadores con difusión autorizada lo explica en vez de mostrar la lista', async () => {
     jugadores = []
     montar()

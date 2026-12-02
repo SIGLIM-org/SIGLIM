@@ -43,7 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Para que la elección sea predecible, cada prueba deja como únicos árbitros {@code VALIDADO} de la
  * liga a los que crea: los de otras clases *IT pasan a {@code BAJA} y se restauran al terminar.
  *
- * <p>Refs: H-34.1, RF-023, RF-039, RF-115, VAL-015, VAL-019, DEC-182, DEC-213 a DEC-216, DEC-286
+ * <p>Refs: H-34.1, RF-023, RF-039, RF-115, VAL-015, VAL-019, DEC-182, DEC-213 a DEC-216, DEC-287
  */
 class DesignacionAutomaticaIT extends BaseDatosPrueba {
 
@@ -230,13 +230,13 @@ class DesignacionAutomaticaIT extends BaseDatosPrueba {
     }
 
     /**
-     * Documenta el límite aceptado en DEC-286, no un defecto: la designación es voraz, partido por
+     * Documenta el límite aceptado en DEC-287, no un defecto: la designación es voraz, partido por
      * partido, y cuando VAL-019 excluye a un árbitro del último partido la corrida puede terminar
      * 2-1-1-0. La siguiente corrida lo compensa porque la menor carga va primero (DEC-214). Los ids
      * son fijos porque el desempate por id (DEC-185) decide el resultado.
      */
     @Test
-    @DisplayName("DEC-286: con VAL-019 la voraz puede dejar 2-1-1-0 en una corrida y la siguiente lo compensa")
+    @DisplayName("DEC-287: con VAL-019 la voraz puede dejar 2-1-1-0 en una corrida y la siguiente lo compensa")
     void vorazConVal019SeCompensaEntreCorridas() {
         UUID grupo = grupo();
         UUID jornada = jornada(grupo);

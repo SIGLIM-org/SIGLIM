@@ -73,6 +73,11 @@ class TablaHistorialIT extends BaseDatosPrueba {
                 .isEqualTo(tablas.consultar(m.grupo()));
         assertThat(foto.tabla().filas()).extracting(fila -> fila.equipo().nombre() + ":" + fila.puntos())
                 .containsExactly("Alfa:3", "Beta:0");
+        assertThat(servicio.listar(m.grupo())).singleElement().satisfies(resumen -> {
+            assertThat(resumen.jornada().id()).isEqualTo(m.jornadaCerrada());
+            assertThat(resumen.jornada().numero()).isEqualTo(1);
+            assertThat(resumen.generadaEn()).isNotNull();
+        });
     }
 
     @Test
@@ -145,6 +150,11 @@ class TablaHistorialIT extends BaseDatosPrueba {
         iniciarSesion(perfilDeClub(propio.clubAlfa()));
 
         assertThat(servicio.consultar(propio.jornadaCerrada()).jornada().id()).isEqualTo(propio.jornadaCerrada());
+        assertThat(servicio.listar(propio.grupo())).extracting(foto -> foto.jornada().id())
+                .containsExactly(propio.jornadaCerrada());
+        assertThatThrownBy(() -> servicio.listar(ajeno.grupo())).isInstanceOf(RecursoNoEncontradoException.class);
+        assertThatThrownBy(() -> servicio.listar(UUID.randomUUID()))
+                .isInstanceOf(RecursoNoEncontradoException.class);
         assertThatThrownBy(() -> servicio.consultar(ajeno.jornadaCerrada()))
                 .isInstanceOf(RecursoNoEncontradoException.class);
         assertThatThrownBy(() -> servicio.consultar(UUID.randomUUID()))
