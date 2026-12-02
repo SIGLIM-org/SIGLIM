@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.47 · 1 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.48 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -96,6 +96,7 @@ Versión 5.47 · 1 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.45 | 1 de diciembre de 2026 | B-17.1: §6.8 «Estadísticas de jugador»: `GET /grupos/{id}/estadisticas-jugador?pagina=&tamano=` (`partidos.partido:CONSULTAR`; grupo visible como en la tabla; filas acotadas al ámbito; envoltura de paginación, `no-store`; orden `400` → `403` → `404`) con partidos, goles, autogoles y tarjetas por jugador y equipo desde las cédulas aprobadas (DEC-272); §8 `GET /publico/grupos/{id}/estadisticas-jugador` solo con los jugadores con consentimiento de difusión, nombre y primer apellido (RF-145, DEC-273). |
 | 5.46 | 1 de diciembre de 2026 | B-16.1: §6.8 «Foto de la tabla por jornada»: al cerrarse una jornada —todos sus partidos `FINALIZADO` o `CANCELADO` y al menos uno finalizado **[PROPUESTA]**— el oyente de `CedulaAprobada` (o la cancelación del último partido pendiente, DEC-274) guarda en `tabla_historial` la misma tabla de `GET /grupos/{id}/tabla`, en la transacción que cierra la jornada, con la jornada bloqueada y una sola foto (`UNIQUE (jornada_id)`, `ON CONFLICT DO NOTHING`); auditoría `GUARDAR_TABLA_HISTORIAL`. `GET /jornadas/{id}/tabla` (`partidos.partido:CONSULTAR`, mismo ámbito que la tabla vigente) devuelve `{ jornada, generadaEn, tabla }`, con `404` fuera de ámbito o de otra liga y `409 RF-051` si la jornada todavía no cerró. La foto no cambia al corregir un resultado (RF-051, RF-052, RN-022). |
 | 5.47 | 1 de diciembre de 2026 | B-26.1: §8 con el contrato de los cuatro endpoints `B` del portal (DEC-276 a DEC-279): `GET /publico/calendario?grupoId=` (obligatorio; toda la temporada del grupo por jornada `PUBLICADO`, partidos sin `CANCELADO` con su resultado oficial y los descansos con `descanso: true`; `404` si el grupo no es de una temporada publicada); `GET /publico/comunicados?pagina=&tamano=` (envoltura de paginación, `tamano` 10 por defecto y hasta 50 **[PROPUESTA]**, `resumen` de hasta 200 caracteres sin partir palabras) y `GET /publico/comunicados/{id}` (`404` si no está publicado); `GET /publico/sanciones?categoriaId=&equipoId=` (vigentes y publicadas, con equipo, categoría, partidos cumplidos y artículo; nunca CURP, folio ni monto); `GET /publico/equipos?categoriaId=&grupoId=` (de la temporada vigente o del grupo pedido, sin `BAJA` **[PROPUESTA]**, con su club). La tabla de §8 deja de anunciar `vigente` en sanciones y `q` en equipos. Vistas nuevas `v_publica_jornadas` y `v_publica_descansos`; `v_publica_sanciones` y `v_publica_equipos` con columnas nuevas (diccionario 2.21). |
+| 5.48 | 2 de diciembre de 2026 | B-16.2: §6.8 agrega `GET /grupos/{id}/tabla/historial` (`partidos.partido:CONSULTAR`, mismo ámbito que la tabla vigente, `Cache-Control: no-store`), arreglo sin paginar por número de jornada con `{ jornada: { id, numero }, generadaEn }` de las jornadas que ya tienen foto, para que F-29 permita elegir la jornada y muestre la tabla guardada separada de la vigente. `404` si el grupo no existe, es de otra liga o queda fuera de ámbito (VAL-024). |
 
 ## Índice
 
@@ -2692,6 +2693,7 @@ a la vez; el resultado queda en `BORRADOR` para que el Programador lo revise.
 | `GET /partidos/{id}/resultados` | Versiones del resultado (vigente y anteriores) | `partidos.partido:CONSULTAR` | RF-052 | N |
 | `GET /grupos/{id}/tabla` | Tabla calculada con `calcular_tabla` y la versión de parámetros usada | `partidos.partido:CONSULTAR` | RF-049, RF-050, RF-053 | N |
 | `GET /jornadas/{id}/tabla` | Foto de la tabla guardada al cerrar la jornada (detalle abajo) | `partidos.partido:CONSULTAR` | RF-051 | B |
+| `GET /grupos/{id}/tabla/historial` | Jornadas del grupo que ya tienen tabla guardada, para elegir la jornada en F-29 (detalle abajo) | `partidos.partido:CONSULTAR` | RF-051 | B |
 | `POST /grupos/{id}/sorteos` | Registrar sorteo de desempate | `partidos.sorteo:REGISTRAR` | RF-050 | N |
 | `GET /grupos/{id}/estadisticas-jugador` | Partidos, goles, autogoles y tarjetas por jugador desde las cédulas aprobadas (detalle abajo) | `partidos.partido:CONSULTAR` | RF-054 | B |
 
@@ -3133,7 +3135,7 @@ que ya aplica el sorteo. Orden de errores:
 | `SORTEO` no está entre los criterios vigentes (no cambiaría la tabla) | `409 RF-050` |
 | Los equipos no son exactamente uno de los empates pendientes | `409 VAL-011` con `empatesPendientes` |
 
-#### Foto de la tabla por jornada (B-16.1, RF-051)
+#### Foto de la tabla por jornada (B-16.1, B-16.2, RF-051)
 
 Al cerrar una jornada —todos sus partidos en `FINALIZADO` o `CANCELADO` y al menos uno finalizado
 **[PROPUESTA]**, porque una jornada sin partidos jugados no cambia la tabla— el oyente de
@@ -3171,6 +3173,18 @@ Orden de errores:
 | Sin el permiso | `403 VAL-015` |
 | Jornada inexistente, de otra liga o de un grupo fuera de ámbito | `404 NO_ENCONTRADO` (VAL-024) |
 | La jornada todavía no cerró y no tiene foto | `409 RF-051` con la explicación de cuándo se guarda |
+
+**`GET /grupos/{id}/tabla/historial`** (B-16.2) usa el mismo permiso y ámbito que la tabla vigente y
+responde `Cache-Control: no-store`. Devuelve un arreglo **sin paginar**, por número de jornada, solo
+con las jornadas que ya tienen foto; sirve para que F-29 ofrezca la jornada que se quiere consultar.
+Un grupo inexistente, de otra liga o fuera de ámbito responde `404` (VAL-024), igual que la tabla.
+
+```json
+[
+  { "jornada": { "id": "…", "numero": 1 }, "generadaEn": "2026-11-24T18:00:00-06:00" },
+  { "jornada": { "id": "…", "numero": 3 }, "generadaEn": "2026-12-01T10:00:00-06:00" }
+]
+```
 
 #### Estadísticas de jugador (B-17.1, RF-054, RF-055, DEC-272)
 

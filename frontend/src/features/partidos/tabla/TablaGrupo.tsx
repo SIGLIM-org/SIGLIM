@@ -8,6 +8,8 @@ type Props = {
   /** Equipos de un empate que persiste después de todos los criterios. */
   empatados: ReadonlySet<string>
   actualizando: boolean
+  /** Descripción para lectores de pantalla; la foto guardada explica que es del cierre. */
+  caption?: string
 }
 
 const formatoEfectividad = new Intl.NumberFormat('es-MX', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -26,7 +28,7 @@ function diferencia(dg: number): string {
  * oficial; la efectividad va en su propio grupo de columnas, rotulado «Indicador calculado», con otro
  * fondo, porque no decide posiciones. El orden y la posición son los del backend: aquí no se reordena.
  */
-export function TablaGrupo({ filas, empatados, actualizando }: Props) {
+export function TablaGrupo({ filas, empatados, actualizando, caption }: Props) {
   return (
     <div
       className={[
@@ -36,7 +38,8 @@ export function TablaGrupo({ filas, empatados, actualizando }: Props) {
     >
       <table aria-busy={actualizando} className="w-full min-w-[20rem] text-left">
         <caption className="sr-only">
-          Tabla de posiciones: dato oficial de resultados aprobados y un indicador calculado aparte
+          {caption ??
+            'Tabla de posiciones: dato oficial de resultados aprobados y un indicador calculado aparte'}
         </caption>
         <thead className="bg-background">
           <tr className="border-b-2 border-border">
