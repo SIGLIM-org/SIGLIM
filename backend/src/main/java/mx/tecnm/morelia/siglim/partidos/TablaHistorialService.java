@@ -33,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       (DEC-274). La jornada cierra cuando todos
  *       sus partidos están {@code FINALIZADO} o {@code CANCELADO} y al menos uno se finalizó
  *       <b>[PROPUESTA]</b>: una jornada sin partidos jugados no cambia la tabla y no genera foto.
+ *       Solo las jornadas de la fase regular tienen foto: la liguilla no cambia la tabla (DEC-300).
  *       Si guardar la foto falla, la aprobación se revierte (RNF-004).</li>
  *   <li><b>Una sola foto.</b> Bloquea la jornada ({@code FOR UPDATE}) y usa
  *       {@code UNIQUE (jornada_id)} con {@code ON CONFLICT ... DO NOTHING}: dos últimas
@@ -51,7 +52,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       versión de parámetros y conteo de partidos; sin datos personales.</li>
  * </ul>
  *
- * <p>Refs: B-16.1, B-16.2, RF-051, RF-052, RF-093, RNF-004, RN-022, VAL-024, DEC-274, ADR-0006, ADR-0007
+ * <p>Refs: B-16.1, B-16.2, B-25.2, RF-051, RF-052, RF-093, RNF-004, RN-022, VAL-024, DEC-274, DEC-300, ADR-0006,
+ * ADR-0007
  */
 @Service
 public class TablaHistorialService {

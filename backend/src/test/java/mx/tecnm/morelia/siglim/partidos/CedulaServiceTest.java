@@ -951,6 +951,67 @@ class CedulaServiceTest {
         verify(eventos, never()).publishEvent(any());
     }
 
+    private void enValidacionConMarcador(int golesLocal, int golesVisitante, Integer penalesLocal,
+            Integer penalesVisitante) {
+        given(cedulas.bloquearParaValidar(LIGA, CEDULA)).willReturn(Optional.of(new CedulaEnValidacion(CEDULA,
+                EstadoCedula.PENDIENTE_VALIDACION, PARTIDO, CAPTURISTA, golesLocal, golesVisitante, penalesLocal,
+                penalesVisitante, null, PLAZO, false, false)));
+        comoCentral();
+        given(cedulas.bloquearPartido(LIGA, PARTIDO)).willReturn(Optional.of(partido(EstadoPartido.EN_CURSO)));
+        given(cedulas.insertarResultadoDeCedula(any(), any(), anyInt(), anyInt(), any(), any(), anyBoolean(), any(), any()))
+                .willReturn(RESULTADO);
+    }
+
+    @Test
+    @DisplayName("RF-047 · DEC-297: en un partido de llave un empate sin penales responde 422 y no guarda nada")
+    void aprobarEmpateSinPenalesEnLlave() {
+        enValidacionConMarcador(1, 1, null, null);
+        given(cedulas.partidoDeLlave(PARTIDO)).willReturn(true);
+
+        assertThatThrownBy(() -> servicio.aprobar(CEDULA)).isInstanceOfSatisfying(ReglaNegocioException.class, error -> {
+            assertThat(error.codigo()).isEqualTo("RF-047");
+            assertThat(error.estado()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+            assertThat(error.getMessage()).isEqualTo(
+                    "En la liguilla un empate se define por penales: captúralos antes de aprobar la cédula.");
+        });
+
+        verify(motivoOperacion, never()).fijar(any());
+        verify(cedulas, never()).aprobar(any(), any(), anyBoolean());
+        verify(cedulas, never()).insertarResultadoDeCedula(any(), any(), anyInt(), anyInt(), any(), any(), anyBoolean(),
+                any(), any());
+        verify(eventos, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("RF-047 · DEC-297: en un partido de llave los penales empatados también responden 422")
+    void aprobarPenalesEmpatadosEnLlave() {
+        enValidacionConMarcador(2, 2, 4, 4);
+        given(cedulas.partidoDeLlave(PARTIDO)).willReturn(true);
+
+        esperarError(() -> servicio.aprobar(CEDULA), "RF-047", HttpStatus.UNPROCESSABLE_CONTENT);
+        verify(cedulas, never()).aprobar(any(), any(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("DEC-297: un empate con penales en llave y un empate de la fase regular se aprueban")
+    void aprobarEmpatesPermitidos() {
+        enValidacionConMarcador(1, 1, 5, 4);
+        given(cedulas.partidoDeLlave(PARTIDO)).willReturn(true);
+
+        servicio.aprobar(CEDULA);
+
+        verify(cedulas).insertarResultadoDeCedula(PARTIDO, CEDULA, 1, 1, 5, 4, false, CedulaService.MOTIVO_ARBITRO,
+                PERFIL);
+
+        enValidacionConMarcador(0, 0, null, null);
+        given(cedulas.partidoDeLlave(PARTIDO)).willReturn(false);
+
+        servicio.aprobar(CEDULA);
+
+        verify(cedulas).insertarResultadoDeCedula(PARTIDO, CEDULA, 0, 0, null, null, false, CedulaService.MOTIVO_ARBITRO,
+                PERFIL);
+    }
+
     @Test
     @DisplayName("RF-123 · DEC-225: el central devuelve con observaciones recortadas; la auditoría no lleva el texto")
     void devolver() {

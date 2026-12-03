@@ -76,10 +76,16 @@ import org.springframework.transaction.annotation.Transactional;
  *       {@code AJUSTAR_PARTIDO}, {@code ENVIAR_JORNADA_A_APROBACION}, {@code APROBAR_JORNADA} y
  *       {@code DEVOLVER_JORNADA} y {@code ACEPTAR_LOCALIA} en M-07, con identificadores y sin datos
  *       personales.</li>
+ *   <li><b>Partidos de la liguilla (B-25.2, RF-080, DEC-296).</b> En una jornada de fase cada partido
+ *       es de una llave ({@code llaveId}): de la misma fase, con sus dos equipos y sin ganador, con el
+ *       equipo A de local y el B de visitante, y sin otro partido no cancelado. No se evalúa la localía
+ *       (la fija la siembra, DEC-293); los conflictos duros sí. El {@code PATCH} no cambia los equipos
+ *       de un partido de llave ({@code 422 RF-080}); la cancha y el inicio sí se ajustan.</li>
  * </ul>
  *
- * <p>Refs: H-12.1, H-12.3, H-13.1, B-15.1, B-30, RF-136, RF-033, RF-036, RF-039, RF-040, RF-093, RF-090, RF-120, RF-121, RN-018,
- * RN-021, RN-049, RN-053, VAL-003 a VAL-006, VAL-027, DEC-34, ADR-0007, ADR-0011
+ * <p>Refs: H-12.1, H-12.3, H-13.1, B-15.1, B-25.2, B-30, RF-136, RF-033, RF-036, RF-039, RF-040, RF-080, RF-093, RF-090,
+ * RF-120, RF-121, RN-018, RN-021, RN-049, RN-053, VAL-003 a VAL-006, VAL-027, DEC-34, DEC-293, DEC-296, ADR-0006,
+ * ADR-0007, ADR-0011
  */
 @Service
 public class JornadaService {
@@ -185,7 +191,8 @@ public class JornadaService {
     static List<Aviso> advertenciasDe(ValidadorLocalia localia, List<DatosPartido> partidos) {
         List<Aviso> advertencias = new ArrayList<>();
         for (DatosPartido partido : partidos) {
-            if (partido.estado() == EstadoPartido.CANCELADO) {
+            // Un partido de llave no tiene advertencia de localía: la localía la fija la siembra (DEC-296).
+            if (partido.estado() == EstadoPartido.CANCELADO || partido.llaveId() != null) {
                 continue;
             }
             EquipoDeLiga local = new EquipoDeLiga(partido.equipoLocalId(), partido.equipoLocalNombre(),
@@ -442,11 +449,13 @@ public class JornadaService {
      *
      * <p>Orden: permiso → jornada existe ({@code 404}) → jornada en borrador ({@code 409 RF-090}) →
      * cuerpo ({@code 400}) → equipos del grupo ({@code 422 RF-033}) → cancha de la liga ({@code 422})
-     * → emparejamiento pendiente, si viene ({@code 422}/{@code 409}, H-35.1) → conflictos duros
-     * ({@code 409 VAL-003} a {@code VAL-006}) → localía sin motivo ({@code 409 VAL-027}).
+     * → emparejamiento pendiente, si viene ({@code 422}/{@code 409}, H-35.1) → llave de la liguilla
+     * ({@code 422}/{@code 409}, B-25.2, ver {@link #llaveProgramable}) → conflictos duros
+     * ({@code 409 VAL-003} a {@code VAL-006}) → localía sin motivo ({@code 409 VAL-027}; no se evalúa
+     * en un partido de llave).
      *
      * <p>Con {@code emparejamientoId}, el partido queda ligado al emparejamiento y se limpia la causa
-     * por la que no se asignó (DEC-180).
+     * por la que no se asignó (DEC-180). Con {@code llaveId}, guarda {@code partidos.llave_id} (DEC-296).
      */
     @Transactional
     public PartidoDto registrarPartido(UUID jornadaId, CrearPartidoRequest peticion) {
@@ -467,13 +476,15 @@ public class JornadaService {
         }
         CanchaDeLiga cancha = bloquearCancha(peticion.canchaId());
         UUID emparejamientoId = emparejamientoPendiente(jornada, peticion);
+        UUID llaveId = llaveProgramable(jornada, peticion);
 
         validador.validar(jornada.grupoId(), null, local, visitante, cancha, peticion.inicio());
-        List<Advertencia> advertencias = localia.evaluar(jornada.grupoId(), jornada.id(), local, cancha.id());
+        List<Advertencia> advertencias = llaveId != null ? List.of()
+                : localia.evaluar(jornada.grupoId(), jornada.id(), local, cancha.id());
         String motivoLocalia = motivoLocalia(advertencias, peticion.motivoAceptacion(), null, null);
 
         UUID id = jornadas.insertarPartido(jornada.id(), local.id(), visitante.id(), peticion.canchaId(),
-                peticion.inicio(), motivoLocalia, UsuarioActual.idRequerido());
+                peticion.inicio(), motivoLocalia, UsuarioActual.idRequerido(), false, llaveId);
         if (emparejamientoId != null) {
             jornadas.ligarEmparejamiento(emparejamientoId, id);
         }
@@ -485,6 +496,9 @@ public class JornadaService {
         detalle.put("canchaId", peticion.canchaId().toString());
         if (emparejamientoId != null) {
             detalle.put("emparejamientoId", emparejamientoId.toString());
+        }
+        if (llaveId != null) {
+            detalle.put("llaveId", llaveId.toString());
         }
         auditar("REGISTRAR_PARTIDO", ENTIDAD_PARTIDO, id, null, detalle);
         auditarLocalia(id, jornada.id(), advertencias, motivoLocalia);
@@ -503,6 +517,9 @@ public class JornadaService {
      * ({@code 409 VAL-027}): si el partido sigue sin respetarla y la petición no trae
      * {@code motivoAceptacion}, se conserva el que ya tenía; si ya la respeta, el motivo se borra
      * porque dejó de aplicar.
+     *
+     * <p>Un partido de llave de la liguilla no cambia de equipos ({@code 422 RF-080}, DEC-296): los fija
+     * la llave. Su cancha y su inicio se ajustan con las mismas reglas, sin evaluar la localía.
      */
     @Transactional
     public PartidoDto actualizarPartido(UUID id, ActualizarPartidoRequest peticion) {
@@ -528,6 +545,12 @@ public class JornadaService {
                 ? actual.canchaId() : peticion.canchaId();
         OffsetDateTime inicio = peticion == null || peticion.inicio() == null
                 ? actual.inicio() : peticion.inicio();
+        boolean deLlave = actual.llaveId() != null;
+        if (deLlave && (!localId.equals(actual.equipoLocalId()) || !visitanteId.equals(actual.equipoVisitanteId()))) {
+            throw ReglaNegocioException.noProcesable("RF-080",
+                    "El partido es de una llave de la liguilla y sus equipos los fija la llave: ajusta solo la "
+                            + "cancha o el inicio.");
+        }
 
         List<String> campos = camposCambiados(actual, localId, visitanteId, canchaId, inicio);
         if (campos.isEmpty()) {
@@ -542,7 +565,8 @@ public class JornadaService {
         CanchaDeLiga cancha = bloquearCancha(canchaId);
 
         validador.validar(actual.grupoId(), id, local, visitante, cancha, inicio);
-        List<Advertencia> advertencias = localia.evaluar(actual.grupoId(), actual.jornadaId(), local, canchaId);
+        List<Advertencia> advertencias = deLlave ? List.of()
+                : localia.evaluar(actual.grupoId(), actual.jornadaId(), local, canchaId);
         String motivoLocalia = motivoLocalia(advertencias, peticion == null ? null : peticion.motivoAceptacion(),
                 actual.motivoLocalia(), id);
 
@@ -572,7 +596,7 @@ public class JornadaService {
      */
     private PartidoDto aceptarLocaliaSinAjuste(DatosPartido actual, ActualizarPartidoRequest peticion) {
         String enviado = peticion == null ? null : peticion.motivoAceptacion();
-        if (enviado == null || enviado.isBlank()) {
+        if (enviado == null || enviado.isBlank() || actual.llaveId() != null) {
             return aDto(actual);
         }
         EquipoDeLiga local = new EquipoDeLiga(actual.equipoLocalId(), actual.equipoLocalNombre(),
@@ -651,6 +675,56 @@ public class JornadaService {
                     "El emparejamiento ya tiene un partido programado; ajústalo en lugar de registrar otro.");
         }
         return emparejamiento.id();
+    }
+
+    /**
+     * Valida la llave de la liguilla que el alta liga al partido (B-25.2, RF-080, DEC-296) y la deja
+     * bloqueada hasta el fin de la transacción.
+     *
+     * <ul>
+     *   <li>Jornada de fase sin {@code llaveId}: {@code 422 RF-080}. Jornada de la fase regular con
+     *       {@code llaveId}: {@code 422 REFERENCIA_INVALIDA}. Sin fase ni llave: {@code null}.</li>
+     *   <li>La llave debe ser de la liga y de la fase de la jornada ({@code 422 REFERENCIA_INVALIDA}).</li>
+     *   <li>Sin sus dos equipos ({@code 409 RF-080}: falta que avance el ganador anterior) o con ganador
+     *       ({@code 409 RF-080}: ya se decidió).</li>
+     *   <li>El local es el equipo A (mejor sembrado) y el visitante el B ({@code 422 RF-080}, DEC-293).</li>
+     *   <li>Con un partido no cancelado, {@code 409 DUPLICADO}, como el emparejamiento; uno cancelado no
+     *       cuenta y la llave se reprograma.</li>
+     * </ul>
+     */
+    private UUID llaveProgramable(DatosJornada jornada, CrearPartidoRequest peticion) {
+        if (jornada.faseId() == null) {
+            if (peticion.llaveId() != null) {
+                throw referenciaInvalida("La jornada es de la fase regular: sus partidos no llevan llave de liguilla.");
+            }
+            return null;
+        }
+        if (peticion.llaveId() == null) {
+            throw ReglaNegocioException.noProcesable("RF-080",
+                    "En la liguilla cada partido es de una llave: elígela.");
+        }
+        JornadaRepository.LlaveDeJornada llave = jornadas.bloquearLlave(ligaId, jornada.faseId(), peticion.llaveId())
+                .orElseThrow(() -> referenciaInvalida("La llave indicada no pertenece a la fase de la jornada."));
+        if (llave.equipoAId() == null || llave.equipoBId() == null) {
+            throw ReglaNegocioException.conflicto("RF-080",
+                    "La llave todavía no tiene sus dos equipos: se programa cuando avancen los ganadores de la "
+                            + "ronda anterior.");
+        }
+        if (llave.ganadorId() != null) {
+            throw ReglaNegocioException.conflicto("RF-080",
+                    "La llave ya tiene ganador: no se programa otro partido.");
+        }
+        if (!llave.equipoAId().equals(peticion.equipoLocalId())
+                || !llave.equipoBId().equals(peticion.equipoVisitanteId())) {
+            throw ReglaNegocioException.noProcesable("RF-080",
+                    "En la liguilla el local es el mejor sembrado de la llave (equipo A) y el visitante el otro "
+                            + "(equipo B): usa los equipos de la llave.");
+        }
+        if (jornadas.llaveConPartidoActivo(llave.id())) {
+            throw ReglaNegocioException.conflicto(ErroresTecnicos.DUPLICADO,
+                    "La llave ya tiene un partido programado; ajústalo o cancélalo en lugar de registrar otro.");
+        }
+        return llave.id();
     }
 
     /** El equipo debe existir y pertenecer al grupo de la jornada (RF-033). */
@@ -782,7 +856,7 @@ public class JornadaService {
                 new ReferenciaDto(datos.equipoVisitanteId(), datos.equipoVisitanteNombre()),
                 new ReferenciaDto(datos.canchaId(), datos.canchaNombre()),
                 datos.inicio(), datos.finBloque(), datos.estado(), datos.motivoLocalia(),
-                datos.creadoEn(), datos.actualizadoEn());
+                datos.creadoEn(), datos.actualizadoEn(), datos.llaveId());
     }
 
     // ── Auditoría (RF-093): solo identificadores ───────────────────────────────────────────────

@@ -166,6 +166,18 @@ class PartidosRepository {
                 .optional();
     }
 
+    /**
+     * Si el partido es de una llave de la liguilla ({@code partidos.llave_id}, B-25.2): ahí un empate se
+     * define por penales (DEC-298).
+     */
+    boolean partidoDeLlave(UUID partidoId) {
+        return jdbc.sql("SELECT llave_id IS NOT NULL FROM partidos WHERE id = :partido")
+                .param("partido", partidoId)
+                .query(Boolean.class)
+                .optional()
+                .orElse(false);
+    }
+
     /** Resultado oficial vigente (RF-048, RF-052). */
     Optional<ResultadoDto> resultadoVigente(UUID partidoId) {
         return jdbc.sql("""

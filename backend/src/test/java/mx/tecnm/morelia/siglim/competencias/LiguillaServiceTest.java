@@ -31,6 +31,7 @@ import mx.tecnm.morelia.siglim.compartido.error.RecursoNoEncontradoException;
 import mx.tecnm.morelia.siglim.compartido.error.ReglaNegocioException;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.BloqueoDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.ClasificadoDto;
+import mx.tecnm.morelia.siglim.competencias.LiguillaDto.PartidoLlaveDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.ReferenciaDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.TemporadaDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaRepository.FaseGuardada;
@@ -426,8 +427,11 @@ class LiguillaServiceTest {
             assertThat(llave.id()).isNull();
             assertThat(llave.siguienteLlaveId()).isNull();
             assertThat(llave.ganador()).isNull();
+            assertThat(llave.partido()).isNull();
+            assertThat(llave.programable()).as("DEC-299: la vista previa no se programa").isFalse();
         });
         verify(liguillas, never()).insertarFase(any(), any(), any());
+        verify(liguillas, never()).partidosDeLlaves(any());
     }
 
     @Test
@@ -493,6 +497,37 @@ class LiguillaServiceTest {
         assertThat(liguilla.llaves().get(2).equipoA()).isNull();
         verify(liguillas, never()).faseRegular(any());
         verify(liguillas, never()).parametrosVigentes(any());
+    }
+
+    @Test
+    @DisplayName("DEC-299: con fase cada llave trae su partido y si es programable; la fase, campeón y subcampeón")
+    void consultarConPartidosYCampeon() {
+        UUID semi1 = UUID.randomUUID();
+        UUID semi2 = UUID.randomUUID();
+        UUID finalId = UUID.randomUUID();
+        given(liguillas.fase(GRUPO)).willReturn(Optional.of(new FaseGuardada(FASE, "CONCLUIDA", PARAMETROS,
+                new ReferenciaDto(PERFIL, "Programador"), OffsetDateTime.parse("2031-11-30T10:00:00-06:00"),
+                referencia(1), referencia(2))));
+        given(liguillas.buscarGrupo(LIGA, GRUPO)).willReturn(Optional.of(grupo(EstadoTemporada.ACTIVA)));
+        given(liguillas.llaves(FASE)).willReturn(List.of(
+                new LlaveGuardada(semi1, 1, 1, referencia(1), referencia(4), referencia(1), finalId),
+                new LlaveGuardada(semi2, 1, 2, referencia(2), referencia(3), null, finalId),
+                new LlaveGuardada(finalId, 2, 1, referencia(1), null, null, null)));
+        PartidoLlaveDto jugado = new PartidoLlaveDto(UUID.randomUUID(), UUID.randomUUID(), 1,
+                OffsetDateTime.parse("2031-12-06T10:00:00-06:00"), new ReferenciaDto(UUID.randomUUID(), "Morelos 2"),
+                "FINALIZADO", 1, 1, 4, 3, true);
+        given(liguillas.partidosDeLlaves(FASE)).willReturn(Map.of(semi1, jugado));
+
+        LiguillaDto liguilla = servicio.consultar(GRUPO);
+
+        assertThat(liguilla.llaves().getFirst().partido()).isEqualTo(jugado);
+        assertThat(liguilla.llaves().getFirst().programable()).as("ya tiene partido y ganador").isFalse();
+        assertThat(liguilla.llaves().get(1).partido()).isNull();
+        assertThat(liguilla.llaves().get(1).programable()).as("dos equipos, sin partido ni ganador").isTrue();
+        assertThat(liguilla.llaves().get(2).programable()).as("a la final le falta un equipo").isFalse();
+        assertThat(liguilla.fase().campeon()).isEqualTo(referencia(1));
+        assertThat(liguilla.fase().subcampeon()).isEqualTo(referencia(2));
+        verify(liguillas, times(1)).partidosDeLlaves(FASE);
     }
 
     // ── Apoyo ───────────────────────────────────────────────────────────────────────────────────

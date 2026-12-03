@@ -18,6 +18,7 @@ import mx.tecnm.morelia.siglim.competencias.LiguillaDto.ClasificadoDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.EquipoLlaveDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.FaseDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.LlaveDto;
+import mx.tecnm.morelia.siglim.competencias.LiguillaDto.PartidoLlaveDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.ReferenciaDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaRepository.FaseGuardada;
 import mx.tecnm.morelia.siglim.competencias.LiguillaRepository.FaseRegular;
@@ -57,11 +58,14 @@ import org.springframework.transaction.annotation.Transactional;
  *       y juega de local.</li>
  * </ul>
  *
- * <p>El avance, los partidos de cada llave y el campeón son de B-25.2: aquí no se tocan
- * {@code llaves.ganador_id}, {@code fases.campeon_id} ni {@code partidos.llave_id}.
+ * <p><b>Partidos, avance y campeón (B-25.2, DEC-299).</b> Con fase, cada llave trae su partido no
+ * cancelado con el resultado oficial vigente (una sola consulta para todas, sin N+1) y {@code programable}
+ * (dos equipos, sin partido activo y sin ganador); la fase trae campeón y subcampeón. Aquí solo se leen: el
+ * partido se liga a la llave en {@code programacion} (DEC-296) y el avance lo escribe
+ * {@link AvanceLiguillaService} (DEC-297, DEC-298).
  *
- * <p>Refs: B-25.1, RF-076, RF-077, RF-078, RF-093, RF-100, VAL-011, RN-022, DEC-28, DEC-291 a DEC-295,
- * ADR-0006, ADR-0007
+ * <p>Refs: B-25.1, B-25.2, RF-076, RF-077, RF-078, RF-080, RF-081, RF-093, RF-100, VAL-011, RN-022, DEC-28,
+ * DEC-291 a DEC-296, DEC-299, ADR-0006, ADR-0007
  */
 @Service
 public class LiguillaService {
@@ -248,7 +252,7 @@ public class LiguillaService {
                 Map<Integer, ClasificadoDto> porSiembra = porSiembra(clasificados);
                 llaves = Siembra.paresRondaUno(n).stream()
                         .map(par -> new LlaveDto(null, 1, par.orden(), equipo(porSiembra.get(par.siembraA())),
-                                equipo(porSiembra.get(par.siembraB())), null, null))
+                                equipo(porSiembra.get(par.siembraB())), null, null, null, false))
                         .toList();
             }
         }
@@ -263,10 +267,16 @@ public class LiguillaService {
         List<ClasificadoDto> clasificados = liguillas.clasificados(fase.id());
         Map<UUID, Integer> siembraPorEquipo = new HashMap<>();
         clasificados.forEach(c -> siembraPorEquipo.put(c.equipo().id(), c.siembra()));
+        Map<UUID, PartidoLlaveDto> partidos = liguillas.partidosDeLlaves(fase.id());
         List<LlaveDto> llaves = liguillas.llaves(fase.id()).stream()
-                .map(llave -> new LlaveDto(llave.id(), llave.ronda(), llave.orden(),
-                        equipo(llave.equipoA(), siembraPorEquipo), equipo(llave.equipoB(), siembraPorEquipo),
-                        llave.ganador(), llave.siguienteLlaveId()))
+                .map(llave -> {
+                    PartidoLlaveDto partido = partidos.get(llave.id());
+                    boolean programable = llave.equipoA() != null && llave.equipoB() != null && partido == null
+                            && llave.ganador() == null;
+                    return new LlaveDto(llave.id(), llave.ronda(), llave.orden(),
+                            equipo(llave.equipoA(), siembraPorEquipo), equipo(llave.equipoB(), siembraPorEquipo),
+                            llave.ganador(), llave.siguienteLlaveId(), partido, programable);
+                })
                 .toList();
         FaseDto faseDto = new FaseDto(fase.id(), fase.estado(), parametros.version(), fase.configuradaPor(),
                 fase.creadaEn(), fase.campeon(), fase.subcampeon());

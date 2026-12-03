@@ -3,11 +3,15 @@ package mx.tecnm.morelia.siglim.competencias;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.ClasificadoDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.ParametrosLiguillaDto;
+import mx.tecnm.morelia.siglim.competencias.LiguillaDto.PartidoLlaveDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.ReferenciaDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.TemporadaDto;
 import mx.tecnm.morelia.siglim.temporadas.EstadoTemporada;
@@ -19,13 +23,17 @@ import org.springframework.stereotype.Repository;
  * {@code clasificados_fase} y sus llaves, más lo que se valida antes de generarla (temporada,
  * parámetros vigentes y partidos pendientes de la fase regular).
  *
- * <p>No toca {@code llaves.ganador_id}, {@code fases.campeon_id} ni {@code partidos.llave_id}: el avance
- * y el campeón son de B-25.2. La tabla de posiciones la da {@code partidos.TablaPosicionesService}.
+ * <p>No escribe {@code llaves.ganador_id}, {@code fases.campeon_id} ni {@code partidos.llave_id}: el avance
+ * y el campeón los escribe {@link AvanceLiguillaRepository} y la llave del partido, {@code programacion}
+ * (B-25.2). Aquí solo se leen, con el partido de cada llave para la consulta (DEC-299). La tabla de
+ * posiciones la da {@code partidos.TablaPosicionesService}.
  *
- * <p>Refs: B-25.1, RF-076, RF-077, RF-078, DEC-291 a DEC-293, ADR-0014
+ * <p>Refs: B-25.1, B-25.2, RF-076, RF-077, RF-078, RF-080, DEC-291 a DEC-293, DEC-299, ADR-0014
  */
 @Repository
 class LiguillaRepository {
+
+    private static final ZoneId ZONA_DE_NEGOCIO = ZoneId.of("America/Mexico_City");
 
     private static final String GRUPO = """
             SELECT g.id AS grupo_id, g.nombre AS grupo_nombre,
@@ -168,6 +176,47 @@ class LiguillaRepository {
                 .list();
     }
 
+    /**
+     * Partido no cancelado de cada llave de la fase, con su jornada, su cancha y su resultado oficial
+     * vigente, en una sola consulta (DEC-299). Si una llave tuviera varios, gana el más reciente; el
+     * índice {@code ux_partidos_llave_activo} solo admite uno.
+     *
+     * @return por id de llave; las llaves sin partido no aparecen
+     */
+    Map<UUID, PartidoLlaveDto> partidosDeLlaves(UUID faseId) {
+        Map<UUID, PartidoLlaveDto> partidos = new HashMap<>();
+        jdbc.sql("""
+                        SELECT DISTINCT ON (p.llave_id)
+                               p.llave_id, p.id, p.jornada_id, j.numero AS jornada_numero, p.inicio,
+                               p.cancha_id, c.nombre AS cancha_nombre, CAST(p.estado AS text) AS estado,
+                               r.id AS resultado_id, r.goles_local, r.goles_visitante,
+                               r.penales_local, r.penales_visitante
+                          FROM partidos p
+                          JOIN llaves l ON l.id = p.llave_id
+                          JOIN jornadas j ON j.id = p.jornada_id
+                          JOIN canchas c ON c.id = p.cancha_id
+                          LEFT JOIN resultados r ON r.partido_id = p.id AND r.vigente
+                         WHERE l.fase_id = :fase AND p.estado <> 'CANCELADO'
+                         ORDER BY p.llave_id, p.creado_en DESC, p.id DESC
+                        """)
+                .param("fase", faseId)
+                .query((fila, numero) -> Map.entry(fila.getObject("llave_id", UUID.class), new PartidoLlaveDto(
+                        fila.getObject("id", UUID.class),
+                        fila.getObject("jornada_id", UUID.class),
+                        fila.getInt("jornada_numero"),
+                        aZona(fila.getObject("inicio", OffsetDateTime.class)),
+                        referencia(fila, "cancha_id", "cancha_nombre"),
+                        fila.getString("estado"),
+                        fila.getObject("goles_local", Integer.class),
+                        fila.getObject("goles_visitante", Integer.class),
+                        fila.getObject("penales_local", Integer.class),
+                        fila.getObject("penales_visitante", Integer.class),
+                        fila.getObject("resultado_id", UUID.class) != null)))
+                .list()
+                .forEach(entrada -> partidos.put(entrada.getKey(), entrada.getValue()));
+        return partidos;
+    }
+
     /** Crea la liguilla del grupo ya en juego con la versión de parámetros usada (DEC-291). */
     UUID insertarFase(UUID grupoId, UUID parametrosId, UUID configuradaPor) {
         return jdbc.sql("""
@@ -228,6 +277,10 @@ class LiguillaRepository {
         return new ParametrosLiguilla(fila.getObject("id", UUID.class), fila.getInt("version"),
                 fila.getBoolean("es_demo"), fila.getInt("clasificados_liguilla"), fila.getString("formato_liguilla"),
                 fila.getBoolean("empate_liguilla_por_penales"));
+    }
+
+    private static OffsetDateTime aZona(OffsetDateTime valor) {
+        return valor == null ? null : valor.atZoneSameInstant(ZONA_DE_NEGOCIO).toOffsetDateTime();
     }
 
     private static ReferenciaDto referencia(ResultSet fila, String columnaId, String columnaNombre)

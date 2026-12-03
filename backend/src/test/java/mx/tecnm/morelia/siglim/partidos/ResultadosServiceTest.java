@@ -11,6 +11,7 @@ import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -36,6 +37,7 @@ import mx.tecnm.morelia.siglim.partidos.PartidoDetalleDto.ReferenciaDto;
 import mx.tecnm.morelia.siglim.partidos.PartidoDetalleDto.ResultadoDto;
 import mx.tecnm.morelia.siglim.partidos.PartidosRepository.DatosPartido;
 import mx.tecnm.morelia.siglim.partidos.ResultadoVersionDto.ResolucionDto;
+import mx.tecnm.morelia.siglim.partidos.eventos.ResultadoCorregido;
 import mx.tecnm.morelia.siglim.programacion.EstadoJornada;
 import mx.tecnm.morelia.siglim.programacion.EstadoPartido;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion;
@@ -50,6 +52,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -58,7 +61,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
  * Reglas de la corrección del resultado oficial por resolución (H-28.1) con dobles del repositorio y
  * de {@link ConsultaResoluciones}.
  *
- * <p>Refs: H-28.1, RF-047, RF-052, RF-093, RN-021, RN-024, VAL-010, VAL-015, DEC-290
+ * <p>Refs: H-28.1, B-25.2, RF-047, RF-052, RF-093, RN-021, RN-024, VAL-010, VAL-015, DEC-290, DEC-298
  */
 class ResultadosServiceTest {
 
@@ -79,8 +82,9 @@ class ResultadosServiceTest {
     private final Autorizacion autorizacion = mock(Autorizacion.class);
     private final AuditoriaService auditoria = mock(AuditoriaService.class);
     private final MotivoOperacion motivoOperacion = mock(MotivoOperacion.class);
+    private final ApplicationEventPublisher eventos = mock(ApplicationEventPublisher.class);
     private final ResultadosService servicio = new ResultadosService(partidos, resultados, resoluciones, autorizacion,
-            auditoria, motivoOperacion, new SiglimPropiedades(null, null, null, LIGA));
+            auditoria, motivoOperacion, eventos, new SiglimPropiedades(null, null, null, LIGA));
 
     @BeforeEach
     void iniciarSesion() {
@@ -173,6 +177,44 @@ class ResultadosServiceTest {
                 Map.entry("marcadorNuevo", "1-1 (4-3)"), Map.entry("porDefaultAnterior", false),
                 Map.entry("porDefault", false));
         verify(resultados).insertarDeResolucion(PARTIDO, RESOLUCION, 1, 1, 4, 3, false, MOTIVO, PERFIL);
+    }
+
+    @Test
+    @DisplayName("DEC-298: después de insertar y auditar publica ResultadoCorregido con la versión nueva")
+    void publicaResultadoCorregido() {
+        servicio.corregir(PARTIDO, correccion(RESOLUCION));
+
+        InOrder orden = inOrder(resultados, auditoria, eventos);
+        orden.verify(resultados).insertarDeResolucion(PARTIDO, RESOLUCION, 0, 3, null, null, true, MOTIVO, PERFIL);
+        orden.verify(auditoria).registrar(any());
+        orden.verify(eventos).publishEvent(new ResultadoCorregido(LIGA, PARTIDO, NUEVA));
+    }
+
+    @Test
+    @DisplayName("RF-047: en un partido de llave un empate sin penales (o con penales empatados) responde 422 y no escribe")
+    void empateSinPenalesEnLlave() {
+        given(partidos.partidoDeLlave(PARTIDO)).willReturn(true);
+
+        esperaError(() -> servicio.corregir(PARTIDO, new CorregirResultadoRequest(RESOLUCION, 1, 1, null, null, null,
+                MOTIVO)), HttpStatus.UNPROCESSABLE_CONTENT, "RF-047");
+        esperaError(() -> servicio.corregir(PARTIDO, new CorregirResultadoRequest(RESOLUCION, 1, 1, 4, 4, null,
+                MOTIVO)), HttpStatus.UNPROCESSABLE_CONTENT, "RF-047");
+
+        verify(partidos, times(2)).bloquear(LIGA, PARTIDO);
+        verifyNoInteractions(resoluciones);
+        verify(resultados, never()).insertarDeResolucion(any(), any(), anyInt(), anyInt(), any(), any(), anyBoolean(),
+                any(), any());
+        verifyNoInteractions(eventos);
+    }
+
+    @Test
+    @DisplayName("RF-047: en la fase regular el empate sin penales se sigue corrigiendo")
+    void empateSinPenalesFueraDeLlave() {
+        given(partidos.partidoDeLlave(PARTIDO)).willReturn(false);
+
+        servicio.corregir(PARTIDO, new CorregirResultadoRequest(RESOLUCION, 1, 1, null, null, null, MOTIVO));
+
+        verify(resultados).insertarDeResolucion(PARTIDO, RESOLUCION, 1, 1, null, null, false, MOTIVO, PERFIL);
     }
 
     @Test

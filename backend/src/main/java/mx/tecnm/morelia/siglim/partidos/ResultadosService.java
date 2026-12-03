@@ -18,8 +18,10 @@ import mx.tecnm.morelia.siglim.compartido.error.ReglaNegocioException;
 import mx.tecnm.morelia.siglim.partidos.ConsultaResoluciones.ResolucionDeCorreccion;
 import mx.tecnm.morelia.siglim.partidos.PartidoDetalleDto.ResultadoDto;
 import mx.tecnm.morelia.siglim.partidos.PartidosRepository.DatosPartido;
+import mx.tecnm.morelia.siglim.partidos.eventos.ResultadoCorregido;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion;
 import mx.tecnm.morelia.siglim.seguridad.ObjetivoAutorizacion;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,14 +44,20 @@ import org.springframework.transaction.annotation.Transactional;
  *       DEC-24, DEC-32).</li>
  *   <li><b>Orden de errores.</b> {@code 403 VAL-015} → {@code 400 VALIDACION} (marcador) o
  *       {@code 400 RN-021} (motivo de 10 a 500 caracteres) → {@code 422 RF-047} penales sin empate →
- *       {@code 404} partido → {@code 403 VAL-010} → {@code 409 RF-052} si el partido no tiene resultado
- *       oficial o si la corrección es igual a la versión vigente <b>[PROPUESTA]</b>.</li>
+ *       {@code 404} partido → {@code 422 RF-047} empate sin penales en un partido de llave de la liguilla
+ *       (B-25.2, DEC-298; necesita el partido, así que va justo después de encontrarlo y bloquearlo) →
+ *       {@code 403 VAL-010} → {@code 409 RF-052} si el partido no tiene resultado oficial o si la
+ *       corrección es igual a la versión vigente <b>[PROPUESTA]</b>.</li>
+ *   <li><b>Evento (ADR-0006).</b> Después de insertar y auditar publica {@link ResultadoCorregido} en la
+ *       misma transacción; el avance de la liguilla ({@code competencias}, B-25.2) lo escucha y, si la
+ *       corrección cambia el ganador de una llave cuya siguiente ronda ya tiene partido, responde
+ *       {@code 409 RF-080} y la corrección se revierte (DEC-298).</li>
  *   <li><b>Auditoría (RF-093).</b> {@code CORREGIR_RESULTADO} en M-08 con la resolución, el folio y los
  *       marcadores anterior y nuevo; el motivo de la operación queda fijado para los triggers.</li>
  * </ul>
  *
- * <p>Refs: H-28.1, RF-047, RF-052, RF-093, RN-022, RN-024, VAL-010, VAL-015, DEC-24, DEC-32, DEC-274,
- * DEC-290, ADR-0006, ADR-0007
+ * <p>Refs: H-28.1, B-25.2, RF-047, RF-052, RF-080, RF-093, RN-022, RN-024, VAL-010, VAL-015, DEC-24, DEC-32,
+ * DEC-274, DEC-290, DEC-298, ADR-0006, ADR-0007
  */
 @Service
 public class ResultadosService {
@@ -65,17 +73,19 @@ public class ResultadosService {
     private final Autorizacion autorizacion;
     private final AuditoriaService auditoria;
     private final MotivoOperacion motivoOperacion;
+    private final ApplicationEventPublisher eventos;
     private final UUID ligaId;
 
     ResultadosService(PartidosRepository partidos, ResultadosRepository resultados, ConsultaResoluciones resoluciones,
             Autorizacion autorizacion, AuditoriaService auditoria, MotivoOperacion motivoOperacion,
-            SiglimPropiedades propiedades) {
+            ApplicationEventPublisher eventos, SiglimPropiedades propiedades) {
         this.partidos = partidos;
         this.resultados = resultados;
         this.resoluciones = resoluciones;
         this.autorizacion = autorizacion;
         this.auditoria = auditoria;
         this.motivoOperacion = motivoOperacion;
+        this.eventos = eventos;
         this.ligaId = propiedades.ligaId();
     }
 
@@ -99,6 +109,14 @@ public class ResultadosService {
         validarPeticion(peticion);
         DatosPartido partido = partidos.bloquear(ligaId, partidoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Partido " + partidoId));
+        if (peticion.golesLocal().equals(peticion.golesVisitante())
+                && (peticion.penalesLocal() == null || peticion.penalesLocal().equals(peticion.penalesVisitante()))
+                && partidos.partidoDeLlave(partidoId)) {
+            // [PROPUESTA] DEC-298: sin ganador la llave no se decide; los penales empatados tampoco deciden.
+            throw ReglaNegocioException.noProcesable("RF-047", peticion.penalesLocal() == null
+                    ? "En la liguilla un empate se define por penales: captúralos en el resultado corregido."
+                    : "En la liguilla los penales deben dar un ganador: corrige los penales del resultado.");
+        }
         ResolucionDeCorreccion resolucion = resolucionValida(peticion.resolucionId(), partido);
         ResultadoDto anterior = partidos.resultadoVigente(partidoId)
                 .orElseThrow(() -> ReglaNegocioException.conflicto("RF-052",
@@ -118,6 +136,7 @@ public class ResultadosService {
                 UsuarioActual.idRequerido());
         auditoria.registrar(new EventoAuditoria(ligaId, MODULO, ACCION_AUDITORIA, "resultados", nuevo.toString(),
                 motivo, detalleAuditoria(partidoId, resolucion, anterior, peticion, porDefault)));
+        eventos.publishEvent(new ResultadoCorregido(ligaId, partidoId, nuevo));
         return conFolios(resultados.versiones(partidoId));
     }
 

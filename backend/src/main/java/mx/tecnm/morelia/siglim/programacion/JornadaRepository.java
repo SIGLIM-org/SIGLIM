@@ -25,7 +25,13 @@ import org.springframework.stereotype.Repository;
  * {@code UPDATE} condicionado al estado de origen; el trigger {@code tg_jornadas_publicacion}
  * valida la transición, fija {@code publicada_en} y deja el paso en {@code historial_publicacion}.
  *
- * <p>Refs: H-12.1, H-13.1, RF-033, RF-036, RF-040, RF-090, RF-121, DEC-25, ADR-0011
+ * <p><b>Llaves de la liguilla (B-25.2).</b> Este paquete (nivel 5, ADR-0006) no importa
+ * {@code competencias}: lee la llave con SQL, la bloquea con {@code FOR UPDATE} antes de ligarle un
+ * partido y guarda {@code partidos.llave_id}. El índice {@code ux_partidos_llave_activo} es la última
+ * garantía de un solo partido no cancelado por llave (DEC-296).
+ *
+ * <p>Refs: H-12.1, H-13.1, B-25.2, RF-033, RF-036, RF-040, RF-080, RF-090, RF-121, DEC-25, DEC-296, ADR-0006,
+ * ADR-0011
  */
 @Repository
 class JornadaRepository {
@@ -51,7 +57,7 @@ class JornadaRepository {
                    v.estado AS visitante_estado,
                    p.cancha_id, c.nombre AS cancha_nombre, c.activa AS cancha_activa,
                    p.inicio, p.fin_bloque, p.estado, p.motivo_localia,
-                   p.creado_en, p.actualizado_en
+                   p.creado_en, p.actualizado_en, p.llave_id
               FROM partidos p
               JOIN jornadas j ON j.id = p.jornada_id
               JOIN grupos g ON g.id = j.grupo_id
@@ -392,15 +398,27 @@ class JornadaRepository {
      */
     UUID insertarPartido(UUID jornadaId, UUID equipoLocalId, UUID equipoVisitanteId, UUID canchaId,
             OffsetDateTime inicio, String motivoLocalia, UUID creadoPor, boolean asignadoAutomaticamente) {
+        return insertarPartido(jornadaId, equipoLocalId, equipoVisitanteId, canchaId, inicio, motivoLocalia,
+                creadoPor, asignadoAutomaticamente, null);
+    }
+
+    /**
+     * Registra el partido con la llave de la liguilla que decide ({@code null} en la fase regular,
+     * B-25.2, DEC-296).
+     */
+    UUID insertarPartido(UUID jornadaId, UUID equipoLocalId, UUID equipoVisitanteId, UUID canchaId,
+            OffsetDateTime inicio, String motivoLocalia, UUID creadoPor, boolean asignadoAutomaticamente,
+            UUID llaveId) {
         return jdbc.sql("""
                         INSERT INTO partidos (jornada_id, equipo_local_id, equipo_visitante_id, cancha_id,
                                               inicio, fin_bloque, motivo_localia, creado_por,
-                                              asignado_automaticamente)
+                                              asignado_automaticamente, llave_id)
                         VALUES (:jornadaId, :local, :visitante, :cancha, :inicio, :inicio, :motivoLocalia,
-                                :creadoPor, :automatico)
+                                :creadoPor, :automatico, CAST(:llave AS uuid))
                         RETURNING id
                         """)
                 .param("automatico", asignadoAutomaticamente)
+                .param("llave", llaveId)
                 .param("jornadaId", jornadaId)
                 .param("local", equipoLocalId)
                 .param("visitante", equipoVisitanteId)
@@ -499,7 +517,55 @@ class JornadaRepository {
                 .update();
     }
 
+    // ── Llaves de la liguilla (B-25.2) ──────────────────────────────────────────────────────────
+
+    /**
+     * Llave de la liga y de la fase indicada, bloqueada hasta el fin de la transacción para que dos
+     * altas simultáneas no liguen dos partidos a la misma llave ni se crucen con el avance, que bloquea
+     * la misma fila (DEC-296, DEC-297). Vacío si no existe, es de otra liga o de otra fase.
+     */
+    Optional<LlaveDeJornada> bloquearLlave(UUID ligaId, UUID faseId, UUID llaveId) {
+        return jdbc.sql("""
+                        SELECT l.id, l.ronda, l.orden, l.equipo_a_id, l.equipo_b_id, l.ganador_id
+                          FROM llaves l
+                          JOIN fases f ON f.id = l.fase_id
+                          JOIN grupos g ON g.id = f.grupo_id
+                          JOIN categorias_temporada ct ON ct.id = g.categoria_temporada_id
+                          JOIN temporadas t ON t.id = ct.temporada_id
+                         WHERE l.id = :id AND l.fase_id = :faseId AND t.liga_id = :ligaId
+                         FOR UPDATE OF l
+                        """)
+                .param("id", llaveId)
+                .param("faseId", faseId)
+                .param("ligaId", ligaId)
+                .query((fila, numero) -> new LlaveDeJornada(
+                        fila.getObject("id", UUID.class),
+                        fila.getInt("ronda"),
+                        fila.getInt("orden"),
+                        fila.getObject("equipo_a_id", UUID.class),
+                        fila.getObject("equipo_b_id", UUID.class),
+                        fila.getObject("ganador_id", UUID.class)))
+                .optional();
+    }
+
+    /** {@code true} si la llave ya tiene un partido que no está {@code CANCELADO} (DEC-296). */
+    boolean llaveConPartidoActivo(UUID llaveId) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM partidos WHERE llave_id = :llave AND estado <> 'CANCELADO')
+                        """)
+                .param("llave", llaveId)
+                .query(Boolean.class)
+                .single();
+    }
+
     // ── Filas ───────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Llave de la liguilla con sus equipos: A es el mejor sembrado y juega de local (DEC-293);
+     * {@code ganadorId} lo llena el avance al aprobar la cédula (DEC-297).
+     */
+    record LlaveDeJornada(UUID id, int ronda, int orden, UUID equipoAId, UUID equipoBId, UUID ganadorId) {
+    }
 
     /**
      * Emparejamiento de la fecha de una jornada. {@code equipoVisitanteId == null} es un descanso
@@ -533,7 +599,8 @@ class JornadaRepository {
 
     /**
      * Fila de {@code partidos} con los nombres, los clubes y el estado de su jornada. Los estados de
-     * los equipos y de la cancha los usa la verificación de conflictos (H-12.3).
+     * los equipos y de la cancha los usa la verificación de conflictos (H-12.3). {@code llaveId} es la
+     * llave de la liguilla que decide el partido; nula en la fase regular (B-25.2).
      */
     record DatosPartido(UUID id, UUID jornadaId, UUID grupoId, EstadoJornada estadoJornada,
                         UUID equipoLocalId, String equipoLocalNombre, UUID clubLocalId,
@@ -541,7 +608,21 @@ class JornadaRepository {
                         UUID canchaId, String canchaNombre, OffsetDateTime inicio, OffsetDateTime finBloque,
                         EstadoPartido estado, String motivoLocalia, OffsetDateTime creadoEn,
                         OffsetDateTime actualizadoEn, String equipoLocalEstado,
-                        String equipoVisitanteEstado, boolean canchaActiva) {
+                        String equipoVisitanteEstado, boolean canchaActiva, UUID llaveId) {
+
+        /** Partido de la fase regular, sin llave. */
+        DatosPartido(UUID id, UUID jornadaId, UUID grupoId, EstadoJornada estadoJornada,
+                     UUID equipoLocalId, String equipoLocalNombre, UUID clubLocalId,
+                     UUID equipoVisitanteId, String equipoVisitanteNombre, UUID clubVisitanteId,
+                     UUID canchaId, String canchaNombre, OffsetDateTime inicio, OffsetDateTime finBloque,
+                     EstadoPartido estado, String motivoLocalia, OffsetDateTime creadoEn,
+                     OffsetDateTime actualizadoEn, String equipoLocalEstado,
+                     String equipoVisitanteEstado, boolean canchaActiva) {
+            this(id, jornadaId, grupoId, estadoJornada, equipoLocalId, equipoLocalNombre, clubLocalId,
+                    equipoVisitanteId, equipoVisitanteNombre, clubVisitanteId, canchaId, canchaNombre, inicio,
+                    finBloque, estado, motivoLocalia, creadoEn, actualizadoEn, equipoLocalEstado,
+                    equipoVisitanteEstado, canchaActiva, null);
+        }
     }
 
     private static DatosJornada aJornada(ResultSet fila, int numero) throws SQLException {
@@ -584,7 +665,8 @@ class JornadaRepository {
                 aZona(fila.getObject("actualizado_en", OffsetDateTime.class)),
                 fila.getString("local_estado"),
                 fila.getString("visitante_estado"),
-                fila.getBoolean("cancha_activa"));
+                fila.getBoolean("cancha_activa"),
+                fila.getObject("llave_id", UUID.class));
     }
 
     private static OffsetDateTime aZona(OffsetDateTime valor) {
