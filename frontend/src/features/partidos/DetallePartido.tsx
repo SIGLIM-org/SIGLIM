@@ -7,6 +7,7 @@ import {
   History,
   LayoutList,
   MapPin,
+  Scale,
   Trophy,
   type LucideIcon,
 } from 'lucide-react'
@@ -17,6 +18,7 @@ import { fechaEnZona, formatearDiaLargo, formatearHora } from '@/features/cancha
 import { usePartido } from '@/features/partidos/api'
 import { BarraAccionesPartido } from '@/features/partidos/BarraAccionesPartido'
 import { PestanaHistorialPartido } from '@/features/partidos/PestanaHistorialPartido'
+import { PestanaResultadoPartido } from '@/features/partidos/PestanaResultadoPartido'
 import { PestanaResumenPartido } from '@/features/partidos/PestanaResumenPartido'
 import {
   etiquetaEstadoJornada,
@@ -29,15 +31,18 @@ type Props = {
   partidoId: string
 }
 
-/** El resultado oficial tiene su pestaña en H-28.2. */
-type Pestana = 'resumen' | 'historial'
+type Pestana = 'resumen' | 'resultado' | 'historial'
 
 const PESTANAS: readonly { valor: Pestana; texto: string; icono: LucideIcon }[] = [
   { valor: 'resumen', texto: 'Resumen', icono: LayoutList },
+  { valor: 'resultado', texto: 'Resultado', icono: Scale },
   { valor: 'historial', texto: 'Historial', icono: History },
 ]
 
-/** Detalle del partido (F-25, UI-010, H-15.3): encabezado, acciones por estado y pestañas. */
+/**
+ * Detalle del partido (F-25, UI-010, H-15.3): encabezado, acciones por estado y pestañas. La pestaña
+ * «Resultado» muestra las versiones del resultado oficial y su corrección por resolución (H-28.2).
+ */
 export function DetallePartido({ partidoId }: Props) {
   const consulta = usePartido(partidoId)
   const [pestana, setPestana] = useState<Pestana>('resumen')
@@ -187,6 +192,8 @@ export function DetallePartido({ partidoId }: Props) {
         >
           {valor === 'resumen' ? (
             <PestanaResumenPartido partido={partido} />
+          ) : valor === 'resultado' ? (
+            <PestanaResultadoPartido partido={partido} activa={pestana === 'resultado'} />
           ) : (
             <PestanaHistorialPartido historial={partido.historial} />
           )}
