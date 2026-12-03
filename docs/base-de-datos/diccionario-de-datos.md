@@ -1,7 +1,7 @@
 # Diccionario de datos
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 2.21 · 1 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
+Versión 2.22 · 2 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 
 > [!NOTE]
 > Este diccionario describe la migración
@@ -38,6 +38,7 @@ Versión 2.21 · 1 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alinead
 | 2.19 | 1 de diciembre de 2026 | Migración `20261201090000_encolar_correos_aviso.sql` (B-32.1, DEC-267): función `SECURITY DEFINER` `encolar_correos_aviso(uuid[], varchar, text)`, ejecutable solo por `siglim_app`, que encola en `correos_salientes` el correo de los avisos creados en la misma transacción para perfiles activos con correo, aunque RLS no los muestre, sin devolver los correos (RNF-012). No cambia tablas, políticas ni datos. |
 | 2.20 | 1 de diciembre de 2026 | Migración `20261201150000_estadisticas_jugador.sql` (B-17.1, DEC-272, DEC-273): vista `v_estadisticas_jugador` con `security_invoker` (partidos, goles, autogoles y tarjetas por jugador y equipo desde las cédulas aprobadas; solo `siglim_app`) y vista pública `v_publica_estadisticas_jugador` (solo temporadas publicadas y jugadores con consentimiento no revocado de `DIFUSION`; nombre y primer apellido, sin identificadores). No cambia tablas, políticas ni datos. |
 | 2.21 | 1 de diciembre de 2026 | Migración `20261201170000_vistas_publicas_portal.sql` (B-26.1, DEC-276 a DEC-279): vistas públicas nuevas `v_publica_jornadas` (jornadas `PUBLICADO` con su primer y último día, de su fecha de programación y de sus partidos no cancelados) y `v_publica_descansos` (equipo que descansa en cada jornada publicada, del calendario vigente), sin `security_invoker`, `SELECT` para `siglim_publico` y `siglim_app`, sin `INSERT` ni `UPDATE`; `v_publica_sanciones` se redefine con `partidos_cumplidos`, `articulo_descripcion`, `equipo_id`, `equipo`, `categoria_id` y `categoria` al final (el equipo de un jugador, por su registro en la temporada) y `v_publica_equipos` con `club_id` al final, conservando sus privilegios. Sin CURP, folio ni monto (RNF-012). No cambia tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_portal.sql`. |
+| 2.22 | 2 de diciembre de 2026 | Migración `20261202160000_clasificados_liguilla.sql` (B-25.1, RF-077, DEC-290, DEC-292): tabla nueva `clasificados_fase` (M-10), un renglón por equipo clasificado a la liguilla con `siembra` (única por fase), `posicion_tabla` y `puntos` tal como estaba la tabla al generar, porque la tabla de posiciones no se guarda (RN-022). Llave primaria `(fase_id, equipo_id)`, `ck_clasificados_fase_posiciones` (siembra y posición > 0) e índice `ix_clasificados_fase_equipo`. RLS con `app_sin_restriccion`; `siglim_app` solo tiene `SELECT` e `INSERT` (se revoca el `UPDATE` de los privilegios por defecto): la clasificación no se edita ni se borra. No se agrega trigger `BEFORE TRUNCATE`: la inmutabilidad la da el privilegio, como en las demás tablas fuera de SCRUM-397. |
 
 ## 1. Propósito y alcance
 
@@ -102,7 +103,7 @@ entrega N y B del modelo conceptual del ERS (§4.4); las de entrega F no tienen 
 | M-07 Programación manual y automática | `emparejamientos`, `fechas_programacion`, `historial_publicacion`, `jornadas`, `partidos` |
 | M-08 Partidos, cédula y resultados | `alineaciones`, `cedula_estado_historial`, `cedulas`, `eventos_cedula`, `incidencia_involucrados`, `incidencias`, `partido_estado_historial`, `resultados`, `sorteos_desempate`, `tabla_historial` |
 | M-09 Disciplina | `articulos`, `expediente_estado_historial`, `expedientes`, `recursos`, `resoluciones`, `sanciones`, `tipos_incidencia` |
-| M-10 Competencias y fases finales | `fases`, `llaves`, `propuesta_movimiento_detalle`, `propuestas_movimiento` |
+| M-10 Competencias y fases finales | `clasificados_fase`, `fases`, `llaves`, `propuesta_movimiento_detalle`, `propuestas_movimiento` |
 | M-11 Portal público y publicación | `comunicados` |
 | M-13 Tesorería y cobros | `cobros`, `intentos_pago`, `pagos`, `tarifas` |
 | M-14 Notificaciones | `correos_salientes`, `notificaciones` |
@@ -181,6 +182,7 @@ erDiagram
     FASES |o--o{ JORNADAS : "fase_id"
     FECHAS_PROGRAMACION |o--o{ JORNADAS : "fecha_id"
     PARTIDOS |o--o| EMPAREJAMIENTOS : "partido_id"
+    FASES ||--o{ CLASIFICADOS_FASE : "fase_id"
     FASES ||--o{ LLAVES : "fase_id"
     LLAVES |o--o{ LLAVES : "siguiente_llave_id"
     JORNADAS ||--o{ PARTIDOS : "jornada_id"
@@ -1635,6 +1637,24 @@ Restricciones, índices y triggers:
 - `tipos_incidencia_liga_id_codigo_key`: `UNIQUE (liga_id, codigo)`
 
 ### 5.10 M-10 Competencias y fases finales
+
+#### `clasificados_fase`
+
+Equipos clasificados a la fase final con su siembra, tal como estaba la tabla oficial al generar la liguilla; no se edita (RF-077, DEC-290, DEC-292).
+
+| Columna | Tipo | Nulo | Predeterminado | Llave | Descripción |
+| --- | --- | --- | --- | --- | --- |
+| `fase_id` | uuid | No |  | PK; FK → fases.id | Fase final (liguilla) a la que clasificó el equipo. |
+| `equipo_id` | uuid | No |  | PK; FK → equipos.id | Equipo clasificado. |
+| `siembra` | smallint | No |  |  | Lugar de siembra en la llave (1 = mejor); es la posición en la tabla (único por fase; DEC-292). |
+| `posicion_tabla` | smallint | No |  |  | Posición del equipo en `calcular_tabla()` con la versión vigente de los parámetros al generar (RF-077). |
+| `puntos` | smallint | No |  |  | Puntos del equipo en la tabla al generar la liguilla (RF-077). |
+
+Restricciones, índices y triggers:
+
+- `ck_clasificados_fase_posiciones`: `CHECK (((siembra > 0) AND (posicion_tabla > 0)))`
+- `clasificados_fase_fase_id_siembra_key`: `UNIQUE (fase_id, siembra)`
+- Índice `ix_clasificados_fase_equipo`: `USING btree (equipo_id)`
 
 #### `fases`
 
