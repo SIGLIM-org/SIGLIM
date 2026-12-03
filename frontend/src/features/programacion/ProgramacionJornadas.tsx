@@ -1,4 +1,5 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import {
   CalendarDays,
   CalendarOff,
@@ -33,6 +34,8 @@ import {
 } from '@/features/programacion/api'
 import {
   etiquetaEstadoJornada,
+  etiquetaJornada,
+  jornadaEnOracion,
   varianteEstadoJornada,
 } from '@/features/programacion/etiquetas'
 import { rangoDePartidos } from '@/features/programacion/fechas'
@@ -71,7 +74,8 @@ function agruparPorPartido(
  * `POST /jornadas/{id}/verificacion`. El envío a aprobación (H-13.2, RF-121) queda deshabilitado
  * mientras haya conflictos y pide confirmación; si la Presidencia devuelve la jornada, sus
  * observaciones se muestran arriba de los partidos. Las advertencias de localía se aceptan con
- * motivo desde la fila y el motivo queda en el detalle (B-15.2, RF-120).
+ * motivo desde la fila y el motivo queda en el detalle (B-15.2, RF-120). Las jornadas de la liguilla se
+ * rotulan «Liguilla · Jornada N» y sus partidos se programan desde B-05, llave por llave (DEC-307).
  */
 type Props = {
   /** Selector «Por fecha / Por jornada» cuando la temporada tiene fechas del calendario (H-35.2). */
@@ -151,8 +155,18 @@ export function ProgramacionJornadas({ selectorVista }: Props = {}) {
     partidosVigentes > 0 &&
     verificacionLista &&
     conflictos.length === 0
+  // Las jornadas de la liguilla tienen su propia numeración: el número sugerido solo cuenta las regulares (DEC-307).
   const numeroSugerido =
-    listaJornadas.reduce((mayor, { numero }) => Math.max(mayor, numero), 0) + 1
+    listaJornadas
+      .filter(({ faseId }) => !faseId)
+      .reduce((mayor, { numero }) => Math.max(mayor, numero), 0) + 1
+  // En una jornada de la liguilla cada partido es de una llave y se programa desde B-05 (DEC-306, DEC-307).
+  const esDeLiguilla = Boolean(jornada?.faseId)
+  const rutaLiguilla = `/app/partidos/liguilla${
+    temporada && grupoId
+      ? `?${new URLSearchParams({ temporada: temporada.id, grupo: grupoId }).toString()}`
+      : ''
+  }`
 
   const cambiarGrupo = (siguiente: string) => {
     setGrupoElegido(siguiente)
@@ -220,10 +234,12 @@ export function ProgramacionJornadas({ selectorVista }: Props = {}) {
     setEnviando(true)
   }
 
-  const alEnviarJornada = (enviada: { numero: number }) => {
+  const alEnviarJornada = (enviada: { numero: number; faseId?: string }) => {
+    const nombre = jornadaEnOracion(enviada)
+
     setEnviando(false)
     setMensaje({
-      texto: `Jornada ${enviada.numero} enviada a aprobación. La Presidencia la revisará antes de publicarla.`,
+      texto: `${nombre.charAt(0).toUpperCase()}${nombre.slice(1)} enviada a aprobación. La Presidencia la revisará antes de publicarla.`,
       tono: 'exito',
     })
   }
@@ -361,9 +377,9 @@ export function ProgramacionJornadas({ selectorVista }: Props = {}) {
                     {jornadas.isPending ? 'Cargando jornadas…' : 'Sin jornadas'}
                   </option>
                 ) : (
-                  listaJornadas.map(({ id: jornada, numero, estadoPublicacion }) => (
-                    <option key={jornada} value={jornada}>
-                      Jornada {numero} · {etiquetaEstadoJornada[estadoPublicacion]}
+                  listaJornadas.map((opcion) => (
+                    <option key={opcion.id} value={opcion.id}>
+                      {etiquetaJornada(opcion)} · {etiquetaEstadoJornada[opcion.estadoPublicacion]}
                     </option>
                   ))
                 )}
@@ -421,7 +437,7 @@ export function ProgramacionJornadas({ selectorVista }: Props = {}) {
                       id={`${id}-jornada-titulo`}
                       className="text-headline-md text-text-main"
                     >
-                      Jornada {jornada.numero}
+                      {etiquetaJornada(jornada)}
                     </h2>
                     <Insignia variante={varianteEstadoJornada[jornada.estadoPublicacion]}>
                       {etiquetaEstadoJornada[jornada.estadoPublicacion]}
@@ -435,7 +451,7 @@ export function ProgramacionJornadas({ selectorVista }: Props = {}) {
                   </p>
                 </div>
 
-                {puedeEditarJornada && partidos.length > 0 && (
+                {puedeEditarJornada && !esDeLiguilla && partidos.length > 0 && (
                   <Button
                     icono={CalendarPlus}
                     onClick={() => {
@@ -459,6 +475,19 @@ export function ProgramacionJornadas({ selectorVista }: Props = {}) {
                     {jornada.estadoPublicacion === 'REVISION'
                       ? `Esta jornada está en revisión de la Presidencia${jornada.enviadaEn ? ` desde el ${formatearFechaHora(jornada.enviadaEn)}` : ''}. Podrás ajustar partidos si la devuelve a borrador.`
                       : `Esta jornada está publicada${jornada.publicadaEn ? ` desde el ${formatearFechaHora(jornada.publicadaEn)}` : ''} y ya aparece en el portal. Solo se ajustan partidos de una jornada en borrador.`}
+                  </span>
+                </p>
+              )}
+
+              {esDeLiguilla && (
+                <p className="flex items-start gap-2 rounded-lg border border-info/30 bg-info/10 p-3 text-body-md text-info-strong">
+                  <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+                  <span>
+                    Los partidos de la liguilla se programan desde la pantalla de la liguilla, llave por
+                    llave.{' '}
+                    <Link to={rutaLiguilla} className="font-medium underline underline-offset-4">
+                      Ir a la liguilla
+                    </Link>
                   </span>
                 </p>
               )}
@@ -508,25 +537,33 @@ export function ProgramacionJornadas({ selectorVista }: Props = {}) {
 
               <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_19rem] xl:items-start">
                 <div className="min-w-0">
-                  <ListaPartidos
-                    partidos={partidos}
-                    conflictosPorPartido={conflictosPorPartido}
-                    advertenciasPorPartido={advertenciasPorPartido}
-                    puedeEditar={puedeEditarJornada}
-                    onEditar={(partido) => {
-                      setMensaje(null)
-                      setPartidoEnEdicion(partido)
-                    }}
-                    onAceptarLocalia={(partido) => {
-                      setMensaje(null)
-                      aceptarLocalia.reset()
-                      setPartidoAceptando(partido)
-                    }}
-                    onNuevo={() => {
-                      setMensaje(null)
-                      setCreandoPartido(true)
-                    }}
-                  />
+                  {esDeLiguilla && partidos.length === 0 ? (
+                    <EstadoVacio
+                      icono={CalendarPlus}
+                      titulo="Sin partidos programados"
+                      descripcion="Esta jornada de la liguilla recibe sus partidos desde la pantalla de la liguilla."
+                    />
+                  ) : (
+                    <ListaPartidos
+                      partidos={partidos}
+                      conflictosPorPartido={conflictosPorPartido}
+                      advertenciasPorPartido={advertenciasPorPartido}
+                      puedeEditar={puedeEditarJornada}
+                      onEditar={(partido) => {
+                        setMensaje(null)
+                        setPartidoEnEdicion(partido)
+                      }}
+                      onAceptarLocalia={(partido) => {
+                        setMensaje(null)
+                        aceptarLocalia.reset()
+                        setPartidoAceptando(partido)
+                      }}
+                      onNuevo={() => {
+                        setMensaje(null)
+                        setCreandoPartido(true)
+                      }}
+                    />
+                  )}
                 </div>
 
                 <ResumenVerificacion

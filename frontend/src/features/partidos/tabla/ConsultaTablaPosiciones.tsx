@@ -1,5 +1,4 @@
 import { useId, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
 import { CircleCheck, Dices, History, ListOrdered, Trophy, Users } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { CampoSeleccion } from '@/components/ui/CampoSeleccion'
@@ -17,8 +16,8 @@ import { TablaHistorica } from '@/features/partidos/tabla/TablaHistorica'
 import type { EmpatePendiente, TablaPosiciones } from '@/features/partidos/tabla/tipos'
 import { formatearFechaHora } from '@/features/publicacion/fechas'
 import { ConPermiso } from '@/features/seguridad/ConPermiso'
-import { useCategoriasTemporada, useTemporadas } from '@/features/temporadas/api'
-import type { Temporada } from '@/features/temporadas/tipos'
+import { SelectorGrupoTemporada } from '@/features/temporadas/SelectorGrupoTemporada'
+import { useGrupoEnUrl } from '@/features/temporadas/useGrupoEnUrl'
 import { ApiError } from '@/lib/api/ApiError'
 import { reintentarConsulta } from '@/lib/api/errores'
 
@@ -35,10 +34,6 @@ const VISTAS = [
 ] as const
 
 type Vista = (typeof VISTAS)[number]['valor']
-/** La temporada activa o, si no hay, la más reciente de la lista. */
-function temporadaInicial(temporadas: readonly Temporada[]): string {
-  return (temporadas.find(({ estado }) => estado === 'ACTIVA') ?? temporadas[0])?.id ?? ''
-}
 
 function Encabezado() {
   return (
@@ -71,16 +66,8 @@ function Encabezado() {
  */
 export function ConsultaTablaPosiciones() {
   const id = useId()
-  const [url, setUrl] = useSearchParams()
-  const temporadas = useTemporadas(0, 100)
-  const listaTemporadas = temporadas.data?.contenido ?? []
-  const temporadaId = url.get('temporada') || temporadaInicial(listaTemporadas)
-  const categorias = useCategoriasTemporada(temporadaId)
-  const grupos = useMemo(
-    () => (categorias.data ?? []).flatMap((categoria) => categoria.grupos.map((grupo) => ({ ...grupo, categoria }))),
-    [categorias.data],
-  )
-  const grupoId = url.get('grupo') || grupos[0]?.id || ''
+  const seleccion = useGrupoEnUrl()
+  const { temporadas, listaTemporadas, categorias, grupos, grupoId } = seleccion
   const [vista, setVista] = useState<Vista>('equipos')
   const [jornadaId, setJornadaId] = useState('')
   /* Cada pestaña pide lo suyo: la tabla vigente solo se consulta en «Equipos» y las fotos en «Histórico». */
@@ -92,16 +79,6 @@ export function ConsultaTablaPosiciones() {
       ? jornadaId
       : (fotos.data.at(-1)?.jornada.id ?? '')
     : ''
-
-  const cambiarTemporada = (temporada: string) => {
-    setJornadaId('')
-    setUrl(new URLSearchParams({ temporada }))
-  }
-
-  const cambiarGrupo = (grupo: string) => {
-    setJornadaId('')
-    setUrl(new URLSearchParams({ temporada: temporadaId, grupo }))
-  }
 
   const verActual = () => setVista('equipos')
 
@@ -139,41 +116,7 @@ export function ConsultaTablaPosiciones() {
     <div className="flex flex-col gap-6">
       <Encabezado />
 
-      <section aria-label="Grupo" className="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:grid-cols-2">
-        <CampoSeleccion
-          id={`${id}-temporada`}
-          etiqueta="Temporada"
-          value={temporadaId}
-          onChange={(evento) => cambiarTemporada(evento.target.value)}
-        >
-          {listaTemporadas.map((temporada) => (
-            <option key={temporada.id} value={temporada.id}>
-              {temporada.nombre}
-              {temporada.estado === 'ACTIVA' ? ' (activa)' : ''}
-            </option>
-          ))}
-        </CampoSeleccion>
-        <CampoSeleccion
-          id={`${id}-grupo`}
-          etiqueta="Categoría y grupo"
-          value={grupoId}
-          disabled={categorias.isPending || grupos.length === 0}
-          error={categorias.isError ? 'No se pudieron cargar los grupos de la temporada.' : undefined}
-          onChange={(evento) => cambiarGrupo(evento.target.value)}
-        >
-          {categorias.isPending && <option value="">Cargando grupos…</option>}
-          {!categorias.isPending && grupos.length === 0 && <option value="">Sin grupos</option>}
-          {(categorias.data ?? []).map((categoria) => (
-            <optgroup key={categoria.id} label={categoria.categoria.nombre}>
-              {categoria.grupos.map((grupo) => (
-                <option key={grupo.id} value={grupo.id}>
-                  {categoria.categoria.nombre} · Grupo {grupo.nombre}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </CampoSeleccion>
-      </section>
+      <SelectorGrupoTemporada seleccion={seleccion} alCambiar={() => setJornadaId('')} />
 
       {!categorias.isPending && !categorias.isError && grupos.length === 0 && (
         <EstadoVacio
