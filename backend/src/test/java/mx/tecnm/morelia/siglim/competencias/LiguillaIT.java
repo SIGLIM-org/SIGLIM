@@ -209,7 +209,7 @@ class LiguillaIT extends BaseDatosPrueba {
     // ── Apoyo ───────────────────────────────────────────────────────────────────────────────────
 
     /** Cómo terminan los partidos de todos contra todos. */
-    private enum Desenlace {
+    enum Desenlace {
         /** El equipo de menor índice gana 1-0: puntos 3·(n−1), 3·(n−2)… sin empates. */
         ESCALONADO,
         /**
@@ -223,17 +223,17 @@ class LiguillaIT extends BaseDatosPrueba {
      * @param equipos           equipos en orden de lugar esperado
      * @param parametrosVigentes id de la versión 2 de los parámetros, la vigente
      */
-    private record Mundo(UUID grupo, List<UUID> equipos, UUID parametrosVigentes) {
+    record Mundo(UUID grupo, List<UUID> equipos, UUID parametrosVigentes) {
     }
 
     /**
      * Temporada {@code ACTIVA} (cierra la que estuviera activa en la liga: solo puede haber una) con dos versiones de parámetros (la 1 con 8 clasificados y la 2, vigente,
      * con {@code clasificados}), un grupo de {@code n} equipos de clubes distintos y todos contra todos
-     * {@code FINALIZADO} con resultado oficial vigente.
+     * {@code FINALIZADO} con resultado oficial vigente. También la usa {@code AvanceLiguillaIT} (B-25.2).
      *
      * @param conPendiente agrega un partido regular {@code PROGRAMADO} sin resultado
      */
-    private Mundo sembrar(int n, int clasificados, String formato, Desenlace desenlace, boolean conPendiente) {
+    static Mundo sembrar(int n, int clasificados, String formato, Desenlace desenlace, boolean conPendiente) {
         UUID temporada = UUID.randomUUID();
         UUID categoria = UUID.randomUUID();
         UUID ct = UUID.randomUUID();

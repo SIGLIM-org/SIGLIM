@@ -12,9 +12,10 @@ import mx.tecnm.morelia.siglim.temporadas.EstadoTemporada;
  * <p>Sin fase, {@code clasificados} y la ronda 1 de {@code llaves} (con {@code id} nulo) son la vista
  * previa con la tabla vigente, solo si hay al menos N equipos y ningún empate en las posiciones 1 a N;
  * si no, van vacías. {@code bloqueos} lista todas las condiciones de DEC-292 que no se cumplen. Con
- * fase, todo es lo guardado y {@code bloqueos} va vacío.
+ * fase, todo es lo guardado y {@code bloqueos} va vacío. Desde B-25.2 cada llave trae su partido activo y
+ * si se puede programar, y la fase trae campeón y subcampeón cuando concluye (DEC-299).
  *
- * <p>Refs: B-25.1, RF-076, RF-077, RF-078, DEC-28, DEC-291 a DEC-295
+ * <p>Refs: B-25.1, B-25.2, RF-076, RF-077, RF-078, RF-080, RF-081, DEC-28, DEC-291 a DEC-295, DEC-299
  *
  * @param parametros  sin fase, la versión vigente; con fase, la versión con la que se generó; {@code null}
  *                    si la temporada no tiene parámetros
@@ -47,7 +48,8 @@ public record LiguillaDto(ReferenciaDto grupo, TemporadaDto temporada, Referenci
     }
 
     /**
-     * Fase final guardada. {@code campeon} y {@code subcampeon} los registra B-25.2 (RF-081).
+     * Fase final guardada. {@code campeon} y {@code subcampeon} los registra el avance al aprobar la cédula
+     * de la final, que deja la fase {@code CONCLUIDA} (B-25.2, RF-081, DEC-297); nulos antes.
      *
      * @param configuradaPor quien la generó; {@code nombre} es nulo si la sesión no puede ver su perfil
      */
@@ -69,9 +71,27 @@ public record LiguillaDto(ReferenciaDto grupo, TemporadaDto temporada, Referenci
      *
      * @param id               nulo en la vista previa
      * @param siguienteLlaveId llave a la que avanza el ganador; nulo en la final y en la vista previa
+     * @param partido          el partido no cancelado de la llave, o nulo si no tiene (DEC-299)
+     * @param programable      {@code true} si tiene sus dos equipos, no tiene partido activo ni ganador:
+     *                         se puede registrar su partido con {@code llaveId} (DEC-296); {@code false}
+     *                         en la vista previa
      */
     public record LlaveDto(UUID id, int ronda, int orden, EquipoLlaveDto equipoA, EquipoLlaveDto equipoB,
-                           ReferenciaDto ganador, UUID siguienteLlaveId) {
+                           ReferenciaDto ganador, UUID siguienteLlaveId, PartidoLlaveDto partido,
+                           boolean programable) {
+    }
+
+    /**
+     * Partido de una llave con su resultado oficial vigente (DEC-299). Goles y penales son nulos si el
+     * partido todavía no tiene resultado oficial; los penales también si no hubo.
+     *
+     * @param inicio  fecha y hora de inicio, en la zona de negocio
+     * @param estado  estado del partido ({@code PROGRAMADO}, {@code EN_CURSO}, {@code FINALIZADO}…)
+     * @param oficial {@code true} si tiene resultado oficial vigente
+     */
+    public record PartidoLlaveDto(UUID id, UUID jornadaId, int jornadaNumero, OffsetDateTime inicio,
+                                  ReferenciaDto cancha, String estado, Integer golesLocal, Integer golesVisitante,
+                                  Integer penalesLocal, Integer penalesVisitante, boolean oficial) {
     }
 
     /** Equipo de una llave con su siembra. */

@@ -3,6 +3,7 @@ package mx.tecnm.morelia.siglim.programacion;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -245,7 +246,7 @@ class JornadaServiceTest {
                 new VerificacionJornadaDto.Aviso(segundo, "VAL-003", "Equipo ocupado."));
         assertThat(resultado.advertencias()).as("sin advertencias de localía").isEmpty();
         verify(autorizacion).exigir(EDITAR, ObjetivoAutorizacion.deLiga());
-        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any());
+        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
         verify(jornadas, never()).actualizarPartido(any(), any(), any(), any(), any(), any());
         verifyNoInteractions(auditoria);
     }
@@ -312,7 +313,7 @@ class JornadaServiceTest {
             assertThatThrownBy(() -> servicio.registrarPartido(JORNADA, peticionPartido(LOCAL)))
                     .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.CONFLICT, "RF-090"));
         }
-        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any());
+        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
         verifyNoInteractions(auditoria);
     }
 
@@ -326,7 +327,7 @@ class JornadaServiceTest {
         assertThatThrownBy(() -> servicio.registrarPartido(JORNADA, peticionPartido(LOCAL)))
                 .isInstanceOfSatisfying(ReglaNegocioException.class,
                         error(HttpStatus.UNPROCESSABLE_CONTENT, "RF-033"));
-        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any());
+        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
         verifyNoInteractions(auditoria);
     }
 
@@ -338,7 +339,7 @@ class JornadaServiceTest {
         given(jornadas.buscarEquipo(LIGA, LOCAL)).willReturn(Optional.of(equipo(LOCAL, "Halcones", GRUPO)));
         given(jornadas.buscarEquipo(LIGA, VISITANTE)).willReturn(Optional.of(equipo(VISITANTE, "Toros", GRUPO)));
         given(jornadas.bloquearCancha(LIGA, CANCHA)).willReturn(Optional.of(cancha(true)));
-        given(jornadas.insertarPartido(JORNADA, LOCAL, VISITANTE, CANCHA, INICIO, null, PERFIL)).willReturn(PARTIDO);
+        given(jornadas.insertarPartido(JORNADA, LOCAL, VISITANTE, CANCHA, INICIO, null, PERFIL, false, null)).willReturn(PARTIDO);
         given(jornadas.buscarPartido(LIGA, PARTIDO))
                 .willReturn(Optional.of(partido(EstadoPartido.PROGRAMADO, EstadoJornada.BORRADOR, INICIO)));
 
@@ -384,7 +385,7 @@ class JornadaServiceTest {
                     .satisfies(error -> assertThat(((ReglaNegocioException) error).propiedades())
                             .containsEntry("aceptable", true).containsKey("advertencias"));
         }
-        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any());
+        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
         verifyNoInteractions(auditoria);
     }
 
@@ -392,7 +393,7 @@ class JornadaServiceTest {
     @DisplayName("RF-120: con motivo de localía el partido se guarda con él y la aceptación se audita")
     void localiaConMotivo() {
         partidoConCanchaAjena();
-        given(jornadas.insertarPartido(JORNADA, LOCAL, VISITANTE, CANCHA, INICIO, MOTIVO_LOCALIA, PERFIL))
+        given(jornadas.insertarPartido(JORNADA, LOCAL, VISITANTE, CANCHA, INICIO, MOTIVO_LOCALIA, PERFIL, false, null))
                 .willReturn(PARTIDO);
         given(jornadas.buscarPartido(LIGA, PARTIDO))
                 .willReturn(Optional.of(partido(EstadoPartido.PROGRAMADO, EstadoJornada.BORRADOR, INICIO)));
@@ -400,7 +401,7 @@ class JornadaServiceTest {
         servicio.registrarPartido(JORNADA,
                 new CrearPartidoRequest(LOCAL, VISITANTE, CANCHA, INICIO, "  " + MOTIVO_LOCALIA + " "));
 
-        verify(jornadas).insertarPartido(JORNADA, LOCAL, VISITANTE, CANCHA, INICIO, MOTIVO_LOCALIA, PERFIL);
+        verify(jornadas).insertarPartido(JORNADA, LOCAL, VISITANTE, CANCHA, INICIO, MOTIVO_LOCALIA, PERFIL, false, null);
         ArgumentCaptor<EventoAuditoria> eventos = ArgumentCaptor.forClass(EventoAuditoria.class);
         verify(auditoria, org.mockito.Mockito.times(2)).registrar(eventos.capture());
         EventoAuditoria aceptacion = eventos.getAllValues().get(1);
@@ -414,7 +415,7 @@ class JornadaServiceTest {
     void sinAdvertenciaIgnoraMotivo() {
         partidoConCanchaAjena();
         given(localia.evaluar(eq(GRUPO), eq(JORNADA), any(), eq(CANCHA))).willReturn(List.of());
-        given(jornadas.insertarPartido(JORNADA, LOCAL, VISITANTE, CANCHA, INICIO, null, PERFIL)).willReturn(PARTIDO);
+        given(jornadas.insertarPartido(JORNADA, LOCAL, VISITANTE, CANCHA, INICIO, null, PERFIL, false, null)).willReturn(PARTIDO);
         given(jornadas.buscarPartido(LIGA, PARTIDO))
                 .willReturn(Optional.of(partido(EstadoPartido.PROGRAMADO, EstadoJornada.BORRADOR, INICIO)));
 
@@ -537,7 +538,7 @@ class JornadaServiceTest {
         assertThatThrownBy(() -> servicio.registrarPartido(JORNADA, peticionPartido(CANCHA)))
                 .isInstanceOfSatisfying(ReglaNegocioException.class,
                         error(HttpStatus.UNPROCESSABLE_CONTENT, "REFERENCIA_INVALIDA"));
-        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any());
+        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
         verifyNoInteractions(validador, auditoria);
     }
 
@@ -555,7 +556,7 @@ class JornadaServiceTest {
 
         assertThatThrownBy(() -> servicio.registrarPartido(JORNADA, peticionPartido(CANCHA)))
                 .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.CONFLICT, "VAL-004"));
-        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any());
+        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
         verifyNoInteractions(auditoria);
     }
 
@@ -988,5 +989,158 @@ class JornadaServiceTest {
 
     private static CrearPartidoRequest peticionPartido(UUID local, UUID visitante, UUID canchaId) {
         return new CrearPartidoRequest(local, visitante, canchaId, INICIO);
+    }
+
+    // ── Partidos de la liguilla (B-25.2, RF-080, DEC-296) ───────────────────────────────────────
+
+    private static final UUID FASE = UUID.fromString("abababab-abab-4bab-8bab-abababababab");
+    private static final UUID LLAVE = UUID.fromString("cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd");
+
+    private static DatosJornada jornadaDeFase() {
+        return new DatosJornada(JORNADA, GRUPO, FASE, 1, EstadoJornada.BORRADOR, null, null, null, null, null, null,
+                null, CREADO_EN, CREADO_EN);
+    }
+
+    private static CrearPartidoRequest peticionDeLlave(UUID local, UUID visitante, UUID llave) {
+        return new CrearPartidoRequest(local, visitante, CANCHA, INICIO, null, null, llave);
+    }
+
+    private static JornadaRepository.LlaveDeJornada llave(UUID equipoA, UUID equipoB, UUID ganador) {
+        return new JornadaRepository.LlaveDeJornada(LLAVE, 1, 1, equipoA, equipoB, ganador);
+    }
+
+    private static DatosPartido partidoDeLlave() {
+        return new DatosPartido(PARTIDO, JORNADA, GRUPO, EstadoJornada.BORRADOR, LOCAL, "Halcones",
+                UUID.randomUUID(), VISITANTE, "Toros", UUID.randomUUID(), CANCHA, "Morelos 2",
+                INICIO, INICIO.plusHours(2), EstadoPartido.PROGRAMADO, null, CREADO_EN, CREADO_EN,
+                "ACTIVO", "ACTIVO", true, LLAVE);
+    }
+
+    private void altaEnJornada(DatosJornada jornada) {
+        given(jornadas.buscarJornadaParaActualizar(LIGA, JORNADA)).willReturn(Optional.of(jornada));
+        given(jornadas.buscarEquipo(LIGA, LOCAL)).willReturn(Optional.of(equipo(LOCAL, "Halcones", GRUPO)));
+        given(jornadas.buscarEquipo(LIGA, VISITANTE)).willReturn(Optional.of(equipo(VISITANTE, "Toros", GRUPO)));
+        given(jornadas.bloquearCancha(LIGA, CANCHA)).willReturn(Optional.of(cancha(true)));
+    }
+
+    @Test
+    @DisplayName("RF-080: en una jornada de fase el partido sin llave responde 422 RF-080 y no escribe")
+    void partidoDeFaseSinLlave() {
+        altaEnJornada(jornadaDeFase());
+
+        assertThatThrownBy(() -> servicio.registrarPartido(JORNADA, peticionDeLlave(LOCAL, VISITANTE, null)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.UNPROCESSABLE_CONTENT, "RF-080"))
+                .hasMessageContaining("elígela");
+        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
+        verifyNoInteractions(validador);
+    }
+
+    @Test
+    @DisplayName("RF-080: una jornada de la fase regular no acepta llaveId (422 REFERENCIA_INVALIDA)")
+    void partidoRegularConLlave() {
+        altaEnJornada(jornada(EstadoJornada.BORRADOR));
+
+        assertThatThrownBy(() -> servicio.registrarPartido(JORNADA, peticionDeLlave(LOCAL, VISITANTE, LLAVE)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class,
+                        error(HttpStatus.UNPROCESSABLE_CONTENT, "REFERENCIA_INVALIDA"));
+        verify(jornadas, never()).bloquearLlave(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("RF-080: una llave de otra fase o de otra liga responde 422 REFERENCIA_INVALIDA")
+    void partidoConLlaveAjena() {
+        altaEnJornada(jornadaDeFase());
+        given(jornadas.bloquearLlave(LIGA, FASE, LLAVE)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio.registrarPartido(JORNADA, peticionDeLlave(LOCAL, VISITANTE, LLAVE)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class,
+                        error(HttpStatus.UNPROCESSABLE_CONTENT, "REFERENCIA_INVALIDA"));
+    }
+
+    @Test
+    @DisplayName("RF-080: la llave sin sus dos equipos o con ganador responde 409 RF-080")
+    void partidoConLlaveIncompletaODecidida() {
+        altaEnJornada(jornadaDeFase());
+        given(jornadas.bloquearLlave(LIGA, FASE, LLAVE)).willReturn(Optional.of(llave(LOCAL, null, null)));
+
+        assertThatThrownBy(() -> servicio.registrarPartido(JORNADA, peticionDeLlave(LOCAL, VISITANTE, LLAVE)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.CONFLICT, "RF-080"))
+                .hasMessageContaining("dos equipos");
+
+        given(jornadas.bloquearLlave(LIGA, FASE, LLAVE)).willReturn(Optional.of(llave(LOCAL, VISITANTE, LOCAL)));
+
+        assertThatThrownBy(() -> servicio.registrarPartido(JORNADA, peticionDeLlave(LOCAL, VISITANTE, LLAVE)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.CONFLICT, "RF-080"))
+                .hasMessageContaining("ganador");
+        verify(jornadas, never()).insertarPartido(any(), any(), any(), any(), any(), any(), any(), anyBoolean(), any());
+    }
+
+    @Test
+    @DisplayName("RF-080: el local debe ser el equipo A y el visitante el B (422 RF-080)")
+    void partidoConLocaliaInvertida() {
+        altaEnJornada(jornadaDeFase());
+        given(jornadas.bloquearLlave(LIGA, FASE, LLAVE)).willReturn(Optional.of(llave(VISITANTE, LOCAL, null)));
+
+        assertThatThrownBy(() -> servicio.registrarPartido(JORNADA, peticionDeLlave(LOCAL, VISITANTE, LLAVE)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class,
+                        error(HttpStatus.UNPROCESSABLE_CONTENT, "RF-080"));
+    }
+
+    @Test
+    @DisplayName("DEC-296: la llave con un partido no cancelado responde 409 DUPLICADO")
+    void partidoConLlaveYaProgramada() {
+        altaEnJornada(jornadaDeFase());
+        given(jornadas.bloquearLlave(LIGA, FASE, LLAVE)).willReturn(Optional.of(llave(LOCAL, VISITANTE, null)));
+        given(jornadas.llaveConPartidoActivo(LLAVE)).willReturn(true);
+
+        assertThatThrownBy(() -> servicio.registrarPartido(JORNADA, peticionDeLlave(LOCAL, VISITANTE, LLAVE)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.CONFLICT, "DUPLICADO"));
+        verifyNoInteractions(validador);
+    }
+
+    @Test
+    @DisplayName("DEC-296: el partido de llave guarda llave_id, valida conflictos sin localía y audita la llave")
+    void registrarPartidoDeLlave() {
+        altaEnJornada(jornadaDeFase());
+        given(jornadas.bloquearLlave(LIGA, FASE, LLAVE)).willReturn(Optional.of(llave(LOCAL, VISITANTE, null)));
+        given(jornadas.insertarPartido(JORNADA, LOCAL, VISITANTE, CANCHA, INICIO, null, PERFIL, false, LLAVE))
+                .willReturn(PARTIDO);
+        given(jornadas.buscarPartido(LIGA, PARTIDO)).willReturn(Optional.of(partidoDeLlave()));
+
+        PartidoDto creado = servicio.registrarPartido(JORNADA, peticionDeLlave(LOCAL, VISITANTE, LLAVE));
+
+        assertThat(creado.llaveId()).isEqualTo(LLAVE);
+        verify(validador).validar(eq(GRUPO), any(), any(), any(), eq(cancha(true)), eq(INICIO));
+        verifyNoInteractions(localia);
+        assertThat(eventoAuditado().detalle()).containsEntry("llaveId", LLAVE.toString());
+    }
+
+    @Test
+    @DisplayName("RF-080: el ajuste no cambia los equipos de un partido de llave (422 RF-080)")
+    void ajusteDeLlaveNoCambiaEquipos() {
+        UUID otro = UUID.fromString("99999999-9999-4999-8999-999999999999");
+        given(jornadas.buscarPartidoParaActualizar(LIGA, PARTIDO)).willReturn(Optional.of(partidoDeLlave()));
+
+        assertThatThrownBy(() -> servicio.actualizarPartido(PARTIDO,
+                new ActualizarPartidoRequest(null, otro, null, null, MOTIVO)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class,
+                        error(HttpStatus.UNPROCESSABLE_CONTENT, "RF-080"));
+        verify(jornadas, never()).actualizarPartido(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("RF-040: el partido de llave ajusta cancha e inicio sin evaluar la localía")
+    void ajusteDeLlaveCambiaInicio() {
+        given(jornadas.buscarPartidoParaActualizar(LIGA, PARTIDO)).willReturn(Optional.of(partidoDeLlave()));
+        given(jornadas.buscarEquipo(LIGA, LOCAL)).willReturn(Optional.of(equipo(LOCAL, "Halcones", GRUPO)));
+        given(jornadas.buscarEquipo(LIGA, VISITANTE)).willReturn(Optional.of(equipo(VISITANTE, "Toros", GRUPO)));
+        given(jornadas.bloquearCancha(LIGA, CANCHA)).willReturn(Optional.of(cancha(true)));
+        given(jornadas.buscarPartido(LIGA, PARTIDO)).willReturn(Optional.of(partidoDeLlave()));
+
+        servicio.actualizarPartido(PARTIDO, new ActualizarPartidoRequest(LOCAL, VISITANTE, null, INICIO.plusDays(1),
+                MOTIVO));
+
+        verify(jornadas).actualizarPartido(PARTIDO, LOCAL, VISITANTE, CANCHA, INICIO.plusDays(1), null);
+        verifyNoInteractions(localia);
     }
 }

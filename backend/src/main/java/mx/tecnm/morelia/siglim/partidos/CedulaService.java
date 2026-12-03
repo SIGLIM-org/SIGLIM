@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import mx.tecnm.morelia.siglim.auditoria.AuditoriaService;
@@ -89,7 +90,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       {@code partidos.cedula:APROBAR_VENCIDA} ({@code LIGA}) aprueba la Comisión solo con el plazo
  *       vencido ({@code 409 RF-124}); con {@code APROBAR} sin ser el central, {@code 409 RF-123}; sin
  *       ninguno, {@code 403 VAL-015} <b>[PROPUESTA]</b> → partido {@code EN_CURSO}
- *       ({@code 409 RF-127}).</li>
+ *       ({@code 409 RF-127}) → en un partido de llave de la liguilla, un empate sin penales
+ *       {@code 422 RF-047} (B-25.2, DEC-297): sin ganador la llave no avanza.</li>
  *   <li><b>Plazo vencido efectivo (DEC-224).</b> {@code plazo_vencido OR (estado = 'PENDIENTE_VALIDACION' AND plazo_vence_en <= now())}. Al
  *       aprobar la Comisión con el plazo efectivamente vencido, el servicio marca
  *       {@code plazo_vencido} en la misma transacción y no publica {@link
@@ -98,7 +100,8 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li><b>Oficialización atómica (RF-048, RF-125, RNF-004, DEC-226).</b> En una transacción: cédula
  *       {@code APROBADA} → partido {@code EN_CURSO → FINALIZADO} con motivo fijo → resultado oficial con
  *       {@code origen = 'CEDULA'} (el único {@code INSERT} en {@code resultados} del backend, VAL-009) →
- *       auditoría → evento {@link CedulaAprobada}. Si un paso falla, nada se guarda.</li>
+ *       auditoría → evento {@link CedulaAprobada}. Si un paso falla, nada se guarda. El avance de la
+ *       liguilla ({@code competencias}, B-25.2) escucha el evento en la misma transacción.</li>
  *   <li><b>Devolución y reapertura (RF-123, DEC-225).</b> Devuelve solo el central vigente con
  *       {@code APROBAR}, con observaciones de 10 a 1000 caracteres ({@code 400 RF-123})
  *       <b>[PROPUESTA]</b>; la Comisión no devuelve. Reabre {@code partidos.cedula:CAPTURAR}
@@ -115,10 +118,10 @@ import org.springframework.transaction.annotation.Transactional;
  *       jugadores ni textos libres: las observaciones de la devolución van al historial de la cédula.</li>
  * </ul>
  *
- * <p>Refs: H-16.1, H-16.2, H-17.1, H-17.2, RF-019, RF-020, RF-025, RF-026, RF-046, RF-047, RF-048, RF-093, RF-110,
+ * <p>Refs: H-16.1, H-16.2, H-17.1, H-17.2, B-25.2, RF-019, RF-020, RF-025, RF-026, RF-046, RF-047, RF-048, RF-093, RF-110,
  * RF-122, RF-123, RF-124, RF-125, RF-126, RF-127, RF-142, RN-021, RNF-004, VAL-002, VAL-009, VAL-018, VAL-020,
  * VAL-021, VAL-024, DEC-12, DEC-19, DEC-24, DEC-28, DEC-164, DEC-165, DEC-166, DEC-170, DEC-171, DEC-221,
- * DEC-222, DEC-223, DEC-224, DEC-225, DEC-226, DEC-227, DEC-228, DEC-231
+ * DEC-222, DEC-223, DEC-224, DEC-225, DEC-226, DEC-227, DEC-228, DEC-231, DEC-297
  */
 @Service
 public class CedulaService {
@@ -617,7 +620,8 @@ public class CedulaService {
      * ({@code 409 RF-123}) → quien capturó
      * ({@code 403 VAL-021}) → camino de DEC-223 (árbitro central; Comisión con plazo vencido o
      * {@code 409 RF-124}; {@code APROBAR} sin ser el central {@code 409 RF-123}; sin permiso
-     * {@code 403 VAL-015}) → partido {@code EN_CURSO} ({@code 409 RF-127}).
+     * {@code 403 VAL-015}) → partido {@code EN_CURSO} ({@code 409 RF-127}) → partido de llave de la
+     * liguilla con empate y sin penales ({@code 422 RF-047}, DEC-297).
      */
     @Transactional
     public CedulaDto aprobar(UUID cedulaId) {
@@ -656,6 +660,15 @@ public class CedulaService {
         if (partido.estado() != EstadoPartido.EN_CURSO) {
             throw ReglaNegocioException.conflicto("RF-127", "La cédula se aprueba con el partido en curso; este partido está "
                     + estadoLegible(partido.estado()) + ".");
+        }
+        if (Objects.equals(cedula.golesLocal(), cedula.golesVisitante())
+                && (cedula.penalesLocal() == null || cedula.penalesLocal().equals(cedula.penalesVisitante()))
+                && cedulas.partidoDeLlave(cedula.partidoId())) {
+            // [PROPUESTA] DEC-297: sin ganador la llave no avanza; los penales empatados tampoco deciden.
+            throw ReglaNegocioException.noProcesable("RF-047", cedula.penalesLocal() == null
+                    ? "En la liguilla un empate se define por penales: captúralos antes de aprobar la cédula."
+                    : "En la liguilla los penales deben dar un ganador: corrige los penales antes de aprobar la "
+                            + "cédula.");
         }
         String motivo = porComision ? MOTIVO_COMISION : MOTIVO_ARBITRO;
         // El motivo va antes de los cambios: lo guardan los historiales de la cédula y del partido (RN-021).

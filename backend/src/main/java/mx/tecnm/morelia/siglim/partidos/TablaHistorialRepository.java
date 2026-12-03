@@ -16,7 +16,11 @@ import org.springframework.stereotype.Repository;
  * se bloquea con {@code FOR UPDATE} para que dos aprobaciones simultáneas de los últimos partidos no
  * generen dos fotos ni se pierdan la una a la otra.
  *
- * <p>Refs: B-16.1, B-16.2, RF-051, RN-022, ADR-0006
+ * <p>Solo las jornadas de la fase regular ({@code fase_id IS NULL}) tienen foto: la liguilla no cambia la
+ * tabla de posiciones (DEC-300), así que cerrar una de sus jornadas no guarda nada y el historial no la
+ * lista.
+ *
+ * <p>Refs: B-16.1, B-16.2, B-25.2, RF-051, RN-022, DEC-300, ADR-0006
  */
 @Repository
 class TablaHistorialRepository {
@@ -39,8 +43,9 @@ class TablaHistorialRepository {
     }
 
     /**
-     * Jornada del partido, bloqueada, para que el cierre de dos partidos simultáneos se procese uno
-     * después del otro. Vacío si el partido no es de la liga.
+     * Jornada de la fase regular del partido, bloqueada, para que el cierre de dos partidos simultáneos
+     * se procese uno después del otro. Vacío si el partido no es de la liga o si su jornada es de una
+     * fase final (DEC-300): la liguilla no genera foto.
      */
     Optional<JornadaEnLiga> bloquearJornadaDePartido(UUID ligaId, UUID partidoId) {
         return jdbc.sql("""
@@ -50,7 +55,7 @@ class TablaHistorialRepository {
                           JOIN grupos g ON g.id = j.grupo_id
                           JOIN categorias_temporada ct ON ct.id = g.categoria_temporada_id
                           JOIN temporadas t ON t.id = ct.temporada_id
-                         WHERE p.id = :partido AND t.liga_id = :liga
+                         WHERE p.id = :partido AND t.liga_id = :liga AND j.fase_id IS NULL
                          FOR UPDATE OF j
                         """)
                 .param("partido", partidoId)
@@ -95,14 +100,15 @@ class TablaHistorialRepository {
 
     /**
      * Fotos guardadas del grupo, por número de jornada, para que F-29 ofrezca las jornadas cerradas
-     * (B-16.2). Solo devuelve las que ya tienen foto.
+     * (B-16.2). Solo devuelve las que ya tienen foto y son de la fase regular (DEC-300): el número de una
+     * jornada de liguilla se repetiría con el de la fase regular.
      */
     List<Resumen> listar(UUID grupoId) {
         return jdbc.sql("""
                         SELECT j.id AS jornada_id, j.numero AS jornada_numero, h.generada_en
                           FROM tabla_historial h
                           JOIN jornadas j ON j.id = h.jornada_id
-                         WHERE h.grupo_id = :grupo
+                         WHERE h.grupo_id = :grupo AND j.fase_id IS NULL
                          ORDER BY j.numero
                         """)
                 .param("grupo", grupoId)

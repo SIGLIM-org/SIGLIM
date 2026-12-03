@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.51 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.52 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -100,6 +100,7 @@ Versión 5.51 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.49 | 2 de diciembre de 2026 | B-20.1: §6.9 completa la lista de castigados y la publicación de sanciones (RF-066, RF-068, DEC-288). `GET /sanciones` agrega los filtros `publicada`, `categoriaId` y `clubId` (sobre el contexto de la sanción) y los campos `publicadaEn`, `contexto { equipo, club, categoria }` (regla de `v_publica_sanciones`, DEC-278) y `acciones` (`PUBLICAR`), que también llegan en las sanciones del detalle del expediente. `POST /sanciones/{id}/publicacion` sin cuerpo (`disciplina.sancion:PUBLICAR` sobre la liga): `403 VAL-015` → `404` → no `VIGENTE` `409 RF-068` → ya publicada `409 RF-068`; publica y autoriza en un paso (`publicable` y `publicada_en`), responde `200` con la sanción y audita `PUBLICAR_SANCION`. §8: las sanciones llegan a `/publico/sanciones` por ese endpoint. |
 | 5.50 | 2 de diciembre de 2026 | H-28.1: §6.8 agrega `POST /partidos/{id}/resultados` (corrección del resultado oficial por resolución, `disciplina.expediente:RESOLVER` sobre la liga; cuerpo `{ resolucionId, golesLocal, golesVisitante, penalesLocal, penalesVisitante, porDefault, motivo }`; orden de errores `403 VAL-015` → `400 VALIDACION`/`400 RN-021` → `422 RF-047` → `404` → `403 VAL-010` → `409 RF-052`; `201` con las versiones y `Location`; auditoría `CORREGIR_RESULTADO`) y detalla `GET /partidos/{id}/resultados` (versiones de la más reciente a la más antigua, con `origen`, `cedulaId`, `resolucion { id, folio }`, `motivo`, `registradoEn` y `registradoPor`). Reemplaza la frase «no existe un endpoint para escribir un resultado oficial» (DEC-290). |
 | 5.51 | 2 de diciembre de 2026 | B-25.1: §6.10 «Liguilla» reemplaza la fila genérica de fases y llaves (RF-076 a RF-078, DEC-28, DEC-291 a DEC-295): `GET /grupos/{id}/liguilla` (`partidos.partido:CONSULTAR` con el ámbito de la tabla; con fase, lo guardado; sin fase, vista previa de clasificados y ronda 1 y `bloqueos` con todas las condiciones que faltan) y `POST /grupos/{id}/liguilla` sin cuerpo (`competencias.fase:EDITAR` sobre la liga): clasifica los N primeros de `calcular_tabla()` con siembra = posición, crea la fase `EN_JUEGO` con la versión vigente de parámetros, `clasificados_fase` y todas las llaves con el orden clásico de siembra (A = mejor sembrado = local), audita `GENERAR_LIGUILLA` y responde `201`; orden de errores `403 VAL-015` → `404` → `409 RF-076` ya existe → `409 RF-077` temporada no activa → `409 RF-100` sin parámetros → `409 RF-076` formato no soportado → `409 RF-077` fase regular sin terminar (`pendientes`) → `409 RF-077` equipos insuficientes → `409 VAL-011` empate en el corte (`empatesPendientes`). La fila de ascensos y descensos no cambia. |
+| 5.52 | 2 de diciembre de 2026 | B-25.2: §6.7 agrega `llaveId` al alta de partido (DEC-296: misma fase que la jornada, llave con sus dos equipos y sin ganador, local = A, un partido no cancelado por llave con `ux_partidos_llave_activo`, sin advertencia de localía; el `PATCH` no cambia los equipos de un partido de llave, `422 RF-080`) y `llaveId` en el partido. §6.8: aprobar la cédula o corregir el resultado de un partido de llave empatado sin penales que den ganador responde `422 RF-047` (DEC-297, DEC-298); la corrección publica `ResultadoCorregido`; las fotos de la tabla y su historial son solo de la fase regular (DEC-300). §6.10: el `GET` de la liguilla trae `partido` y `programable` por llave y `campeon`/`subcampeon` (DEC-299); el avance al aprobar la cédula, la final y la corrección después de avanzar (`409 RF-080`), con las auditorías `AVANZAR_LLAVE`, `CONCLUIR_FASE` y `CORREGIR_AVANCE` (DEC-297, DEC-298). Todo **[PROPUESTA]**. |
 
 ## Índice
 
@@ -2439,6 +2440,29 @@ localía no escribe; si la advertencia sigue, guarda el motivo y audita `ACEPTAR
 verificación devuelve las advertencias de todos los partidos no cancelados en
 `advertencias` con `codigo: "VAL-027"`; si el partido ya tiene motivo, el mensaje lo indica.
 
+**Partidos de la liguilla (B-25.2, RF-080, DEC-296) [PROPUESTA].** En una jornada de una fase final
+(`faseId` no nulo, §6.10) cada partido es de una llave: `POST /jornadas/{id}/partidos` acepta
+`llaveId` opcional y el partido lo devuelve en `llaveId` (se omite en la fase regular). Después de las
+reglas de la jornada y de `emparejamientoId`, y antes de los conflictos duros, en este orden:
+
+| Caso | Respuesta |
+| --- | --- |
+| Jornada de fase final sin `llaveId` | `422 RF-080` («En la liguilla cada partido es de una llave: elígela.») |
+| Jornada de la fase regular con `llaveId` | `422 REFERENCIA_INVALIDA` |
+| La llave no existe, es de otra liga o de otra fase que la jornada | `422 REFERENCIA_INVALIDA` |
+| La llave todavía no tiene sus dos equipos | `409 RF-080` |
+| La llave ya tiene ganador | `409 RF-080` |
+| El local no es el equipo A o el visitante no es el B (el A es el mejor sembrado, DEC-293) | `422 RF-080` |
+| La llave ya tiene un partido no cancelado | `409 DUPLICADO` |
+
+La llave se bloquea (`FOR UPDATE`) mientras se valida, y el índice único parcial
+`ux_partidos_llave_activo` es la última garantía (una carrera también responde `409 DUPLICADO`). Un
+partido cancelado no cuenta: la llave se puede volver a programar. Un partido de llave **no lleva
+advertencias de localía** (local = A por regla), ni en el alta, ni en el ajuste, ni en la
+verificación. `REGISTRAR_PARTIDO` incluye `llaveId` en su detalle. El `PATCH` de un partido de llave
+solo ajusta la cancha o el inicio: si trae un `equipoLocalId` o `equipoVisitanteId` distinto de los
+guardados, responde `422 RF-080` antes de validar lo demás.
+
 **Aprobación y publicación (H-13.1).** El detalle y las respuestas de las dos acciones traen, además,
 `enviadaPor`, `enviadaEn`, `aprobadaPor`, `aprobadaEn`, `publicadaEn` y `observaciones` (los vacíos
 se omiten). El trigger `tg_jornadas_publicacion` valida la misma máquina de estados y registra cada
@@ -3001,7 +3025,10 @@ aprobaciones simultáneas no crean dos resultados; la segunda ve la cédula `APR
    - con `partidos.cedula:APROBAR` pero sin ser el central vigente (un asistente u otro árbitro):
      `409 RF-123` («Solo el árbitro central designado aprueba la cédula.»);
    - sin ninguno de los dos permisos: ya respondió `403 VAL-015` en el paso 2;
-6. el partido ya no está `EN_CURSO` (por ejemplo, `SUSPENDIDO`): `409 RF-127` y nada se guarda.
+6. el partido ya no está `EN_CURSO` (por ejemplo, `SUSPENDIDO`): `409 RF-127` y nada se guarda;
+7. el partido es de una llave de la liguilla y el marcador es un empate sin penales, o con penales
+   empatados: `422 RF-047` («En la liguilla un empate se define por penales: captúralos antes de aprobar
+   la cédula.») **[PROPUESTA]** (DEC-297). La llave necesita un ganador para avanzar.
 
 Oficialización atómica (RF-125, RNF-004, DEC-226), en una transacción y en este orden: cédula
 `APROBADA` (`aprobadaPor`, `aprobadaEn`, `aprobadaPorComision`) → partido `EN_CURSO → FINALIZADO` →
@@ -3067,8 +3094,8 @@ historial de la cédula, no a la auditoría.
 
 **Evento de dominio `CedulaAprobada(ligaId, cedulaId, partidoId, resultadoId, porComision)`.** Se
 publica dentro de la transacción, después de la auditoría. Lo escuchan
-`disciplina.AperturaExpedientes` (H-27.1, §6.9) y `TablaHistorialService` (B-16.1, §6.8), en la misma
-transacción. La tabla vigente (H-18) se calcula en cada consulta (RN-022); el histórico guarda una foto
+`disciplina.AperturaExpedientes` (H-27.1, §6.9), `TablaHistorialService` (B-16.1, §6.8) y
+`competencias.AvanceLiguillaService` (B-25.2, §6.10), en la misma transacción. La tabla vigente (H-18) se calcula en cada consulta (RN-022); el histórico guarda una foto
 por jornada cerrada. H-17.1 no agrega tipos de aviso: el de cédula devuelta
 que lista RF-142 sigue pendiente, como indica §6.14 (avisar al capturista queda anotado como mejora).
 
@@ -3095,10 +3122,13 @@ errores:
    solo penal; `400 RN-021` si el motivo no tiene de 10 a 500 caracteres.
 3. `422 RF-047` si hay penales y el marcador corregido no es un empate.
 4. `404 NO_ENCONTRADO` si el partido no existe o es de otra liga.
-5. `403 VAL-010` si falta `resolucionId`, la resolución no existe en la liga, su expediente es de
+5. `422 RF-047` si el partido es de una llave de la liguilla y el marcador corregido es un empate sin
+   penales, o con penales empatados (DEC-298) **[PROPUESTA]**. Va después del `404` porque necesita el
+   partido; quien llega aquí ya tiene el permiso sobre toda la liga, así que no revela nada.
+6. `403 VAL-010` si falta `resolucionId`, la resolución no existe en la liga, su expediente es de
    otra temporada que el partido o se dictó sin sanción (con `resolucionId` en el cuerpo del error).
    Una misma resolución puede corregir varios partidos de su temporada (DEC-24, DEC-32).
-6. `409 RF-052` si el partido todavía no tiene resultado oficial, o si la corrección es idéntica a la
+7. `409 RF-052` si el partido todavía no tiene resultado oficial, o si la corrección es idéntica a la
    versión vigente (goles, penales y `porDefault`, con `versionVigente`) **[PROPUESTA]**.
 
 Inserta la versión con `origen = RESOLUCION`; `tg_resultados_version` le da el número siguiente, la
@@ -3109,6 +3139,11 @@ mismo arreglo que el `GET` y `Location: /api/v1/partidos/{id}/resultados` (la ve
 nueva, con el motivo y `{ partidoId, resolucionId, folio, versionAnterior, marcadorAnterior,
 marcadorNuevo, porDefaultAnterior, porDefault }`. El portal muestra la versión vigente y
 `corregido: true` (§8).
+
+Después de auditar publica el evento **`ResultadoCorregido(ligaId, partidoId, resultadoId)`** dentro de
+la transacción (B-25.2). Lo escucha `competencias.AvanceLiguillaService` (§6.10): si el partido es de una
+llave y el ganador cambia, recalcula el avance; si la siguiente ronda ya tiene partido, responde
+`409 RF-080` y **toda la corrección se revierte** (DEC-298).
 
 #### Tabla de posiciones interna y sorteo (H-18.1, RF-049, RF-050, RF-053, RF-055, VAL-011, DEC-27)
 
@@ -3219,7 +3254,8 @@ Orden de errores:
 
 **`GET /grupos/{id}/tabla/historial`** (B-16.2) usa el mismo permiso y ámbito que la tabla vigente y
 responde `Cache-Control: no-store`. Devuelve un arreglo **sin paginar**, por número de jornada, solo
-con las jornadas que ya tienen foto; sirve para que F-29 ofrezca la jornada que se quiere consultar.
+con las jornadas de la fase regular que ya tienen foto (una jornada de liguilla no guarda foto ni
+aparece aquí: la tabla solo cuenta la fase regular, DEC-300); sirve para que F-29 ofrezca la jornada que se quiere consultar.
 Un grupo inexistente, de otra liga o fuera de ámbito responde `404` (VAL-024), igual que la tabla.
 
 ```json
@@ -3395,9 +3431,9 @@ con `{ expedienteId }`, nunca la URL, el bucket, la clave ni el SHA-256. Todas l
 
 La liguilla de un grupo se **genera en un solo paso** (DEC-291): el sistema clasifica a los N primeros
 de la tabla oficial y crea la fase con **todas** sus llaves. La fase nace `EN_JUEGO` con la versión
-vigente de los parámetros y no se regenera ni se borra. Los partidos de cada llave, el avance y el
-campeón son de B-25.2: aquí `llaves.ganador_id`, `fases.campeon_id` y `partidos.llave_id` quedan
-vacíos. Las respuestas llevan `Cache-Control: no-store`, como la tabla.
+vigente de los parámetros y no se regenera ni se borra. Los partidos de cada llave se programan con
+`llaveId` en las jornadas de la fase (§6.7, DEC-296) y la llave avanza sola con el resultado oficial
+(B-25.2, abajo). Las respuestas llevan `Cache-Control: no-store`, como la tabla.
 
 **`GET /grupos/{id}/liguilla`** (`partidos.partido:CONSULTAR` con el ámbito de la tabla de posiciones,
 §6.8; DEC-295). Un grupo inexistente, de otra liga o fuera de ámbito responde `404 NO_ENCONTRADO`.
@@ -3411,7 +3447,8 @@ vacíos. Las respuestas llevan `Cache-Control: no-store`, como la tabla.
   "fase": {
     "id": "…", "estado": "EN_JUEGO", "parametrosVersion": 3,
     "configuradaPor": { "id": "…", "nombre": "Programador de la liga" },
-    "creadaEn": "2031-11-30T10:00:00-06:00", "campeon": null, "subcampeon": null
+    "creadaEn": "2031-11-30T10:00:00-06:00",
+    "campeon": { "id": "…", "nombre": "Alfa" }, "subcampeon": { "id": "…", "nombre": "Beta" }
   },
   "clasificados": [
     { "siembra": 1, "posicionTabla": 1, "equipo": { "id": "…", "nombre": "Alfa" }, "puntos": 40 }
@@ -3421,7 +3458,12 @@ vacíos. Las respuestas llevan `Cache-Control: no-store`, como la tabla.
     { "id": "…", "ronda": 1, "orden": 1,
       "equipoA": { "id": "…", "nombre": "Alfa", "siembra": 1 },
       "equipoB": { "id": "…", "nombre": "Theta", "siembra": 8 },
-      "ganador": null, "siguienteLlaveId": "…" }
+      "ganador": null, "siguienteLlaveId": "…",
+      "partido": { "id": "…", "jornadaId": "…", "jornadaNumero": 1, "inicio": "2031-12-06T10:00:00-06:00",
+                   "cancha": { "id": "…", "nombre": "Unidad Deportiva 1" }, "estado": "FINALIZADO",
+                   "golesLocal": 1, "golesVisitante": 1, "penalesLocal": 4, "penalesVisitante": 3,
+                   "oficial": true },
+      "programable": false }
   ],
   "bloqueos": []
 }
@@ -3440,6 +3482,12 @@ vacíos. Las respuestas llevan `Cache-Control: no-store`, como la tabla.
   mensaje en español para el Programador, sin códigos internos. Sin parámetros no se evalúan los
   equipos ni los empates, porque N no se conoce.
 - `rondas` = log2(N) (8 → 3: cuartos, semifinal y final); `0` sin parámetros.
+- **Partido y avance (DEC-299) [PROPUESTA].** `partido` es el partido no cancelado de la llave (`null` si
+  no tiene): goles y penales son los del resultado oficial vigente y `oficial: true` si lo hay; si no,
+  van `null` y `oficial: false`. `programable` es `true` si la llave tiene sus dos equipos, no tiene
+  partido no cancelado ni ganador (lo que exige el alta de §6.7). `fase.campeon` y `fase.subcampeon`
+  (`{ id, nombre }`) se llenan al aprobar la final. Los partidos de todas las llaves se leen en una sola
+  consulta. En la vista previa, `partido` es `null` y `programable` es `false`.
 - `parametros.esDemo` rotula «No oficial» los valores de demostración (DEC-65, DEC-72).
 
 **Clasificación y llave (DEC-293).** Clasifican los N primeros (`clasificados_liguilla`) de
@@ -3473,6 +3521,30 @@ enlazar `siguiente_llave_id`; solo la ronda 1 lleva equipos). Audita `GENERAR_LI
 | Fase regular sin terminar: algún partido de las jornadas sin fase del grupo, no `CANCELADO`, que no está `FINALIZADO` con resultado oficial vigente; o ningún partido regular | `409 RF-077` con `pendientes` |
 | La tabla tiene menos equipos que `clasificados_liguilla` | `409 RF-077` |
 | Dos o más equipos comparten una posición de 1 a N (se resuelve con `POST /grupos/{id}/sorteos`) | `409 VAL-011` con `empatesPendientes` (`[{ posicion, equipos }]`, los que tocan el corte) |
+
+#### Avance de la liguilla (B-25.2, RF-079 a RF-081, DEC-297, DEC-298, DEC-300)
+
+No hay endpoint propio: el avance lo hace `competencias.AvanceLiguillaService`, oyente síncrono de
+`CedulaAprobada` y `ResultadoCorregido` (§6.8) en la **misma transacción** (ADR-0006); si falla, la
+aprobación o la corrección se revierte. Un partido sin llave se ignora. Bloquea la fase y después las
+llaves (`FOR UPDATE`). Todo **[PROPUESTA]**.
+
+- **Ganador (RF-079, DEC-28).** El de más goles del resultado vigente; con empate, el de más penales.
+  La cédula y la corrección ya rechazaron un empate sin penales que den ganador (`422 RF-047`).
+- **Avance (RF-080, DEC-297).** Llena `llaves.ganador_id` y lleva al ganador a la llave siguiente: si
+  está vacía, queda **provisionalmente en A**; con el segundo ganador, A es el de **siembra menor**
+  (`clasificados_fase`) y juega de local (DEC-293). Audita `AVANZAR_LLAVE` en `M-10` sobre `llaves`, sin
+  motivo, con `{ faseId, ronda, orden, partidoId, ganadorId, porPenales, siguienteLlaveId }`.
+- **Final (RF-081).** Además fija `fases.campeon_id` (el ganador) y `subcampeon_id` (el otro) y deja la
+  fase `CONCLUIDA`; audita `CONCLUIR_FASE` sobre `fases` con `{ grupoId, campeonId, subcampeonId }`.
+- **Corrección por resolución (DEC-298).** Con la versión vigente se recalcula el ganador; si no cambia,
+  nada pasa. Si cambia: en la final se intercambian campeón y subcampeón; si la llave siguiente ya tiene
+  un partido no cancelado (o ganador), `409 RF-080` («La siguiente ronda ya tiene partido: cancélalo
+  antes de corregir este resultado.») y la corrección se revierte; si no, cambia el ganador y reemplaza
+  al equipo en la llave siguiente, que se vuelve a ordenar por siembra. Audita `CORREGIR_AVANCE` sobre
+  `llaves` con `{ faseId, partidoId, ganadorAnteriorId, ganadorNuevoId, siguienteLlaveId }`.
+- **Tabla (DEC-300).** La liguilla no cuenta en la tabla (`calcular_tabla()` solo usa jornadas sin fase)
+  ni guarda fotos por jornada (§6.8).
 
 ### 6.11 M-11 Publicación (interna)
 

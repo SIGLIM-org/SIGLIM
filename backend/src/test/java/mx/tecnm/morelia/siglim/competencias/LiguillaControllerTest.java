@@ -69,7 +69,7 @@ class LiguillaControllerTest {
                     OffsetDateTime.parse("2031-11-30T10:00:00-06:00"), null, null),
             List.of(new ClasificadoDto(1, 1, ALFA, 12), new ClasificadoDto(2, 2, BETA, 10)), 1,
             List.of(new LlaveDto(FINAL, 1, 1, new EquipoLlaveDto(ALFA.id(), "Alfa", 1),
-                    new EquipoLlaveDto(BETA.id(), "Beta", 2), null, null)),
+                    new EquipoLlaveDto(BETA.id(), "Beta", 2), null, null, null, true)),
             List.of());
 
     private static final LiguillaDto VISTA_PREVIA = new LiguillaDto(new ReferenciaDto(GRUPO, "A"),
@@ -78,7 +78,7 @@ class LiguillaControllerTest {
             new ParametrosLiguillaDto(3, true, 2, "PARTIDO_UNICO", true), null,
             List.of(new ClasificadoDto(1, 1, ALFA, 12), new ClasificadoDto(2, 2, BETA, 10)), 1,
             List.of(new LlaveDto(null, 1, 1, new EquipoLlaveDto(ALFA.id(), "Alfa", 1),
-                    new EquipoLlaveDto(BETA.id(), "Beta", 2), null, null)),
+                    new EquipoLlaveDto(BETA.id(), "Beta", 2), null, null, null, false)),
             List.of(new BloqueoDto("RF-077", "Falta 1 partido de la fase regular por jugarse.")));
 
     @Autowired

@@ -94,6 +94,18 @@ class CedulaRepository {
                 .optional();
     }
 
+    /**
+     * Si el partido es de una llave de la liguilla ({@code partidos.llave_id}, B-25.2): ahí un empate se
+     * define por penales (DEC-297).
+     */
+    boolean partidoDeLlave(UUID partidoId) {
+        return jdbc.sql("SELECT llave_id IS NOT NULL FROM partidos WHERE id = :partido")
+                .param("partido", partidoId)
+                .query(Boolean.class)
+                .optional()
+                .orElse(false);
+    }
+
     /** Si el partido existe en la liga, aunque no se bloquee. */
     boolean existePartido(UUID ligaId, UUID partidoId) {
         return jdbc.sql("SELECT count(*)" + PARTIDO_DE_LA_LIGA + " WHERE p.id = :partido AND t.liga_id = :liga")

@@ -27,8 +27,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * guarda la tabla completa; la consulta por jornada devuelve la foto, responde {@code 409 RF-051}
  * mientras la jornada sigue abierta y respeta el ámbito de club. La foto queda congelada aunque
  * después cambie el resultado oficial, mientras la tabla vigente se sigue calculando (RN-022).
+ * Una jornada de liguilla no guarda foto ni aparece en el historial (DEC-300).
  *
- * <p>Refs: B-16.1, RF-051, RF-052, RF-093, RN-022, VAL-024
+ * <p>Refs: B-16.1, B-25.2, RF-051, RF-052, RF-093, RN-022, VAL-024, DEC-300
  */
 class TablaHistorialIT extends BaseDatosPrueba {
 
@@ -194,6 +195,42 @@ class TablaHistorialIT extends BaseDatosPrueba {
                 .isEqualTo(1);
         iniciarSesion(perfilConRol("PRESIDENTE"));
         assertThat(servicio.consultar(m.jornadaAbierta()).tabla().filas()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("DEC-300: cerrar una jornada de liguilla no guarda foto y no aparece en el historial")
+    void liguillaSinFoto() {
+        Mundo m = sembrar();
+        iniciarSesion(perfilConRol("PRESIDENTE"));
+        publicarCierre(m.partidoFinalizado());
+        UUID jornadaLiguilla = UUID.randomUUID();
+        UUID partidoLiguilla = UUID.randomUUID();
+        psql("-c", """
+                SET session_replication_role = replica;
+                INSERT INTO siglim.fases (grupo_id, parametros_id, estado)
+                SELECT '%1$s', p.id, 'EN_JUEGO'
+                  FROM siglim.grupos g
+                  JOIN siglim.categorias_temporada ct ON ct.id = g.categoria_temporada_id
+                  JOIN siglim.parametros_temporada p ON p.temporada_id = ct.temporada_id
+                 WHERE g.id = '%1$s';
+                INSERT INTO siglim.jornadas (id, grupo_id, fase_id, numero)
+                SELECT '%2$s', '%1$s', f.id, 1 FROM siglim.fases f WHERE f.grupo_id = '%1$s';
+                INSERT INTO siglim.partidos (id, jornada_id, equipo_local_id, equipo_visitante_id, cancha_id, inicio,
+                                             fin_bloque, estado)
+                SELECT '%3$s', '%2$s', equipo_local_id, equipo_visitante_id, cancha_id,
+                       inicio + interval '30 days', fin_bloque + interval '30 days', 'FINALIZADO'
+                  FROM siglim.partidos WHERE id = '%4$s';
+                INSERT INTO siglim.resultados (partido_id, version, goles_local, goles_visitante, origen, resolucion_id,
+                                               motivo)
+                VALUES ('%3$s', 1, 1, 0, 'RESOLUCION', '%5$s', 'prueba de liguilla');
+                SET session_replication_role = origin;
+                """.formatted(m.grupo(), jornadaLiguilla, partidoLiguilla, m.partidoFinalizado(), UUID.randomUUID()));
+
+        publicarCierre(partidoLiguilla);
+
+        assertThat(cuentaFotos(jornadaLiguilla)).isZero();
+        assertThat(servicio.listar(m.grupo())).extracting(resumen -> resumen.jornada().id())
+                .containsExactly(m.jornadaCerrada());
     }
 
     private record Mundo(UUID grupo, UUID jornadaCerrada, UUID jornadaAbierta, UUID partidoFinalizado,

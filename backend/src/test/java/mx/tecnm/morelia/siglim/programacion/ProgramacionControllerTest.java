@@ -66,7 +66,7 @@ class ProgramacionControllerTest {
     private static final PartidoDto PARTIDO_DTO = new PartidoDto(PARTIDO, JORNADA,
             new ReferenciaDto(LOCAL, "Halcones"), new ReferenciaDto(VISITANTE, "Toros"),
             new ReferenciaDto(CANCHA, "Morelos 2"), INICIO, INICIO.plusHours(2),
-            EstadoPartido.PROGRAMADO, null, INICIO.minusDays(1), INICIO.minusDays(1));
+            EstadoPartido.PROGRAMADO, null, INICIO.minusDays(1), INICIO.minusDays(1), null);
     private static final JornadaDto JORNADA_DTO = new JornadaDto(JORNADA, GRUPO, null, 3,
             EstadoJornada.BORRADOR, List.of(PARTIDO_DTO), null, null, null, null, null, null,
             INICIO.minusDays(1), INICIO.minusDays(1));
