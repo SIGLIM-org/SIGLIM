@@ -44,3 +44,38 @@ export type TransicionPartidoPeticion = {
   inicio?: string
   canchaId?: string
 }
+
+/** De dónde viene una versión del resultado oficial (RF-048, RF-052). */
+export type OrigenResultado = 'CEDULA' | 'RESOLUCION'
+
+/** Una versión de `GET /partidos/{id}/resultados` (RF-052, RN-024); solo una es vigente. */
+export type VersionResultado = {
+  id: string
+  version: number
+  vigente: boolean
+  golesLocal: number
+  golesVisitante: number
+  penalesLocal: number | null
+  penalesVisitante: number | null
+  porDefault: boolean
+  origen: OrigenResultado
+  /** La cédula aprobada si `origen = CEDULA`. */
+  cedulaId: string | null
+  /** La resolución si `origen = RESOLUCION`; `folio` es `null` si la sesión no ve el expediente. */
+  resolucion: { id: string; folio: string | null } | null
+  motivo: string
+  registradoEn: string
+  /** `null` si la versión la registró el sistema. */
+  registradoPor: { id: string; nombre: string | null } | null
+}
+
+/** Cuerpo de `POST /partidos/{id}/resultados` (RF-052, VAL-010, DEC-290). */
+export type CorregirResultadoPeticion = {
+  resolucionId: string
+  golesLocal: number
+  golesVisitante: number
+  penalesLocal?: number
+  penalesVisitante?: number
+  porDefault: boolean
+  motivo: string
+}
