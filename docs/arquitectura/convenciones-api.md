@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.49 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.50 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -98,6 +98,7 @@ Versión 5.49 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.47 | 1 de diciembre de 2026 | B-26.1: §8 con el contrato de los cuatro endpoints `B` del portal (DEC-276 a DEC-279): `GET /publico/calendario?grupoId=` (obligatorio; toda la temporada del grupo por jornada `PUBLICADO`, partidos sin `CANCELADO` con su resultado oficial y los descansos con `descanso: true`; `404` si el grupo no es de una temporada publicada); `GET /publico/comunicados?pagina=&tamano=` (envoltura de paginación, `tamano` 10 por defecto y hasta 50 **[PROPUESTA]**, `resumen` de hasta 200 caracteres sin partir palabras) y `GET /publico/comunicados/{id}` (`404` si no está publicado); `GET /publico/sanciones?categoriaId=&equipoId=` (vigentes y publicadas, con equipo, categoría, partidos cumplidos y artículo; nunca CURP, folio ni monto); `GET /publico/equipos?categoriaId=&grupoId=` (de la temporada vigente o del grupo pedido, sin `BAJA` **[PROPUESTA]**, con su club). La tabla de §8 deja de anunciar `vigente` en sanciones y `q` en equipos. Vistas nuevas `v_publica_jornadas` y `v_publica_descansos`; `v_publica_sanciones` y `v_publica_equipos` con columnas nuevas (diccionario 2.21). |
 | 5.48 | 2 de diciembre de 2026 | B-16.2: §6.8 agrega `GET /grupos/{id}/tabla/historial` (`partidos.partido:CONSULTAR`, mismo ámbito que la tabla vigente, `Cache-Control: no-store`), arreglo sin paginar por número de jornada con `{ jornada: { id, numero }, generadaEn }` de las jornadas que ya tienen foto, para que F-29 permita elegir la jornada y muestre la tabla guardada separada de la vigente. `404` si el grupo no existe, es de otra liga o queda fuera de ámbito (VAL-024). |
 | 5.49 | 2 de diciembre de 2026 | B-20.1: §6.9 completa la lista de castigados y la publicación de sanciones (RF-066, RF-068, DEC-288). `GET /sanciones` agrega los filtros `publicada`, `categoriaId` y `clubId` (sobre el contexto de la sanción) y los campos `publicadaEn`, `contexto { equipo, club, categoria }` (regla de `v_publica_sanciones`, DEC-278) y `acciones` (`PUBLICAR`), que también llegan en las sanciones del detalle del expediente. `POST /sanciones/{id}/publicacion` sin cuerpo (`disciplina.sancion:PUBLICAR` sobre la liga): `403 VAL-015` → `404` → no `VIGENTE` `409 RF-068` → ya publicada `409 RF-068`; publica y autoriza en un paso (`publicable` y `publicada_en`), responde `200` con la sanción y audita `PUBLICAR_SANCION`. §8: las sanciones llegan a `/publico/sanciones` por ese endpoint. |
+| 5.50 | 2 de diciembre de 2026 | B-25.1: §6.10 «Liguilla» reemplaza la fila genérica de fases y llaves (RF-076 a RF-078, DEC-28, DEC-290 a DEC-294): `GET /grupos/{id}/liguilla` (`partidos.partido:CONSULTAR` con el ámbito de la tabla; con fase, lo guardado; sin fase, vista previa de clasificados y ronda 1 y `bloqueos` con todas las condiciones que faltan) y `POST /grupos/{id}/liguilla` sin cuerpo (`competencias.fase:EDITAR` sobre la liga): clasifica los N primeros de `calcular_tabla()` con siembra = posición, crea la fase `EN_JUEGO` con la versión vigente de parámetros, `clasificados_fase` y todas las llaves con el orden clásico de siembra (A = mejor sembrado = local), audita `GENERAR_LIGUILLA` y responde `201`; orden de errores `403 VAL-015` → `404` → `409 RF-076` ya existe → `409 RF-077` temporada no activa → `409 RF-100` sin parámetros → `409 RF-076` formato no soportado → `409 RF-077` fase regular sin terminar (`pendientes`) → `409 RF-077` equipos insuficientes → `409 VAL-011` empate en el corte (`empatesPendientes`). La fila de ascensos y descensos no cambia. |
 
 ## Índice
 
@@ -3347,8 +3348,90 @@ con `{ expedienteId }`, nunca la URL, el bucket, la clave ni el SHA-256. Todas l
 
 | Método y ruta | Propósito | Permiso | RF |
 | --- | --- | --- | --- |
-| `GET /fases` · `POST /fases` · `POST /fases/{id}/llaves` | Liguilla y llaves | `competencias.fase:EDITAR` | RF-076 a RF-081 |
 | `POST /temporadas/{id}/propuestas-movimiento` · `POST /propuestas-movimiento/{id}/resolucion` | Ascensos y descensos | `competencias.propuesta:APROBAR` | RF-069 a RF-075 |
+
+#### Liguilla (B-25.1, RF-076 a RF-078, DEC-28, DEC-290 a DEC-294)
+
+La liguilla de un grupo se **genera en un solo paso** (DEC-290): el sistema clasifica a los N primeros
+de la tabla oficial y crea la fase con **todas** sus llaves. La fase nace `EN_JUEGO` con la versión
+vigente de los parámetros y no se regenera ni se borra. Los partidos de cada llave, el avance y el
+campeón son de B-25.2: aquí `llaves.ganador_id`, `fases.campeon_id` y `partidos.llave_id` quedan
+vacíos. Las respuestas llevan `Cache-Control: no-store`, como la tabla.
+
+**`GET /grupos/{id}/liguilla`** (`partidos.partido:CONSULTAR` con el ámbito de la tabla de posiciones,
+§6.8; DEC-294). Un grupo inexistente, de otra liga o fuera de ámbito responde `404 NO_ENCONTRADO`.
+
+```json
+{
+  "grupo": { "id": "…", "nombre": "A" },
+  "temporada": { "id": "…", "nombre": "Temporada 2031", "estado": "ACTIVA" },
+  "categoria": { "id": "…", "nombre": "Libre Primera" },
+  "parametros": { "version": 3, "esDemo": true, "clasificados": 8, "formato": "PARTIDO_UNICO", "empatePorPenales": true },
+  "fase": {
+    "id": "…", "estado": "EN_JUEGO", "parametrosVersion": 3,
+    "configuradaPor": { "id": "…", "nombre": "Programador de la liga" },
+    "creadaEn": "2031-11-30T10:00:00-06:00", "campeon": null, "subcampeon": null
+  },
+  "clasificados": [
+    { "siembra": 1, "posicionTabla": 1, "equipo": { "id": "…", "nombre": "Alfa" }, "puntos": 40 }
+  ],
+  "rondas": 3,
+  "llaves": [
+    { "id": "…", "ronda": 1, "orden": 1,
+      "equipoA": { "id": "…", "nombre": "Alfa", "siembra": 1 },
+      "equipoB": { "id": "…", "nombre": "Theta", "siembra": 8 },
+      "ganador": null, "siguienteLlaveId": "…" }
+  ],
+  "bloqueos": []
+}
+```
+
+- **Con fase**, todo es lo guardado: `clasificados` sale de `clasificados_fase` en orden de siembra,
+  `llaves` trae todas las rondas por `ronda` y `orden` (la final con `siguienteLlaveId: null`) y
+  `parametros` es la versión con que se generó (la de `fase.parametrosVersion`), no la vigente.
+  `bloqueos` va vacío. `configuradaPor.nombre` es `null` si la sesión no puede ver ese perfil.
+- **Sin fase**, `fase` es `null`, `parametros` es la versión vigente (`null` si la temporada no tiene) y
+  hay una **vista previa** con la tabla vigente: `clasificados` 1 a N con `siembra = posicionTabla` y
+  solo la ronda 1 de `llaves`, con `id` y `siguienteLlaveId` en `null`. La vista previa va vacía si la
+  tabla tiene menos de N equipos o hay un empate en las posiciones 1 a N.
+- `bloqueos` (sin fase): **todas** las condiciones de DEC-291 que no se cumplen, en el orden en que
+  las valida el `POST`, cada una `{ codigo, mensaje }` con el mismo `codigo` con que respondería y un
+  mensaje en español para el Programador, sin códigos internos. Sin parámetros no se evalúan los
+  equipos ni los empates, porque N no se conoce.
+- `rondas` = log2(N) (8 → 3: cuartos, semifinal y final); `0` sin parámetros.
+- `parametros.esDemo` rotula «No oficial» los valores de demostración (DEC-65, DEC-72).
+
+**Clasificación y llave (DEC-292).** Clasifican los N primeros (`clasificados_liguilla`) de
+`calcular_tabla()` con la versión vigente de los parámetros y los sorteos registrados (§6.8); la
+**siembra es la posición** y el nombre nunca decide. La llave es fija con el orden clásico de
+siembra: `orden(2) = [1, 2]` y `orden(2k)` cambia cada siembra `s` de `orden(k)` por `s, 2k + 1 − s`;
+para 8, `1, 8, 4, 5, 2, 7, 3, 6`, que forma por pares las llaves de la ronda 1 (1-8, 4-5, 2-7, 3-6).
+El 1 y el 2 solo pueden cruzarse en la final. El ganador de la llave `(r, o)` avanza a
+`(r + 1, ⌈o / 2⌉)`. El **equipo A** es el mejor sembrado y juega de **local**. La clasificación se guarda
+en `clasificados_fase` porque la tabla no se guarda (RN-022): corregir después un resultado no cambia
+la liguilla ya generada.
+
+**`POST /grupos/{id}/liguilla`** (`competencias.fase:EDITAR`, ámbito `LIGA`; el Programador), **sin
+cuerpo**. Bloquea el grupo (la misma fila que bloquea el sorteo, así que la tabla no cambia por un
+sorteo mientras se clasifica y dos generaciones simultáneas se hacen una después de la otra), valida
+y, en una transacción, crea la fase `EN_JUEGO` con `parametros_id` vigente y `configurada_por` = sesión,
+un renglón de `clasificados_fase` por clasificado y todas las llaves (de la final hacia atrás, para
+enlazar `siguiente_llave_id`; solo la ronda 1 lleva equipos). Audita `GENERAR_LIGUILLA` en `M-10` sobre
+`fases` (`entidad_id` = fase), sin motivo, con `{ grupoId, versionParametros, clasificados }`
+(`clasificados`: ids de los equipos en orden de siembra). Responde `201` con
+`Location: /api/v1/grupos/{id}/liguilla` y el mismo cuerpo del `GET`. Orden de errores:
+
+| Caso | Respuesta |
+| --- | --- |
+| Sin el permiso | `403 VAL-015` |
+| Grupo inexistente o de otra liga | `404 NO_ENCONTRADO` |
+| La liguilla del grupo ya existe (DEC-290) | `409 RF-076` |
+| La temporada no está `ACTIVA` | `409 RF-077` |
+| La temporada no tiene parámetros | `409 RF-100` |
+| `formato_liguilla = IDA_Y_VUELTA` o `empate_liguilla_por_penales = false` (DEC-293) | `409 RF-076` |
+| Fase regular sin terminar: algún partido de las jornadas sin fase del grupo, no `CANCELADO`, que no está `FINALIZADO` con resultado oficial vigente; o ningún partido regular | `409 RF-077` con `pendientes` |
+| La tabla tiene menos equipos que `clasificados_liguilla` | `409 RF-077` |
+| Dos o más equipos comparten una posición de 1 a N (se resuelve con `POST /grupos/{id}/sorteos`) | `409 VAL-011` con `empatesPendientes` (`[{ posicion, equipos }]`, los que tocan el corte) |
 
 ### 6.11 M-11 Publicación (interna)
 
