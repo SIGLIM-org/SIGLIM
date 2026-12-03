@@ -3,6 +3,7 @@ import { Send } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { useDialogoModal } from '@/components/ui/useDialogoModal'
 import { useEnviarJornada } from '@/features/programacion/api'
+import { jornadaEnOracion } from '@/features/programacion/etiquetas'
 import type { Jornada } from '@/features/programacion/tipos'
 import { ApiError } from '@/lib/api/ApiError'
 
@@ -69,7 +70,7 @@ export function ModalEnvioJornada({ jornada, contexto, partidos, onCerrar, onEnv
             Enviar a aprobación
           </h2>
           <p id={idDescripcion} className="mt-1 text-body-md text-text-muted">
-            La jornada {jornada.numero} de {contexto}, con {partidos}{' '}
+            La {jornadaEnOracion(jornada)} de {contexto}, con {partidos}{' '}
             {partidos === 1 ? 'partido' : 'partidos'}, pasará a revisión de la Presidencia. Mientras
             esté en revisión no podrás programar ni ajustar partidos; si la devuelven, verás sus
             observaciones aquí.

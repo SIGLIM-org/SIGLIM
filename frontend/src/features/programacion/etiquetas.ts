@@ -1,5 +1,18 @@
 import type { VarianteInsignia } from '@/components/ui/Insignia'
-import type { EstadoJornada, EstadoPartido } from '@/features/programacion/tipos'
+import type { EstadoJornada, EstadoPartido, Jornada } from '@/features/programacion/tipos'
+
+/**
+ * Nombre de una jornada en selectores y encabezados de F-22 (DEC-307): las de la liguilla llevan su propia
+ * numeración y se rotulan «Liguilla · Jornada N»; las regulares, «Jornada N».
+ */
+export function etiquetaJornada(jornada: Pick<Jornada, 'numero' | 'faseId'>): string {
+  return jornada.faseId ? `Liguilla · Jornada ${jornada.numero}` : `Jornada ${jornada.numero}`
+}
+
+/** La jornada dentro de una oración: «jornada 3» o «jornada 1 de la liguilla» (DEC-307). */
+export function jornadaEnOracion(jornada: Pick<Jornada, 'numero' | 'faseId'>): string {
+  return jornada.faseId ? `jornada ${jornada.numero} de la liguilla` : `jornada ${jornada.numero}`
+}
 
 /** Textos de estado para las personas (ERS §3.1.1). */
 export const etiquetaEstadoJornada: Record<EstadoJornada, string> = {
