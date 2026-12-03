@@ -742,6 +742,45 @@ describe('router', () => {
     expect(obtenerCatalogo).not.toHaveBeenCalledWith(expect.stringMatching(/^cedulas\?/))
   })
 
+  const yoLiguilla = {
+    ...yoCapturista,
+    permisos: [
+      permiso('partidos.partido:CONSULTAR', 'M-08'),
+      permiso('temporadas.temporada:CONSULTAR', 'M-02'),
+    ],
+  }
+
+  it('B-25.3 · DEC-303: con los dos permisos, /app/partidos/liguilla monta B-05', async () => {
+    iniciarSesion()
+    obtenerYo.mockResolvedValue(yoLiguilla)
+
+    montar('/app/partidos/liguilla')
+
+    expect(await screen.findByRole('heading', { name: 'Liguilla', level: 1 })).toBeInTheDocument()
+  })
+
+  it('B-25.3 · DEC-303: la sección Partidos enlaza a «Liguilla» con los dos permisos', async () => {
+    iniciarSesion()
+    obtenerYo.mockResolvedValue(yoLiguilla)
+
+    montar('/app/partidos')
+
+    expect(await screen.findByRole('link', { name: /Liguilla/ })).toHaveAttribute(
+      'href',
+      '/app/partidos/liguilla',
+    )
+  })
+
+  it('B-25.3 · DEC-303: sin consultar temporadas, /app/partidos/liguilla responde 403', async () => {
+    iniciarSesion()
+
+    montar('/app/partidos/liguilla')
+
+    expect(
+      await screen.findByRole('heading', { name: 'No tienes permiso para esta acción' }),
+    ).toBeInTheDocument()
+  })
+
   it('H-17.3 · DEC-234: la sección Partidos enlaza a «Cédulas por validar» con APROBAR_VENCIDA', async () => {
     iniciarSesion()
     obtenerYo.mockResolvedValue({
