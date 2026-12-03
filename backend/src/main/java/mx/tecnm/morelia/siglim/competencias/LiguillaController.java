@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Liguilla de un grupo (convenciones de API §6.10). Las respuestas llevan {@code Cache-Control: no-store}
  * como la tabla de posiciones: la vista previa cambia con cada resultado oficial y depende del ámbito.
  *
- * <p>Refs: B-25.1, RF-076, RF-077, RF-078, DEC-290, DEC-294
+ * <p>Refs: B-25.1, RF-076, RF-077, RF-078, DEC-291, DEC-295
  */
 @RestController
 @RequestMapping("/api/v1/grupos")
@@ -34,7 +34,7 @@ class LiguillaController {
                 .body(servicio.consultar(id));
     }
 
-    /** Clasifica y genera todas las llaves en un paso (DEC-290); sin cuerpo. */
+    /** Clasifica y genera todas las llaves en un paso (DEC-291); sin cuerpo. */
     @PostMapping("/{id}/liguilla")
     ResponseEntity<LiguillaDto> generar(@PathVariable UUID id) {
         return ResponseEntity.created(URI.create("/api/v1/grupos/" + id + "/liguilla"))

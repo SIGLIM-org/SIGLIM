@@ -11,10 +11,10 @@ import mx.tecnm.morelia.siglim.temporadas.EstadoTemporada;
  *
  * <p>Sin fase, {@code clasificados} y la ronda 1 de {@code llaves} (con {@code id} nulo) son la vista
  * previa con la tabla vigente, solo si hay al menos N equipos y ningún empate en las posiciones 1 a N;
- * si no, van vacías. {@code bloqueos} lista todas las condiciones de DEC-291 que no se cumplen. Con
+ * si no, van vacías. {@code bloqueos} lista todas las condiciones de DEC-292 que no se cumplen. Con
  * fase, todo es lo guardado y {@code bloqueos} va vacío.
  *
- * <p>Refs: B-25.1, RF-076, RF-077, RF-078, DEC-28, DEC-290 a DEC-294
+ * <p>Refs: B-25.1, RF-076, RF-077, RF-078, DEC-28, DEC-291 a DEC-295
  *
  * @param parametros  sin fase, la versión vigente; con fase, la versión con la que se generó; {@code null}
  *                    si la temporada no tiene parámetros
@@ -58,14 +58,14 @@ public record LiguillaDto(ReferenciaDto grupo, TemporadaDto temporada, Referenci
     /**
      * Equipo clasificado.
      *
-     * @param siembra       lugar en la llave (1 = mejor); es la posición en la tabla (DEC-292)
+     * @param siembra       lugar en la llave (1 = mejor); es la posición en la tabla (DEC-293)
      * @param posicionTabla posición en la tabla al generar (o en la vigente, en la vista previa)
      */
     public record ClasificadoDto(int siembra, int posicionTabla, ReferenciaDto equipo, int puntos) {
     }
 
     /**
-     * Llave de eliminación. El equipo A es el mejor sembrado y juega de local (DEC-292).
+     * Llave de eliminación. El equipo A es el mejor sembrado y juega de local (DEC-293).
      *
      * @param id               nulo en la vista previa
      * @param siguienteLlaveId llave a la que avanza el ganador; nulo en la final y en la vista previa

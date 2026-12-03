@@ -22,7 +22,7 @@ import org.springframework.stereotype.Repository;
  * <p>No toca {@code llaves.ganador_id}, {@code fases.campeon_id} ni {@code partidos.llave_id}: el avance
  * y el campeón son de B-25.2. La tabla de posiciones la da {@code partidos.TablaPosicionesService}.
  *
- * <p>Refs: B-25.1, RF-076, RF-077, RF-078, DEC-290 a DEC-292, ADR-0014
+ * <p>Refs: B-25.1, RF-076, RF-077, RF-078, DEC-291 a DEC-293, ADR-0014
  */
 @Repository
 class LiguillaRepository {
@@ -168,7 +168,7 @@ class LiguillaRepository {
                 .list();
     }
 
-    /** Crea la liguilla del grupo ya en juego con la versión de parámetros usada (DEC-290). */
+    /** Crea la liguilla del grupo ya en juego con la versión de parámetros usada (DEC-291). */
     UUID insertarFase(UUID grupoId, UUID parametrosId, UUID configuradaPor) {
         return jdbc.sql("""
                         INSERT INTO fases (grupo_id, tipo, parametros_id, estado, configurada_por)
@@ -182,7 +182,7 @@ class LiguillaRepository {
                 .single();
     }
 
-    /** Guarda un equipo clasificado con su siembra (DEC-292). */
+    /** Guarda un equipo clasificado con su siembra (DEC-293). */
     void insertarClasificado(UUID faseId, UUID equipoId, int siembra, int posicionTabla, int puntos) {
         jdbc.sql("""
                         INSERT INTO clasificados_fase (fase_id, equipo_id, siembra, posicion_tabla, puntos)

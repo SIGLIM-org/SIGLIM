@@ -30,7 +30,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
  * guardado (fase, clasificación, llaves enlazadas y auditoría), el orden de los {@code 409}, el sorteo
  * que destraba un empate en el corte y el permiso del Programador.
  *
- * <p>Refs: B-25.1, RF-076, RF-077, RF-078, RF-093, VAL-011, VAL-015, DEC-290 a DEC-294
+ * <p>Refs: B-25.1, RF-076, RF-077, RF-078, RF-093, VAL-011, VAL-015, DEC-291 a DEC-295
  */
 class LiguillaIT extends BaseDatosPrueba {
 
@@ -44,7 +44,7 @@ class LiguillaIT extends BaseDatosPrueba {
     private TablaPosicionesService tablas;
 
     @Test
-    @DisplayName("DEC-290: con 5 equipos y 4 clasificados genera 1.º-4.º y 2.º-3.º, la final enlazada y la auditoría")
+    @DisplayName("DEC-291: con 5 equipos y 4 clasificados genera 1.º-4.º y 2.º-3.º, la final enlazada y la auditoría")
     void generaLaLiguilla() {
         Mundo m = sembrar(5, 4, "PARTIDO_UNICO", Desenlace.ESCALONADO, false);
         UUID programador = iniciarSesion(perfilConRol("PROGRAMADOR"));
@@ -164,7 +164,7 @@ class LiguillaIT extends BaseDatosPrueba {
     }
 
     @Test
-    @DisplayName("DEC-293: con formato IDA_Y_VUELTA responde 409 RF-076")
+    @DisplayName("DEC-294: con formato IDA_Y_VUELTA responde 409 RF-076")
     void idaYVuelta() {
         Mundo m = sembrar(5, 4, "IDA_Y_VUELTA", Desenlace.ESCALONADO, false);
         iniciarSesion(perfilConRol("PROGRAMADOR"));
@@ -192,7 +192,7 @@ class LiguillaIT extends BaseDatosPrueba {
     }
 
     @Test
-    @DisplayName("DEC-290: siglim_app inserta y lee clasificados_fase, pero no la actualiza ni la borra")
+    @DisplayName("DEC-291: siglim_app inserta y lee clasificados_fase, pero no la actualiza ni la borra")
     void privilegiosDeLaTabla() {
         Map<String, Object> privilegios = jdbc.sql("""
                         SELECT has_table_privilege('siglim_app', 'siglim.clasificados_fase', 'SELECT') AS leer,

@@ -37,21 +37,21 @@ import org.springframework.transaction.annotation.Transactional;
  * Liguilla de un grupo: consultar y generar la clasificación con todas sus llaves (M-10, B-25.1).
  *
  * <ul>
- *   <li><b>Consulta (DEC-294).</b> {@code GET /grupos/{id}/liguilla} con {@code partidos.partido:CONSULTAR}
+ *   <li><b>Consulta (DEC-295).</b> {@code GET /grupos/{id}/liguilla} con {@code partidos.partido:CONSULTAR}
  *       y el ámbito de la tabla de posiciones (lo aplica {@link TablaPosicionesService#consultar(UUID)};
  *       fuera de ámbito, {@code 404}). Con fase, devuelve lo guardado. Sin fase, una vista previa con la
- *       tabla vigente y {@code bloqueos}: todas las condiciones de DEC-291 que faltan, con el mismo
+ *       tabla vigente y {@code bloqueos}: todas las condiciones de DEC-292 que faltan, con el mismo
  *       código con que respondería el {@code POST}.</li>
- *   <li><b>Generación (DEC-290, RF-076 a RF-078).</b> {@code POST /grupos/{id}/liguilla} con
+ *   <li><b>Generación (DEC-291, RF-076 a RF-078).</b> {@code POST /grupos/{id}/liguilla} con
  *       {@code competencias.fase:EDITAR} sobre la liga (Programador). Con el grupo bloqueado valida, en
  *       orden: no existe ya ({@code 409 RF-076}), temporada {@code ACTIVA} ({@code 409 RF-077}),
- *       parámetros vigentes ({@code 409 RF-100}), formato soportado ({@code 409 RF-076}, DEC-293), fase
+ *       parámetros vigentes ({@code 409 RF-100}), formato soportado ({@code 409 RF-076}, DEC-294), fase
  *       regular terminada ({@code 409 RF-077} con {@code pendientes}), al menos N equipos
  *       ({@code 409 RF-077}) y sin empate en las posiciones 1 a N ({@code 409 VAL-011} con
  *       {@code empatesPendientes}). Luego crea en una transacción la fase {@code EN_JUEGO} con la versión
  *       vigente de parámetros, la clasificación en {@code clasificados_fase} y todas las llaves, y audita
  *       {@code GENERAR_LIGUILLA}. No se regenera ni se borra.</li>
- *   <li><b>Clasificación y siembra (DEC-292).</b> Los N primeros de {@code calcular_tabla()} con la versión
+ *   <li><b>Clasificación y siembra (DEC-293).</b> Los N primeros de {@code calcular_tabla()} con la versión
  *       vigente de parámetros y los sorteos registrados; la siembra es la posición y nunca decide el
  *       nombre. La llave es fija con el orden clásico ({@link Siembra}); el equipo A es el mejor sembrado
  *       y juega de local.</li>
@@ -60,7 +60,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>El avance, los partidos de cada llave y el campeón son de B-25.2: aquí no se tocan
  * {@code llaves.ganador_id}, {@code fases.campeon_id} ni {@code partidos.llave_id}.
  *
- * <p>Refs: B-25.1, RF-076, RF-077, RF-078, RF-093, RF-100, VAL-011, RN-022, DEC-28, DEC-290 a DEC-294,
+ * <p>Refs: B-25.1, RF-076, RF-077, RF-078, RF-093, RF-100, VAL-011, RN-022, DEC-28, DEC-291 a DEC-295,
  * ADR-0006, ADR-0007
  */
 @Service
@@ -69,7 +69,7 @@ public class LiguillaService {
     static final String EDITAR = "competencias.fase:EDITAR";
     private static final String MODULO = "M-10";
     private static final String ACCION_AUDITORIA = "GENERAR_LIGUILLA";
-    /** Único formato que se genera por ahora (DEC-293). */
+    /** Único formato que se genera por ahora (DEC-294). */
     static final String PARTIDO_UNICO = "PARTIDO_UNICO";
 
     private final LiguillaRepository liguillas;
@@ -87,7 +87,7 @@ public class LiguillaService {
         this.ligaId = propiedades.ligaId();
     }
 
-    /** La liguilla guardada o, sin ella, la vista previa y lo que impide generarla (DEC-294). */
+    /** La liguilla guardada o, sin ella, la vista previa y lo que impide generarla (DEC-295). */
     @Transactional(readOnly = true)
     public LiguillaDto consultar(UUID grupoId) {
         TablaPosicionesDto tabla = tablas.consultar(grupoId);
@@ -103,7 +103,7 @@ public class LiguillaService {
     }
 
     /**
-     * Clasifica a los N primeros de la tabla y crea la fase con todas sus llaves (DEC-290).
+     * Clasifica a los N primeros de la tabla y crea la fase con todas sus llaves (DEC-291).
      *
      * @return la liguilla guardada, igual que {@link #consultar(UUID)}
      */
@@ -169,7 +169,7 @@ public class LiguillaService {
     }
 
     /**
-     * Todas las condiciones de DEC-291 que no se cumplen, en el orden en que las valida el {@code POST}.
+     * Todas las condiciones de DEC-292 que no se cumplen, en el orden en que las valida el {@code POST}.
      * Sin parámetros no se conoce N, así que no se evalúan los equipos ni los empates.
      */
     private List<Bloqueo> evaluar(GrupoLiguilla grupo, ParametrosLiguilla parametros, TablaPosicionesDto tabla) {
@@ -288,7 +288,7 @@ public class LiguillaService {
         return equipo == null ? null : new EquipoLlaveDto(equipo.id(), equipo.nombre(), siembraPorEquipo.get(equipo.id()));
     }
 
-    /** Condición de DEC-291 no cumplida, con el código y las extensiones del {@code 409}. */
+    /** Condición de DEC-292 no cumplida, con el código y las extensiones del {@code 409}. */
     private record Bloqueo(String codigo, String mensaje, Map<String, Object> extensiones) {
 
         BloqueoDto dto() {

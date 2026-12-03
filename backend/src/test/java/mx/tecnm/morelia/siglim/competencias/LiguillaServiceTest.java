@@ -62,7 +62,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
  * {@code POST}, los bloqueos del {@code GET}, la vista previa, la llave armada y la auditoría. La
  * escritura real la prueba {@code LiguillaIT}.
  *
- * <p>Refs: B-25.1, RF-076, RF-077, RF-078, RF-093, RF-100, VAL-011, VAL-015, DEC-290 a DEC-294
+ * <p>Refs: B-25.1, RF-076, RF-077, RF-078, RF-093, RF-100, VAL-011, VAL-015, DEC-291 a DEC-295
  */
 class LiguillaServiceTest {
 
@@ -175,7 +175,7 @@ class LiguillaServiceTest {
     }
 
     @Test
-    @DisplayName("DEC-294: generar exige competencias.fase:EDITAR sobre la liga antes de bloquear el grupo")
+    @DisplayName("DEC-295: generar exige competencias.fase:EDITAR sobre la liga antes de bloquear el grupo")
     void exigeElPermisoPrimero() {
         servicio.generar(GRUPO);
 
@@ -195,7 +195,7 @@ class LiguillaServiceTest {
     }
 
     @Test
-    @DisplayName("RF-076: si la liguilla ya existe responde 409 aunque falte todo lo demás (DEC-290)")
+    @DisplayName("RF-076: si la liguilla ya existe responde 409 aunque falte todo lo demás (DEC-291)")
     void yaExiste() {
         given(liguillas.fase(GRUPO)).willReturn(Optional.of(faseGuardada()));
         given(liguillas.bloquearGrupo(LIGA, GRUPO)).willReturn(Optional.of(grupo(EstadoTemporada.CERRADA)));
@@ -229,7 +229,7 @@ class LiguillaServiceTest {
     }
 
     @Test
-    @DisplayName("DEC-293: IDA_Y_VUELTA responde 409 RF-076 antes que la fase regular")
+    @DisplayName("DEC-294: IDA_Y_VUELTA responde 409 RF-076 antes que la fase regular")
     void idaYVuelta() {
         given(liguillas.parametrosVigentes(TEMPORADA)).willReturn(Optional.of(parametros(8, "IDA_Y_VUELTA", true)));
         given(liguillas.faseRegular(GRUPO)).willReturn(new FaseRegular(45, 3));
@@ -242,7 +242,7 @@ class LiguillaServiceTest {
     }
 
     @Test
-    @DisplayName("DEC-293: un empate de liguilla sin penales responde 409 RF-076")
+    @DisplayName("DEC-294: un empate de liguilla sin penales responde 409 RF-076")
     void sinPenales() {
         given(liguillas.parametrosVigentes(TEMPORADA)).willReturn(Optional.of(parametros(8, "PARTIDO_UNICO", false)));
 
@@ -316,7 +316,7 @@ class LiguillaServiceTest {
     // ── Generar: lo que se guarda ──────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("DEC-292: con 8 de 10 guarda la fase, las siembras 1 a 8 y 7 llaves enlazadas desde la final")
+    @DisplayName("DEC-293: con 8 de 10 guarda la fase, las siembras 1 a 8 y 7 llaves enlazadas desde la final")
     void generaLaLlave() {
         servicio.generar(GRUPO);
 
@@ -385,7 +385,7 @@ class LiguillaServiceTest {
     }
 
     @Test
-    @DisplayName("DEC-290: la respuesta del POST es la liguilla guardada, sin bloqueos")
+    @DisplayName("DEC-291: la respuesta del POST es la liguilla guardada, sin bloqueos")
     void respondeLoGuardado() {
         LiguillaDto liguilla = servicio.generar(GRUPO);
 
@@ -399,7 +399,7 @@ class LiguillaServiceTest {
     // ── Consultar ──────────────────────────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("DEC-294: el GET aplica el permiso y el ámbito de la tabla; un 404 no lee nada más")
+    @DisplayName("DEC-295: el GET aplica el permiso y el ámbito de la tabla; un 404 no lee nada más")
     void consultarFueraDeAmbito() {
         given(tablas.consultar(GRUPO)).willThrow(new RecursoNoEncontradoException("Grupo " + GRUPO));
 
@@ -408,7 +408,7 @@ class LiguillaServiceTest {
     }
 
     @Test
-    @DisplayName("DEC-294: vista previa con 8 de 10: siembra = posición y ronda 1 como 1-8, 4-5, 2-7 y 3-6")
+    @DisplayName("DEC-295: vista previa con 8 de 10: siembra = posición y ronda 1 como 1-8, 4-5, 2-7 y 3-6")
     void vistaPrevia() {
         LiguillaDto liguilla = servicio.consultar(GRUPO);
 
@@ -431,7 +431,7 @@ class LiguillaServiceTest {
     }
 
     @Test
-    @DisplayName("DEC-294: el GET lista todos los bloqueos a la vez, en el orden del POST, sin códigos en el mensaje")
+    @DisplayName("DEC-295: el GET lista todos los bloqueos a la vez, en el orden del POST, sin códigos en el mensaje")
     void variosBloqueos() {
         given(liguillas.buscarGrupo(LIGA, GRUPO)).willReturn(Optional.of(grupo(EstadoTemporada.CONFIGURACION)));
         given(liguillas.parametrosVigentes(TEMPORADA)).willReturn(Optional.of(parametros(4, "IDA_Y_VUELTA", true)));
@@ -476,7 +476,7 @@ class LiguillaServiceTest {
     }
 
     @Test
-    @DisplayName("DEC-290: con fase el GET devuelve lo guardado con la versión que usó y sin bloqueos")
+    @DisplayName("DEC-291: con fase el GET devuelve lo guardado con la versión que usó y sin bloqueos")
     void consultarGuardada() {
         given(liguillas.fase(GRUPO)).willReturn(Optional.of(faseGuardada()));
         given(liguillas.buscarGrupo(LIGA, GRUPO)).willReturn(Optional.of(grupo(EstadoTemporada.CERRADA)));

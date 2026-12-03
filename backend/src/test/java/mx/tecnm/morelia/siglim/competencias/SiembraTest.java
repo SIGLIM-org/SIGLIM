@@ -15,9 +15,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Orden clásico de siembra y enlaces de la llave fija (DEC-292), sobre todos los tamaños admitidos.
+ * Orden clásico de siembra y enlaces de la llave fija (DEC-293), sobre todos los tamaños admitidos.
  *
- * <p>Refs: B-25.1, RF-078, DEC-292
+ * <p>Refs: B-25.1, RF-078, DEC-293
  */
 class SiembraTest {
 
@@ -26,7 +26,7 @@ class SiembraTest {
     }
 
     @Test
-    @DisplayName("DEC-292: orden de siembra para 2, 4, 8 y 16")
+    @DisplayName("DEC-293: orden de siembra para 2, 4, 8 y 16")
     void ordenesConocidos() {
         assertThat(Siembra.ordenSiembra(2)).containsExactly(1, 2);
         assertThat(Siembra.ordenSiembra(4)).containsExactly(1, 4, 2, 3);
@@ -36,7 +36,7 @@ class SiembraTest {
     }
 
     @Test
-    @DisplayName("DEC-292: con 8, la ronda 1 es 1-8, 4-5, 2-7 y 3-6 con la mejor siembra como equipo A")
+    @DisplayName("DEC-293: con 8, la ronda 1 es 1-8, 4-5, 2-7 y 3-6 con la mejor siembra como equipo A")
     void paresDeOcho() {
         assertThat(Siembra.paresRondaUno(8)).containsExactly(new Siembra.Par(1, 1, 8), new Siembra.Par(2, 4, 5),
                 new Siembra.Par(3, 2, 7), new Siembra.Par(4, 3, 6));
@@ -44,7 +44,7 @@ class SiembraTest {
 
     @ParameterizedTest(name = "n = {0}")
     @MethodSource("tamanos")
-    @DisplayName("DEC-292: cada siembra aparece una vez, cada llave suma n + 1 y A es la mejor")
+    @DisplayName("DEC-293: cada siembra aparece una vez, cada llave suma n + 1 y A es la mejor")
     void propiedadesDelOrden(int n) {
         List<Integer> orden = Siembra.ordenSiembra(n);
         assertThat(new HashSet<>(orden)).isEqualTo(Set.copyOf(IntStream.rangeClosed(1, n).boxed().toList()));
@@ -58,7 +58,7 @@ class SiembraTest {
 
     @ParameterizedTest(name = "n = {0}")
     @MethodSource("tamanos")
-    @DisplayName("DEC-292: el 1 y el 2 quedan en mitades opuestas y solo se cruzan en la final")
+    @DisplayName("DEC-293: el 1 y el 2 quedan en mitades opuestas y solo se cruzan en la final")
     void unoYDosEnMitadesOpuestas(int n) {
         List<Integer> orden = Siembra.ordenSiembra(n);
         assertThat(orden.indexOf(1)).isLessThan(n / 2);

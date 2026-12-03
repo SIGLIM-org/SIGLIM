@@ -40,7 +40,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 /**
  * Contrato HTTP de la liguilla (convenciones de API §6.10) con la cadena de seguridad real.
  *
- * <p>Refs: B-25.1, RF-076, RF-077, RF-078, VAL-011, VAL-015, DEC-290, DEC-294
+ * <p>Refs: B-25.1, RF-076, RF-077, RF-078, VAL-011, VAL-015, DEC-291, DEC-295
  */
 @WebMvcTest(controllers = LiguillaController.class, properties = {
         "SUPABASE_URL=" + SeguridadPrueba.URL_SUPABASE,
@@ -100,7 +100,7 @@ class LiguillaControllerTest {
     }
 
     @Test
-    @DisplayName("DEC-294: GET /grupos/{id}/liguilla responde 200 con la vista previa y los bloqueos, sin caché")
+    @DisplayName("DEC-295: GET /grupos/{id}/liguilla responde 200 con la vista previa y los bloqueos, sin caché")
     void consultar() {
         given(servicio.consultar(GRUPO)).willReturn(VISTA_PREVIA);
 
@@ -118,7 +118,7 @@ class LiguillaControllerTest {
     }
 
     @Test
-    @DisplayName("DEC-290: POST /grupos/{id}/liguilla sin cuerpo responde 201 con Location y la liguilla guardada")
+    @DisplayName("DEC-291: POST /grupos/{id}/liguilla sin cuerpo responde 201 con Location y la liguilla guardada")
     void generar() {
         given(servicio.generar(GRUPO)).willReturn(GUARDADA);
 

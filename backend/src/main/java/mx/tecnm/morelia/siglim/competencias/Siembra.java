@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Llave fija de eliminación directa con el orden clásico de siembra (DEC-292).
+ * Llave fija de eliminación directa con el orden clásico de siembra (DEC-293).
  *
  * <p>{@code orden(2) = [1, 2]} y {@code orden(2k)} reemplaza cada siembra {@code s} de {@code orden(k)}
  * por el par {@code s, 2k + 1 − s}. Para 8: {@code 1, 8, 4, 5, 2, 7, 3, 6}, que forma por pares las
@@ -15,7 +15,7 @@ import java.util.Set;
  * <p>Con {@code n} clasificados hay {@code log2(n)} rondas; el ganador de la llave {@code (r, o)} avanza a
  * la llave {@code (r + 1, ⌈o / 2⌉)}. Clase pura, sin Spring ni base de datos.
  *
- * <p>Refs: B-25.1, RF-078, DEC-28, DEC-292
+ * <p>Refs: B-25.1, RF-078, DEC-28, DEC-293
  */
 final class Siembra {
 
@@ -89,7 +89,7 @@ final class Siembra {
      * Llave de la ronda 1.
      *
      * @param orden    posición de la llave en la ronda (1 = arriba)
-     * @param siembraA la mejor siembra: equipo A y local (DEC-292)
+     * @param siembraA la mejor siembra: equipo A y local (DEC-293)
      * @param siembraB la otra siembra: equipo B
      */
     record Par(int orden, int siembraA, int siembraB) {
