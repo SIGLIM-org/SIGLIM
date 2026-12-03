@@ -293,15 +293,20 @@ describe('PantallaDetallePartido (F-25, H-15.3)', () => {
   it('las pestañas se recorren con las flechas del teclado', async () => {
     const usuario = userEvent.setup()
     otorgar(CONSULTAR)
-    get.mockResolvedValue(partido())
+    get.mockImplementation((ruta: string) => Promise.resolve(ruta === 'partidos/p1/resultados' ? [] : partido()))
     montar()
 
     const resumen = await screen.findByRole('tab', { name: /Resumen/ })
     resumen.focus()
     await usuario.keyboard('{ArrowRight}')
 
+    expect(screen.getByRole('tab', { name: /Resultado/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: /Resultado/ })).toHaveFocus()
+
+    await usuario.keyboard('{End}')
     expect(screen.getByRole('tab', { name: /Historial/ })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: /Historial/ })).toHaveFocus()
+    await usuario.keyboard('{ArrowRight}')
+    expect(screen.getByRole('tab', { name: /Resumen/ })).toHaveFocus()
   })
 
   it('H-16.3: con el partido en curso, el Capturista ve el enlace para capturar la cédula', async () => {

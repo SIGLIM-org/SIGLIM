@@ -122,6 +122,7 @@ export type Expediente = {
 
 export type FiltroExpedientes = {
   estado?: EstadoExpediente
+  temporadaId?: string
   pagina?: number
   tamano?: number
 }
