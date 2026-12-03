@@ -29,6 +29,10 @@ import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.SancionBloqueada
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.SancionNueva;
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.TemporadaFolio;
 import mx.tecnm.morelia.siglim.disciplina.ResolverExpedienteRequest.SancionRequest;
+import mx.tecnm.morelia.siglim.organizacion.EquipoService;
+import mx.tecnm.morelia.siglim.partidos.EfectosResolucionService;
+import mx.tecnm.morelia.siglim.partidos.EfectosResolucionService.EfectoRetroactivo;
+import mx.tecnm.morelia.siglim.partidos.EfectosResolucionService.ResolucionAplicada;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion.AlcanceAutorizacion;
 import mx.tecnm.morelia.siglim.seguridad.ObjetivoAutorizacion;
@@ -62,15 +66,18 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li><b>Inmutabilidad (RF-065).</b> No hay edición ni borrado: el expediente resuelto ya no admite otra
  *       resolución de primera instancia ({@code 409 RF-062}) y {@code tg_resoluciones_inmutable} rechaza
  *       cualquier {@code UPDATE} o {@code DELETE}.</li>
- *   <li><b>Efectos pendientes.</b> El cobro de la multa (RF-133), la baja del equipo (RF-130, RF-132), el
- *       efecto retroactivo (RF-131) y la pérdida del partido (RF-052, H-28) no se aplican aquí: la sanción
- *       queda registrada y vigente para cuando entren esas historias.</li>
+ *   <li><b>Efectos automáticos (B-22.1, DEC-302).</b> En la misma transacción: la sanción de baja de un
+ *       equipo lo da de baja (RF-130) y, si el artículo {@code otorga_default_restantes}, otorga sus partidos
+ *       pendientes por default al rival (RF-132); un artículo con efecto retroactivo hace perder a su equipo los
+ *       partidos finalizados de la temporada en que jugó la persona sancionada, salvo los que ya había perdido
+ *       (RF-131). Si un efecto falla, nada se guarda. El cobro de la multa (RF-133) y la pérdida de un partido
+ *       concreto (H-28, corrección manual) siguen fuera.</li>
  *   <li><b>Auditoría (RF-093).</b> {@code ABRIR_EXPEDIENTE} (manual), {@code INICIAR_REVISION_EXPEDIENTE} y
  *       {@code RESOLVER_EXPEDIENTE}, sin fundamentos, descripciones ni datos personales; {@code PUBLICAR_SANCION}
  *       (entidad {@code sanciones}) con folio, tipo, sujeto y temporada, sin nombres, CURP ni monto.</li>
  * </ul>
  *
- * <p>Refs: H-27.2, B-20.1, RF-066, RF-068, RF-057, RF-058, RF-060, RF-062, RF-063, RF-064, RF-065, RF-093, RN-021, RN-057, VAL-012,
+ * <p>Refs: H-27.2, B-20.1, B-22.1, RF-130, RF-131, RF-132, RF-066, RF-068, RF-057, RF-058, RF-060, RF-062, RF-063, RF-064, RF-065, RF-093, RN-021, RN-057, VAL-012,
  * VAL-013, VAL-015, VAL-024, ADR-0007
  */
 @Service
@@ -102,12 +109,17 @@ public class ExpedientesService {
     private final AuditoriaService auditoria;
     private final MotivoOperacion motivoOperacion;
     private final Clock reloj;
+    private final EquipoService equipos;
+    private final EfectosResolucionService efectos;
     private final UUID ligaId;
 
     ExpedientesService(ExpedientesRepository expedientes, AperturaExpedientesRepository folios,
             ArticulosRepository articulos, Autorizacion autorizacion, AuditoriaService auditoria,
-            MotivoOperacion motivoOperacion, Clock reloj, SiglimPropiedades propiedades) {
+            MotivoOperacion motivoOperacion, Clock reloj, EquipoService equipos, EfectosResolucionService efectos,
+            SiglimPropiedades propiedades) {
         this.expedientes = expedientes;
+        this.equipos = equipos;
+        this.efectos = efectos;
         this.folios = folios;
         this.articulos = articulos;
         this.autorizacion = autorizacion;
@@ -292,6 +304,9 @@ public class ExpedientesService {
             auditadas.add(sancionAuditada(sancionId, sancion));
         }
         expedientes.cambiarEstado(id, EstadoExpediente.RESUELTO);
+        Map<String, Object> efectosAplicados = articulo == null ? Map.of()
+                : aplicarEfectos(new ResolucionAplicada(resolucionId, expediente.folio(), expediente.temporadaId()),
+                        articulo, sanciones);
 
         Map<String, Object> detalle = new LinkedHashMap<>();
         detalle.put("folio", expediente.folio());
@@ -300,8 +315,53 @@ public class ExpedientesService {
         detalle.put("articuloNumero", articulo == null ? null : articulo.numero());
         detalle.put("sinSancion", valida.sinSancion());
         detalle.put("sanciones", auditadas);
+        detalle.put("efectos", efectosAplicados);
         auditar("RESOLVER_EXPEDIENTE", id, MOTIVO_RESOLUCION, detalle);
         return detalle(expedientes.buscar(ligaId, id).orElseThrow());
+    }
+
+    // ── Efectos automáticos (B-22.1) ────────────────────────────────────────────────────────────
+
+    /**
+     * Aplica en la misma transacción los efectos que el artículo indica (RF-130 a RF-132, DEC-31, DEC-32,
+     * DEC-302): la baja del equipo sancionado con baja y, si el artículo {@code otorga_default_restantes}, sus
+     * partidos pendientes por default al rival; y, si el efecto del artículo es retroactivo, la pérdida de los
+     * partidos en que jugó la persona sancionada. La baja de un club y el efecto retroactivo sobre un equipo o un
+     * club no se automatizan: el catálogo no los define. Cada efecto lo audita su módulo.
+     *
+     * @return resumen para la auditoría de la resolución: solo identificadores
+     */
+    private Map<String, Object> aplicarEfectos(ResolucionAplicada resolucion, ArticuloDto articulo,
+            List<SancionNueva> sanciones) {
+        List<String> bajas = new ArrayList<>();
+        List<String> otorgados = new ArrayList<>();
+        List<String> perdidos = new ArrayList<>();
+        List<String> conservados = new ArrayList<>();
+        for (SancionNueva sancion : sanciones) {
+            if (sancion.tipo() == TipoSancion.BAJA && sancion.sujeto() == SujetoSancion.EQUIPO) {
+                if (equipos.darDeBajaPorResolucion(sancion.equipoId(), resolucion.resolucionId(), resolucion.folio())) {
+                    bajas.add(sancion.equipoId().toString());
+                }
+                if (articulo.otorgaDefaultRestantes()) {
+                    efectos.otorgarRestantes(resolucion, sancion.equipoId()).forEach(p -> otorgados.add(p.toString()));
+                }
+            }
+            if (sancion.efecto() == EfectoSancion.RETROACTIVO && sancion.sujeto() == SujetoSancion.JUGADOR) {
+                EfectoRetroactivo efecto = efectos.aplicarRetroactiva(resolucion, sancion.personaId());
+                efecto.perdidos().forEach(p -> perdidos.add(p.toString()));
+                efecto.conservados().forEach(p -> conservados.add(p.toString()));
+            }
+        }
+        if (!bajas.isEmpty() || !otorgados.isEmpty() || !perdidos.isEmpty()) {
+            // Cada efecto fijó su propio motivo; vuelve el de la resolución para lo que se escriba después.
+            motivoOperacion.fijar(MOTIVO_RESOLUCION);
+        }
+        Map<String, Object> resumen = new LinkedHashMap<>();
+        resumen.put("equiposDadosDeBaja", bajas);
+        resumen.put("partidosOtorgadosPorDefault", otorgados);
+        resumen.put("partidosPerdidosRetroactivos", perdidos);
+        resumen.put("partidosYaPerdidos", conservados);
+        return resumen;
     }
 
     // ── Reglas de la resolución ─────────────────────────────────────────────────────────────────

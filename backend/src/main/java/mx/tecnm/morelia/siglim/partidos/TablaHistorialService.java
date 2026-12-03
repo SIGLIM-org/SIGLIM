@@ -15,6 +15,7 @@ import mx.tecnm.morelia.siglim.partidos.TablaHistorialRepository.EstadoCierre;
 import mx.tecnm.morelia.siglim.partidos.TablaHistorialRepository.JornadaEnLiga;
 import mx.tecnm.morelia.siglim.partidos.TablaHistorialRepository.Registro;
 import mx.tecnm.morelia.siglim.partidos.eventos.CedulaAprobada;
+import mx.tecnm.morelia.siglim.partidos.eventos.PartidoFinalizadoPorResolucion;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion.AlcanceAutorizacion;
 import org.springframework.context.event.EventListener;
@@ -52,7 +53,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       versión de parámetros y conteo de partidos; sin datos personales.</li>
  * </ul>
  *
- * <p>Refs: B-16.1, B-16.2, B-25.2, RF-051, RF-052, RF-093, RNF-004, RN-022, VAL-024, DEC-274, DEC-300, ADR-0006,
+ * <p>Refs: B-16.1, B-16.2, B-25.2, B-22.1, RF-051, RF-052, RF-093, RNF-004, RN-022, VAL-024, DEC-274, DEC-300, ADR-0006,
  * ADR-0007
  */
 @Service
@@ -88,6 +89,16 @@ public class TablaHistorialService {
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void alAprobarCedula(CedulaAprobada evento) {
+        guardarSiCerro(evento.ligaId(), evento.partidoId());
+    }
+
+    /**
+     * Guarda la foto si el partido que una resolución finalizó por default cerró la jornada (B-22.1, RF-132):
+     * es el último pendiente igual que con una cédula o una cancelación.
+     */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void alFinalizarPorResolucion(PartidoFinalizadoPorResolucion evento) {
         guardarSiCerro(evento.ligaId(), evento.partidoId());
     }
 

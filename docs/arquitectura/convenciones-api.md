@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.52 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.53 · 3 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -101,6 +101,7 @@ Versión 5.52 · 2 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.50 | 2 de diciembre de 2026 | H-28.1: §6.8 agrega `POST /partidos/{id}/resultados` (corrección del resultado oficial por resolución, `disciplina.expediente:RESOLVER` sobre la liga; cuerpo `{ resolucionId, golesLocal, golesVisitante, penalesLocal, penalesVisitante, porDefault, motivo }`; orden de errores `403 VAL-015` → `400 VALIDACION`/`400 RN-021` → `422 RF-047` → `404` → `403 VAL-010` → `409 RF-052`; `201` con las versiones y `Location`; auditoría `CORREGIR_RESULTADO`) y detalla `GET /partidos/{id}/resultados` (versiones de la más reciente a la más antigua, con `origen`, `cedulaId`, `resolucion { id, folio }`, `motivo`, `registradoEn` y `registradoPor`). Reemplaza la frase «no existe un endpoint para escribir un resultado oficial» (DEC-290). |
 | 5.51 | 2 de diciembre de 2026 | B-25.1: §6.10 «Liguilla» reemplaza la fila genérica de fases y llaves (RF-076 a RF-078, DEC-28, DEC-291 a DEC-295): `GET /grupos/{id}/liguilla` (`partidos.partido:CONSULTAR` con el ámbito de la tabla; con fase, lo guardado; sin fase, vista previa de clasificados y ronda 1 y `bloqueos` con todas las condiciones que faltan) y `POST /grupos/{id}/liguilla` sin cuerpo (`competencias.fase:EDITAR` sobre la liga): clasifica los N primeros de `calcular_tabla()` con siembra = posición, crea la fase `EN_JUEGO` con la versión vigente de parámetros, `clasificados_fase` y todas las llaves con el orden clásico de siembra (A = mejor sembrado = local), audita `GENERAR_LIGUILLA` y responde `201`; orden de errores `403 VAL-015` → `404` → `409 RF-076` ya existe → `409 RF-077` temporada no activa → `409 RF-100` sin parámetros → `409 RF-076` formato no soportado → `409 RF-077` fase regular sin terminar (`pendientes`) → `409 RF-077` equipos insuficientes → `409 VAL-011` empate en el corte (`empatesPendientes`). La fila de ascensos y descensos no cambia. |
 | 5.52 | 2 de diciembre de 2026 | B-25.2: §6.7 agrega `llaveId` al alta de partido (DEC-296: misma fase que la jornada, llave con sus dos equipos y sin ganador, local = A, un partido no cancelado por llave con `ux_partidos_llave_activo`, sin advertencia de localía; el `PATCH` no cambia los equipos de un partido de llave, `422 RF-080`) y `llaveId` en el partido. §6.8: aprobar la cédula o corregir el resultado de un partido de llave empatado sin penales que den ganador responde `422 RF-047` (DEC-297, DEC-298); la corrección publica `ResultadoCorregido`; las fotos de la tabla y su historial son solo de la fase regular (DEC-300). §6.10: el `GET` de la liguilla trae `partido` y `programable` por llave y `campeon`/`subcampeon` (DEC-299); el avance al aprobar la cédula, la final y la corrección después de avanzar (`409 RF-080`), con las auditorías `AVANZAR_LLAVE`, `CONCLUIR_FASE` y `CORREGIR_AVANCE` (DEC-297, DEC-298). Todo **[PROPUESTA]**. |
+| 5.53 | 3 de diciembre de 2026 | B-22.1: §6.9 con los efectos automáticos de `POST /expedientes/{id}/resoluciones` (DEC-302): baja del equipo (RF-130), partidos restantes por default al rival y finalizados sin cédula (RF-132), pérdida retroactiva de los partidos en que jugó el sancionado salvo los ya perdidos (RF-131), `409 RF-100` sin parámetros vigentes y la auditoría `DAR_BAJA_EQUIPO`, `OTORGAR_DEFAULT_RESTANTE`, `APLICAR_SANCION_RETROACTIVA` y el resumen `efectos` de `RESOLVER_EXPEDIENTE`. |
 
 ## Índice
 
@@ -3361,9 +3362,16 @@ Las resoluciones son inmutables: no hay `PATCH` ni `PUT` sobre `resoluciones` ni
   los demás tipos aceptan `vigenteHasta` opcional. Tipo, sujeto y `efecto` se copian del artículo. En una
   transacción: resolución `PRIMERA` (inmutable, RF-065), sanciones `VIGENTE` de la temporada del expediente y
   `EN_REVISION → RESUELTO`; `201` con `Location` hacia el expediente. Una sanción vigente de suspensión o baja
-  de un jugador bloquea su alineación (RF-064, `422 VAL-002` con causa `RF-020`). No se aplican aún el cobro de
-  la multa (RF-133), la baja del equipo (RF-130, RF-132), el efecto retroactivo (RF-131) ni la pérdida del
-  partido (RF-052, H-28).
+  de un jugador bloquea su alineación (RF-064, `422 VAL-002` con causa `RF-020`). **Efectos automáticos
+  (B-22.1, DEC-302)**, en la misma transacción y según el artículo: una sanción `BAJA` de un **equipo** lo pasa
+  a `BAJA` (RF-130; temporada cerrada, `409 RF-003`) y, si el artículo tiene `otorgaDefaultRestantes`, sus
+  partidos `PROGRAMADO`, `REPROGRAMADO` o `SUSPENDIDO` de la temporada se otorgan al rival con el marcador por
+  default de los parámetros vigentes y pasan a `FINALIZADO` sin cédula (RF-132); un artículo con efecto
+  `RETROACTIVO` sobre un **jugador** hace perder por default a su equipo los partidos `FINALIZADO` de la
+  temporada en que se alineó, con versión nueva del resultado, salvo los que ya había perdido (RF-131). La baja
+  de un club no da de baja a sus equipos. Sin parámetros vigentes, `409 RF-100` y no se guarda nada. Siguen
+  fuera el cobro de la multa (RF-133) y la pérdida de un partido concreto, que se corrige con
+  `POST /partidos/{id}/resultados` (H-28).
 - **`GET /sanciones?vigente=&sujeto=&temporadaId=&publicada=&categoriaId=&clubId=&pagina=&tamano=`.** Ámbito:
   liga; club de la sanción o del equipo sancionado; jugador con registro en un equipo del club en la temporada
   de la sanción; o titular (`es_titular`). Orden: `vigenteDesde` descendente. `vigente=true` es la lista de
@@ -3387,7 +3395,12 @@ Las resoluciones son inmutables: no hay `PATCH` ni `PUT` sobre `resoluciones` ni
 - **Auditoría (M-09, entidad `expedientes`).** `ABRIR_EXPEDIENTE` (manual) con `{ folio, origen,
   temporadaId }`; `INICIAR_REVISION_EXPEDIENTE` con `{ folio }`; `RESOLVER_EXPEDIENTE` con `{ folio,
   resolucionId, articuloId, articuloNumero, sinSancion, sanciones: [ { id, tipo, sujeto, partidos, puntos,
-  monto, vigenteDesde, vigenteHasta } ] }`. Sin descripciones, fundamentos ni datos personales. El historial
+  monto, vigenteDesde, vigenteHasta } ], efectos: { equiposDadosDeBaja, partidosOtorgadosPorDefault,
+  partidosPerdidosRetroactivos, partidosYaPerdidos } }` (listas de identificadores; `{}` sin artículo). Cada
+  efecto se audita aparte: `DAR_BAJA_EQUIPO` (M-03, entidad `equipos`, con `origen: RESOLUCION`, `resolucionId`
+  y `folio`), `OTORGAR_DEFAULT_RESTANTE` (M-08, entidad `partidos`, con el equipo dado de baja, el ganador, el
+  estado anterior y el marcador) y `APLICAR_SANCION_RETROACTIVA` (M-08, entidad `resultados`, con los marcadores
+  anterior y nuevo). Sin descripciones, fundamentos ni datos personales. El historial
   guarda los motivos fijos de apertura manual, revisión y resolución. `PUBLICAR_SANCION` (entidad `sanciones`,
   `entidad_id` = la sanción, motivo fijo) con `{ folio, tipo, sujeto, temporadaId }`, sin nombres, CURP ni
   monto.
