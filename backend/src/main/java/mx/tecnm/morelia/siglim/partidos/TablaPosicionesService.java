@@ -100,6 +100,17 @@ public class TablaPosicionesService {
      * al cerrar la jornada, dentro de la transacción de la aprobación de la cédula (ADR-0006).
      */
     TablaPosicionesDto tablaParaHistorial(UUID grupoId) {
+        return tablaDelGrupo(grupoId);
+    }
+
+    /**
+     * Tabla calculada de un grupo de la liga <b>sin autorización</b>, para uso del sistema desde otro
+     * módulo: la liguilla (M-10, B-25.1) clasifica con ella después de exigir su propio permiso. Se
+     * llama dentro de la transacción de quien la usa; {@code 404} si el grupo no existe o es de otra
+     * liga. Es la misma tabla de {@link #consultar(UUID)}: {@code calcular_tabla()} con la versión
+     * vigente de los parámetros y los sorteos registrados.
+     */
+    public TablaPosicionesDto tablaDelGrupo(UUID grupoId) {
         GrupoTabla grupo = tablas.buscarEnLiga(ligaId, grupoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Grupo " + grupoId));
         return armar(grupo);
