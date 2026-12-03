@@ -21,10 +21,10 @@ Criterios de B-16 (RF-051):
 
 ## 1. Entorno
 
-Igual que la [prueba H-28.3](H-28-correccion-resultado.md#1-entorno), ejecutada en la misma sesión y justo
-antes: PostgreSQL local en Docker (`siglim-b173`) con todas las migraciones de `develop`, servidor local que
-imita Supabase Auth, backend y frontend de esta rama, y el panel de navegador de la app de escritorio de Claude
-a 1280 px con la sesión del Presidente.
+Igual que la [prueba H-28.3](H-28-correccion-resultado.md#1-entorno), ejecutada en la misma sesión justo
+después de esta: PostgreSQL local en Docker (`siglim-b173`) con todas las migraciones de `develop`, servidor
+local que imita Supabase Auth, backend y frontend de esta rama, y el panel de navegador de la app de escritorio
+de Claude a 1280 px con la sesión del Presidente.
 
 **Por qué no el compartido.** Para cerrar una jornada hay que aprobar las cédulas de todos sus partidos; la foto
 y el `GUARDAR_TABLA_HISTORIAL` de la auditoría son permanentes (`UNIQUE (jornada_id)`, sin flujo para
