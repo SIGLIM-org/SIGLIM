@@ -508,6 +508,7 @@ flowchart BT
     ARB -. "implementa ConsultaDesignaciones" .-> PRO
     PAR -. "implementa<br/>ConsultaPartidosPropios" .-> REG
     DIS -. "implementa<br/>ConsultaSancionesPropias" .-> REG
+    DIS -. "implementa<br/>ConsultaResoluciones" .-> PAR
 ```
 
 *Figura 12. Niveles de dependencia entre módulos (se muestran las relaciones principales).*
@@ -519,6 +520,7 @@ flowchart BT
 | Sanción de multa → cobro (RF-133) | `disciplina` llama a `TesoreriaService` | Misma transacción |
 | Cobro vencido → baja por falta de pago (RF-130, RF-141) | Evento `CobroVencido`, oyente en `disciplina` | Misma transacción |
 | Resolución con efecto retroactivo → resultados (RF-052, RF-131) | `disciplina` llama a `PartidosService` | Misma transacción |
+| Corrección del resultado por resolución → validar la resolución (RF-052, VAL-010, H-28.1) | Interfaz `ConsultaResoluciones` de `partidos`, implementada por `disciplina` (DEC-290); `ResultadosService` es público para que `disciplina` lo llame | Solo lectura |
 | Sanción vigente → conflicto de programación o alineación (RF-020, RF-039) | Interfaces de `programacion` y `partidos` implementadas por `disciplina` | Solo lectura |
 | Consulta propia → partidos y sanciones del jugador (RF-144, H-24.1) | Interfaces `ConsultaPartidosPropios` y `ConsultaSancionesPropias` de `registros`, implementadas por `partidos` y `disciplina` (DEC-143) | Solo lectura |
 | Cualquier evento → avisos y correo (RF-142, RF-143) | Oyentes de `notificaciones`; correo por bandeja de salida | Aviso en la misma transacción; correo después |
