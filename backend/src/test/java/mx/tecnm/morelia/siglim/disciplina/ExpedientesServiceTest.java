@@ -38,6 +38,10 @@ import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.SancionBloqueada
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.SancionNueva;
 import mx.tecnm.morelia.siglim.disciplina.ExpedientesRepository.TemporadaFolio;
 import mx.tecnm.morelia.siglim.disciplina.ResolverExpedienteRequest.SancionRequest;
+import mx.tecnm.morelia.siglim.organizacion.EquipoService;
+import mx.tecnm.morelia.siglim.partidos.EfectosResolucionService;
+import mx.tecnm.morelia.siglim.partidos.EfectosResolucionService.EfectoRetroactivo;
+import mx.tecnm.morelia.siglim.partidos.EfectosResolucionService.ResolucionAplicada;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion.AlcanceAutorizacion;
 import mx.tecnm.morelia.siglim.seguridad.ObjetivoAutorizacion;
@@ -79,8 +83,10 @@ class ExpedientesServiceTest {
     private final Autorizacion autorizacion = mock(Autorizacion.class);
     private final AuditoriaService auditoria = mock(AuditoriaService.class);
     private final MotivoOperacion motivoOperacion = mock(MotivoOperacion.class);
+    private final EquipoService equipos = mock(EquipoService.class);
+    private final EfectosResolucionService efectos = mock(EfectosResolucionService.class);
     private final ExpedientesService servicio = new ExpedientesService(expedientes, folios, articulos, autorizacion,
-            auditoria, motivoOperacion, RELOJ, new SiglimPropiedades(null, null, null, LIGA));
+            auditoria, motivoOperacion, RELOJ, equipos, efectos, new SiglimPropiedades(null, null, null, LIGA));
 
     @BeforeEach
     void iniciarSesion() {
@@ -94,6 +100,7 @@ class ExpedientesServiceTest {
         given(expedientes.insertarResolucion(any(), any(), anyString(), Mockito.anyBoolean(), any()))
                 .willReturn(RESOLUCION);
         given(expedientes.insertarSancion(any(), any(), any())).willReturn(SANCION);
+        given(efectos.aplicarRetroactiva(any(), any())).willReturn(new EfectoRetroactivo(List.of(), List.of()));
     }
 
     @AfterEach
@@ -488,6 +495,119 @@ class ExpedientesServiceTest {
                 LocalDate.of(2035, 9, 9), null, estado, new ExpedienteDto.FolioDto(EXPEDIENTE, "EXP-2035-0001"), null,
                 publicadaEn, new SancionDto.ContextoDto(new ReferenciaDto(EQUIPO, "Halcones"), new ReferenciaDto(CLUB,
                 "Club Halcones"), null), List.of());
+    }
+
+    // ── Efectos automáticos (B-22.1) ────────────────────────────────────────────────────────────
+
+    private static final UUID PARTIDO_1 = UUID.fromString("b2200000-0000-4000-8000-000000000001");
+    private static final UUID PARTIDO_2 = UUID.fromString("b2200000-0000-4000-8000-000000000002");
+    private static final ResolucionAplicada APLICADA = new ResolucionAplicada(RESOLUCION, "EXP-2035-0001", TEMPORADA);
+
+    @Test
+    @DisplayName("RF-130 · RF-132: la baja de un equipo lo da de baja y otorga sus partidos restantes en la misma resolución")
+    void resolverBajaDeEquipoAplicaEfectos() {
+        enRevision();
+        given(articulos.buscar(LIGA, ARTICULO)).willReturn(Optional.of(articuloConRestantes(TipoSancion.BAJA,
+                SujetoSancion.EQUIPO, EfectoSancion.HACIA_ADELANTE, true)));
+        given(equipos.darDeBajaPorResolucion(EQUIPO, RESOLUCION, "EXP-2035-0001")).willReturn(true);
+        given(efectos.otorgarRestantes(APLICADA, EQUIPO)).willReturn(List.of(PARTIDO_1, PARTIDO_2));
+
+        resolverCon(sancionA(null, EQUIPO, null));
+
+        InOrder orden = Mockito.inOrder(expedientes, equipos, efectos, motivoOperacion, auditoria);
+        orden.verify(expedientes).insertarSancion(eq(RESOLUCION), eq(TEMPORADA), any());
+        orden.verify(expedientes).cambiarEstado(EXPEDIENTE, EstadoExpediente.RESUELTO);
+        orden.verify(equipos).darDeBajaPorResolucion(EQUIPO, RESOLUCION, "EXP-2035-0001");
+        orden.verify(efectos).otorgarRestantes(APLICADA, EQUIPO);
+        orden.verify(motivoOperacion).fijar(ExpedientesService.MOTIVO_RESOLUCION);
+        orden.verify(auditoria).registrar(any());
+        verify(efectos, never()).aplicarRetroactiva(any(), any());
+        assertThat(efectosAuditados()).containsEntry("equiposDadosDeBaja", List.of(EQUIPO.toString()))
+                .containsEntry("partidosOtorgadosPorDefault", List.of(PARTIDO_1.toString(), PARTIDO_2.toString()))
+                .containsEntry("partidosPerdidosRetroactivos", List.of());
+    }
+
+    @Test
+    @DisplayName("DEC-32: si el artículo no otorga los restantes, la baja del equipo deja sus partidos como están")
+    void resolverBajaSinRestantes() {
+        enRevision();
+        given(articulos.buscar(LIGA, ARTICULO)).willReturn(Optional.of(articuloConRestantes(TipoSancion.BAJA,
+                SujetoSancion.EQUIPO, EfectoSancion.HACIA_ADELANTE, false)));
+        given(equipos.darDeBajaPorResolucion(EQUIPO, RESOLUCION, "EXP-2035-0001")).willReturn(true);
+
+        resolverCon(sancionA(null, EQUIPO, null));
+
+        verify(equipos).darDeBajaPorResolucion(EQUIPO, RESOLUCION, "EXP-2035-0001");
+        verifyNoInteractions(efectos);
+        assertThat(efectosAuditados()).containsEntry("partidosOtorgadosPorDefault", List.of());
+    }
+
+    @Test
+    @DisplayName("RF-131: un artículo retroactivo hace perder al equipo los partidos en que jugó la persona sancionada")
+    void resolverRetroactivaDeJugador() {
+        enRevision();
+        given(articulos.buscar(LIGA, ARTICULO)).willReturn(Optional.of(articuloConRestantes(TipoSancion.BAJA,
+                SujetoSancion.JUGADOR, EfectoSancion.RETROACTIVO, true)));
+        given(efectos.aplicarRetroactiva(APLICADA, JUGADOR))
+                .willReturn(new EfectoRetroactivo(List.of(PARTIDO_1), List.of(PARTIDO_2)));
+
+        resolverCon(sancionA(JUGADOR, null, null));
+
+        verify(efectos).aplicarRetroactiva(APLICADA, JUGADOR);
+        verify(efectos, never()).otorgarRestantes(any(), any());
+        verifyNoInteractions(equipos);
+        assertThat(efectosAuditados()).containsEntry("partidosPerdidosRetroactivos", List.of(PARTIDO_1.toString()))
+                .containsEntry("partidosYaPerdidos", List.of(PARTIDO_2.toString()));
+    }
+
+    @Test
+    @DisplayName("DEC-302: un efecto hacia adelante de un jugador no toca partidos jugados")
+    void resolverHaciaAdelanteSinEfectos() {
+        enRevision();
+        given(articulos.buscar(LIGA, ARTICULO)).willReturn(Optional.of(articuloConRestantes(
+                TipoSancion.SUSPENSION_PARTIDOS, SujetoSancion.JUGADOR, EfectoSancion.HACIA_ADELANTE, true)));
+
+        resolverCon(new SancionRequest(null, null, JUGADOR, null, null, 2, null, null, null, null));
+
+        verifyNoInteractions(efectos, equipos);
+    }
+
+    @Test
+    @DisplayName("DEC-302: la baja de un club queda registrada y no da de baja a sus equipos")
+    void resolverBajaDeClubSinEfectos() {
+        enRevision();
+        given(articulos.buscar(LIGA, ARTICULO)).willReturn(Optional.of(articuloConRestantes(TipoSancion.BAJA,
+                SujetoSancion.CLUB, EfectoSancion.RETROACTIVO, true)));
+
+        resolverCon(sancionA(null, null, CLUB));
+
+        verify(expedientes).insertarSancion(eq(RESOLUCION), eq(TEMPORADA), any());
+        verifyNoInteractions(efectos, equipos);
+    }
+
+    @Test
+    @DisplayName("RNF-004: si un efecto falla, la resolución no se audita y la excepción revierte la transacción")
+    void resolverEfectoFallido() {
+        enRevision();
+        given(articulos.buscar(LIGA, ARTICULO)).willReturn(Optional.of(articuloConRestantes(TipoSancion.BAJA,
+                SujetoSancion.EQUIPO, EfectoSancion.HACIA_ADELANTE, true)));
+        given(equipos.darDeBajaPorResolucion(EQUIPO, RESOLUCION, "EXP-2035-0001")).willReturn(true);
+        given(efectos.otorgarRestantes(APLICADA, EQUIPO)).willThrow(ReglaNegocioException.conflicto("RF-100",
+                "La temporada no tiene parámetros vigentes."));
+
+        esperarError(() -> resolverCon(sancionA(null, EQUIPO, null)), "RF-100", HttpStatus.CONFLICT);
+        verify(auditoria, never()).registrar(any());
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> efectosAuditados() {
+        return (Map<String, Object>) auditada().detalle().get("efectos");
+    }
+
+    private static ArticuloDto articuloConRestantes(TipoSancion tipo, SujetoSancion sujeto, EfectoSancion efecto,
+            boolean otorgaRestantes) {
+        return new ArticuloDto(ARTICULO, "DEMO-1", "Baja del equipo", tipo, sujeto, efecto, false,
+                tipo == TipoSancion.SUSPENSION_PARTIDOS ? 2 : null, null, null, otorgaRestantes, true, true);
     }
 
     private void resolverCon(SancionRequest sancion) {

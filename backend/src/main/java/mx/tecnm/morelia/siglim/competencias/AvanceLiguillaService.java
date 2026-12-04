@@ -12,6 +12,7 @@ import mx.tecnm.morelia.siglim.competencias.AvanceLiguillaRepository.PartidoDeLl
 import mx.tecnm.morelia.siglim.competencias.AvanceLlave.Equipos;
 import mx.tecnm.morelia.siglim.competencias.AvanceLlave.Marcador;
 import mx.tecnm.morelia.siglim.partidos.eventos.CedulaAprobada;
+import mx.tecnm.morelia.siglim.partidos.eventos.PartidoFinalizadoPorResolucion;
 import mx.tecnm.morelia.siglim.partidos.eventos.ResultadoCorregido;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -45,7 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       en su auditoría) y solo con identificadores.</li>
  * </ul>
  *
- * <p>Refs: B-25.2, RF-079, RF-080, RF-081, RF-093, RNF-004, DEC-28, DEC-293, DEC-297, DEC-298, ADR-0006
+ * <p>Refs: B-25.2, B-22.1, RF-079, RF-080, RF-081, RF-093, RNF-004, DEC-28, DEC-293, DEC-297, DEC-298, ADR-0006
  */
 @Service
 public class AvanceLiguillaService {
@@ -67,7 +68,21 @@ public class AvanceLiguillaService {
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void alAprobarCedula(CedulaAprobada evento) {
-        PartidoDeLlave partido = avances.partidoDeLlave(evento.ligaId(), evento.partidoId()).orElse(null);
+        decidir(evento.ligaId(), evento.partidoId());
+    }
+
+    /**
+     * Igual que {@link #alAprobarCedula}: un partido de llave pendiente que una resolución otorgó por default al
+     * rival (B-22.1, RF-132) también decide la llave.
+     */
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void alFinalizarPorResolucion(PartidoFinalizadoPorResolucion evento) {
+        decidir(evento.ligaId(), evento.partidoId());
+    }
+
+    private void decidir(UUID ligaId, UUID partidoId) {
+        PartidoDeLlave partido = avances.partidoDeLlave(ligaId, partidoId).orElse(null);
         if (partido == null) {
             return;
         }
@@ -95,10 +110,10 @@ public class AvanceLiguillaService {
         detalle.put("ganadorId", ganador.toString());
         detalle.put("porPenales", AvanceLlave.porPenales(marcador));
         detalle.put("siguienteLlaveId", llave.siguienteLlaveId() == null ? null : llave.siguienteLlaveId().toString());
-        auditar(evento.ligaId(), AVANZAR, "llaves", llave.id(), detalle);
+        auditar(ligaId, AVANZAR, "llaves", llave.id(), detalle);
 
         if (llave.siguienteLlaveId() == null) {
-            concluir(evento.ligaId(), fase, ganador, otro(partido, ganador));
+            concluir(ligaId, fase, ganador, otro(partido, ganador));
         }
     }
 

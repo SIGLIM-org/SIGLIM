@@ -1,7 +1,7 @@
 # Diccionario de datos
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 2.23 · 2 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
+Versión 2.24 · 3 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 
 > [!NOTE]
 > Este diccionario describe la migración
@@ -40,6 +40,7 @@ Versión 2.23 · 2 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alinead
 | 2.21 | 1 de diciembre de 2026 | Migración `20261201170000_vistas_publicas_portal.sql` (B-26.1, DEC-276 a DEC-279): vistas públicas nuevas `v_publica_jornadas` (jornadas `PUBLICADO` con su primer y último día, de su fecha de programación y de sus partidos no cancelados) y `v_publica_descansos` (equipo que descansa en cada jornada publicada, del calendario vigente), sin `security_invoker`, `SELECT` para `siglim_publico` y `siglim_app`, sin `INSERT` ni `UPDATE`; `v_publica_sanciones` se redefine con `partidos_cumplidos`, `articulo_descripcion`, `equipo_id`, `equipo`, `categoria_id` y `categoria` al final (el equipo de un jugador, por su registro en la temporada) y `v_publica_equipos` con `club_id` al final, conservando sus privilegios. Sin CURP, folio ni monto (RNF-012). No cambia tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_portal.sql`. |
 | 2.22 | 2 de diciembre de 2026 | Migración `20261202160000_clasificados_liguilla.sql` (B-25.1, RF-077, DEC-291, DEC-293): tabla nueva `clasificados_fase` (M-10), un renglón por equipo clasificado a la liguilla con `siembra` (única por fase), `posicion_tabla` y `puntos` tal como estaba la tabla al generar, porque la tabla de posiciones no se guarda (RN-022). Llave primaria `(fase_id, equipo_id)`, `ck_clasificados_fase_posiciones` (siembra y posición > 0) e índice `ix_clasificados_fase_equipo`. RLS con `app_sin_restriccion`; `siglim_app` solo tiene `SELECT` e `INSERT` (se revoca el `UPDATE` de los privilegios por defecto): la clasificación no se edita ni se borra. No se agrega trigger `BEFORE TRUNCATE`: la inmutabilidad la da el privilegio, como en las demás tablas fuera de SCRUM-397. |
 | 2.23 | 2 de diciembre de 2026 | Migración `20261203090000_partido_unico_por_llave.sql` (B-25.2, RF-080, DEC-296): índice único parcial `ux_partidos_llave_activo` sobre `partidos (llave_id)` `WHERE llave_id IS NOT NULL AND estado <> 'CANCELADO'`: una llave de la liguilla tiene un solo partido no cancelado; uno cancelado no cuenta y la llave se puede reprogramar. Su comentario (`M-10 · …`) no lleva código del ERS, así que un `23505` se traduce como `409 DUPLICADO`, igual que la validación del servicio. También cubre la FK `llave_id`. No cambia columnas, políticas, privilegios ni datos. |
+| 2.24 | 3 de diciembre de 2026 | Migración `20261203150000_finalizar_partido_por_resolucion.sql` (B-22.1, RF-132, DEC-32, DEC-302): `CREATE OR REPLACE` de `tg_partidos_estado()` (mismo trigger y firma). Agrega `PROGRAMADO`, `REPROGRAMADO` y `SUSPENDIDO → FINALIZADO` cuando el partido tiene un resultado vigente con origen `RESOLUCION`, y `FINALIZADO` acepta ese resultado en lugar de la cédula aprobada. Sirve para otorgar por default al rival los partidos pendientes de un equipo dado de baja por resolución. Las demás reglas no cambian; sin tablas, columnas ni códigos nuevos. |
 
 ## 1. Propósito y alcance
 
@@ -1261,7 +1262,7 @@ Restricciones, índices y triggers:
 - Índice `ix_partidos_visitante`: `USING btree (equipo_visitante_id, inicio)`
 - Índice único `ux_partidos_llave_activo`: `USING btree (llave_id) WHERE ((llave_id IS NOT NULL) AND (estado <> 'CANCELADO'))` — M-10: un solo partido no cancelado por llave de la liguilla (versión 2.23, RF-080, DEC-296).
 - Trigger `tg_partidos_actualizado_en` (before update) → `tg_actualizado_en()`
-- Trigger `tg_partidos_estado` (before update) → `tg_partidos_estado()`
+- Trigger `tg_partidos_estado` (before update) → `tg_partidos_estado()` — versión 2.24: `FINALIZADO` exige la cédula aprobada (RF-127) o, desde `PROGRAMADO`, `REPROGRAMADO` o `SUSPENDIDO`, un resultado vigente con origen `RESOLUCION` (RF-132, DEC-302).
 - Trigger `tg_partidos_historial` (after insert or update) → `tg_partidos_historial()`
 - Trigger `tg_partidos_programacion` (before insert or update of jornada_id, equipo_local_id, equipo_visitante_id, cancha_id, inicio) → `tg_partidos_programacion()`
 

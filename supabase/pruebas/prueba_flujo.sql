@@ -363,6 +363,25 @@ SELECT prueba.verifica((SELECT count(*) FROM siglim.resultados WHERE partido_id 
                    AND (SELECT version FROM siglim.resultados WHERE partido_id = 'a2000000-0000-4000-8000-000000000001' AND vigente) = 2, 'RF-052: versión anterior conservada');
 COMMIT;
 
+-- B-22.1 · RF-132, DEC-302: un partido pendiente solo pasa a FINALIZADO sin cédula si tiene un resultado vigente
+-- por resolución (se revierte para no alterar el resto del flujo)
+BEGIN;
+SET LOCAL ROLE siglim_app;
+SELECT prueba.como('30000000-0000-4000-8000-000000000002');   -- Programador
+INSERT INTO siglim.jornadas (id, grupo_id, numero, creado_por) VALUES
+  ('a1000000-0000-4000-8000-000000000009', '52000000-0000-4000-8000-000000000002', 9, '30000000-0000-4000-8000-000000000002');
+INSERT INTO siglim.partidos (id, jornada_id, equipo_local_id, equipo_visitante_id, cancha_id, inicio, fin_bloque) VALUES
+  ('a2000000-0000-4000-8000-000000000009', 'a1000000-0000-4000-8000-000000000009', '60000000-0000-4000-8000-00000000000a', '60000000-0000-4000-8000-00000000000c',
+   '70000000-0000-4000-8000-000000000001', '2026-10-31 09:00-06', '2026-10-31 09:00-06');
+SELECT prueba.como('30000000-0000-4000-8000-000000000010', 'Otorgado por default por baja');
+SELECT prueba.espera_error($$UPDATE siglim.partidos SET estado = 'FINALIZADO' WHERE id = 'a2000000-0000-4000-8000-000000000009'$$, 'RF-046');
+INSERT INTO siglim.resultados (partido_id, version, goles_local, goles_visitante, origen, resolucion_id, por_default, motivo, registrado_por)
+VALUES ('a2000000-0000-4000-8000-000000000009', 0, 0, 3, 'RESOLUCION', 'c3000000-0000-4000-8000-000000000001', true, 'Otorgado por default por baja', '30000000-0000-4000-8000-000000000010');
+UPDATE siglim.partidos SET estado = 'FINALIZADO' WHERE id = 'a2000000-0000-4000-8000-000000000009';
+SELECT prueba.verifica((SELECT estado FROM siglim.partidos WHERE id = 'a2000000-0000-4000-8000-000000000009') = 'FINALIZADO', 'RF-132: finalizado por resolución sin cédula');
+SELECT prueba.espera_error($$UPDATE siglim.partidos SET inicio = inicio + interval '1 day' WHERE id = 'a2000000-0000-4000-8000-000000000009'$$, 'RF-046');
+ROLLBACK;
+
 BEGIN;
 SET LOCAL ROLE siglim_app;
 SELECT prueba.como('30000000-0000-4000-8000-000000000003');

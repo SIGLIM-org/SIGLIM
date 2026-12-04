@@ -122,8 +122,10 @@ function vigencia(articulo: Articulo, borrador: BorradorSancion): string {
 /**
  * Lo que de verdad hace el sistema con la sanción en cuanto se emite. Solo afirma efectos que existen:
  * la suspensión o baja de un jugador bloquea su alineación (RF-064, RN-057); la de un equipo, su
- * programación; la pérdida de puntos se descuenta en la tabla calculada. Lo demás queda registrado sin
- * efecto automático todavía (RF-131, RF-133, H-28), y se dice.
+ * programación; la baja de un equipo lo da de baja y, si el artículo lo indica, otorga por default sus
+ * partidos pendientes (RF-130, RF-132); el efecto retroactivo de un jugador hace perder a su equipo los
+ * partidos jugados en que lo alineó (RF-131); la pérdida de puntos se descuenta en la tabla calculada.
+ * Lo demás queda registrado sin efecto automático todavía (RF-133, H-28), y se dice (B-22.1, DEC-302).
  */
 function efectosDe(articulo: Articulo, borrador: BorradorSancion): EfectoSancion[] {
   const efectos: EfectoSancion[] = []
@@ -132,7 +134,16 @@ function efectosDe(articulo: Articulo, borrador: BorradorSancion): EfectoSancion
   if (impide && articulo.sujeto === 'JUGADOR') {
     efectos.push({ tono: 'bloqueo', texto: 'No podrá alinearse en ninguna cédula mientras la sanción esté vigente.' })
   } else if (impide && articulo.sujeto === 'EQUIPO') {
+    if (articulo.tipoSancion === 'BAJA') {
+      efectos.push({ tono: 'bloqueo', texto: 'El equipo queda dado de baja al emitir la resolución.' })
+    }
     efectos.push({ tono: 'bloqueo', texto: 'No se le podrán programar partidos mientras la sanción esté vigente.' })
+    if (articulo.tipoSancion === 'BAJA' && articulo.otorgaDefaultRestantes) {
+      efectos.push({
+        tono: 'calculo',
+        texto: 'Sus partidos pendientes de la temporada se dan por ganados al rival con el marcador por default.',
+      })
+    }
   } else if (articulo.tipoSancion === 'PERDIDA_PUNTOS') {
     const puntos = entero(borrador.puntos)
     efectos.push({
@@ -144,7 +155,13 @@ function efectosDe(articulo: Articulo, borrador: BorradorSancion): EfectoSancion
   } else if (articulo.tipoSancion === 'PERDIDA_PARTIDO') {
     efectos.push({ tono: 'pendiente', texto: 'Queda registrada; el resultado del partido no cambia solo.' })
   }
-  if (articulo.efecto === 'RETROACTIVO') {
+  if (articulo.efecto === 'RETROACTIVO' && articulo.sujeto === 'JUGADOR') {
+    efectos.push({
+      tono: 'calculo',
+      texto:
+        'Su equipo pierde por default los partidos ya jugados de la temporada en que lo alineó; los que ya había perdido no cambian.',
+    })
+  } else if (articulo.efecto === 'RETROACTIVO') {
     efectos.push({
       tono: 'pendiente',
       texto: 'El efecto retroactivo sobre partidos ya jugados todavía no se aplica solo.',

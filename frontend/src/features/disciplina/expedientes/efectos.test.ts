@@ -41,7 +41,7 @@ describe('vista previa de efectos (H-27.3)', () => {
     })
   })
 
-  it('RN-057: la baja de un equipo bloquea su programación y acepta vigencia por fechas', () => {
+  it('RF-130, RF-132: la baja de un equipo lo da de baja, bloquea su programación y otorga sus pendientes', () => {
     const [previa] = vistaPrevia(
       articulo({ tipoSancion: 'BAJA', sujeto: 'EQUIPO', partidosSuspension: null }),
       [borrador({ sujetoId: 'e1', vigenteHasta: '2035-12-31' })],
@@ -51,11 +51,39 @@ describe('vista previa de efectos (H-27.3)', () => {
     expect(previa.sancionado).toBe('Halcones Primera')
     expect(previa.vigencia).toBe('Del 9 sep 2035 al 31 dic 2035')
     expect(previa.efectos).toEqual([
+      { tono: 'bloqueo', texto: 'El equipo queda dado de baja al emitir la resolución.' },
       { tono: 'bloqueo', texto: 'No se le podrán programar partidos mientras la sanción esté vigente.' },
+      {
+        tono: 'calculo',
+        texto: 'Sus partidos pendientes de la temporada se dan por ganados al rival con el marcador por default.',
+      },
     ])
   })
 
-  it('la pérdida de puntos cambia la tabla; multa, pérdida de partido y efecto retroactivo no se aplican solos', () => {
+  it('DEC-302: sin «otorga default a restantes» la baja no promete los partidos pendientes', () => {
+    const [previa] = vistaPrevia(
+      articulo({ tipoSancion: 'BAJA', sujeto: 'EQUIPO', partidosSuspension: null, otorgaDefaultRestantes: false }),
+      [borrador({ sujetoId: 'e1' })],
+      involucrados,
+    )
+
+    expect(previa.efectos.map((efecto) => efecto.tono)).toEqual(['bloqueo', 'bloqueo'])
+  })
+
+  it('RF-131: el efecto retroactivo de un jugador hace perder a su equipo los partidos en que lo alineó', () => {
+    const [previa] = vistaPrevia(articulo({ efecto: 'RETROACTIVO' }), [borrador()], involucrados)
+
+    expect(previa.efectos).toEqual([
+      { tono: 'bloqueo', texto: 'No podrá alinearse en ninguna cédula mientras la sanción esté vigente.' },
+      {
+        tono: 'calculo',
+        texto:
+          'Su equipo pierde por default los partidos ya jugados de la temporada en que lo alineó; los que ya había perdido no cambian.',
+      },
+    ])
+  })
+
+  it('la pérdida de puntos cambia la tabla; multa, pérdida de partido y el retroactivo de un equipo no se aplican solos', () => {
     expect(
       vistaPrevia(articulo({ tipoSancion: 'PERDIDA_PUNTOS', sujeto: 'EQUIPO', puntos: 3 }),
         [borrador({ sujetoId: 'e1', puntos: '1' })], involucrados)[0].efectos,
