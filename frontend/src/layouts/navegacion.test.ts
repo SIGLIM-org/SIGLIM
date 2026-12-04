@@ -202,6 +202,22 @@ describe('subsecciones', () => {
     expect(seccionDeRuta('/app/cedulasx')).toBeUndefined()
   })
 
+  it('B-25.3 · DEC-303: Partidos ofrece «Liguilla» después de la tabla, con los dos permisos de F-29', () => {
+    const partidos = seccionesApp.find(({ nombre }) => nombre === 'Partidos')
+    const nombres = partidos?.subsecciones?.map(({ nombre }) => nombre) ?? []
+
+    expect(partidos?.subsecciones).toContainEqual(
+      expect.objectContaining({
+        nombre: 'Liguilla',
+        ruta: '/app/partidos/liguilla',
+        permiso: ['partidos.partido:CONSULTAR', 'temporadas.temporada:CONSULTAR'],
+        requiereTodos: true,
+      }),
+    )
+    expect(nombres.indexOf('Liguilla')).toBe(nombres.indexOf('Tabla de posiciones') + 1)
+    expect(seccionDeRuta('/app/partidos/liguilla')?.nombre).toBe('Partidos')
+  })
+
   it('H-27.3: Disciplina ofrece «Expedientes» con CONSULTAR y sus pantallas quedan en la sección', () => {
     const disciplina = seccionesApp.find(({ nombre }) => nombre === 'Disciplina')
 

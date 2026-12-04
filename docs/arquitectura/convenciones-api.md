@@ -101,7 +101,8 @@ Versión 5.53 · 3 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.50 | 2 de diciembre de 2026 | H-28.1: §6.8 agrega `POST /partidos/{id}/resultados` (corrección del resultado oficial por resolución, `disciplina.expediente:RESOLVER` sobre la liga; cuerpo `{ resolucionId, golesLocal, golesVisitante, penalesLocal, penalesVisitante, porDefault, motivo }`; orden de errores `403 VAL-015` → `400 VALIDACION`/`400 RN-021` → `422 RF-047` → `404` → `403 VAL-010` → `409 RF-052`; `201` con las versiones y `Location`; auditoría `CORREGIR_RESULTADO`) y detalla `GET /partidos/{id}/resultados` (versiones de la más reciente a la más antigua, con `origen`, `cedulaId`, `resolucion { id, folio }`, `motivo`, `registradoEn` y `registradoPor`). Reemplaza la frase «no existe un endpoint para escribir un resultado oficial» (DEC-290). |
 | 5.51 | 2 de diciembre de 2026 | B-25.1: §6.10 «Liguilla» reemplaza la fila genérica de fases y llaves (RF-076 a RF-078, DEC-28, DEC-291 a DEC-295): `GET /grupos/{id}/liguilla` (`partidos.partido:CONSULTAR` con el ámbito de la tabla; con fase, lo guardado; sin fase, vista previa de clasificados y ronda 1 y `bloqueos` con todas las condiciones que faltan) y `POST /grupos/{id}/liguilla` sin cuerpo (`competencias.fase:EDITAR` sobre la liga): clasifica los N primeros de `calcular_tabla()` con siembra = posición, crea la fase `EN_JUEGO` con la versión vigente de parámetros, `clasificados_fase` y todas las llaves con el orden clásico de siembra (A = mejor sembrado = local), audita `GENERAR_LIGUILLA` y responde `201`; orden de errores `403 VAL-015` → `404` → `409 RF-076` ya existe → `409 RF-077` temporada no activa → `409 RF-100` sin parámetros → `409 RF-076` formato no soportado → `409 RF-077` fase regular sin terminar (`pendientes`) → `409 RF-077` equipos insuficientes → `409 VAL-011` empate en el corte (`empatesPendientes`). La fila de ascensos y descensos no cambia. |
 | 5.52 | 2 de diciembre de 2026 | B-25.2: §6.7 agrega `llaveId` al alta de partido (DEC-296: misma fase que la jornada, llave con sus dos equipos y sin ganador, local = A, un partido no cancelado por llave con `ux_partidos_llave_activo`, sin advertencia de localía; el `PATCH` no cambia los equipos de un partido de llave, `422 RF-080`) y `llaveId` en el partido. §6.8: aprobar la cédula o corregir el resultado de un partido de llave empatado sin penales que den ganador responde `422 RF-047` (DEC-297, DEC-298); la corrección publica `ResultadoCorregido`; las fotos de la tabla y su historial son solo de la fase regular (DEC-300). §6.10: el `GET` de la liguilla trae `partido` y `programable` por llave y `campeon`/`subcampeon` (DEC-299); el avance al aprobar la cédula, la final y la corrección después de avanzar (`409 RF-080`), con las auditorías `AVANZAR_LLAVE`, `CONCLUIR_FASE` y `CORREGIR_AVANCE` (DEC-297, DEC-298). Todo **[PROPUESTA]**. |
-| 5.53 | 3 de diciembre de 2026 | B-22.1: §6.9 con los efectos automáticos de `POST /expedientes/{id}/resoluciones` (DEC-302): baja del equipo (RF-130), partidos restantes por default al rival y finalizados sin cédula (RF-132), pérdida retroactiva de los partidos en que jugó el sancionado salvo los ya perdidos (RF-131), `409 RF-100` sin parámetros vigentes y la auditoría `DAR_BAJA_EQUIPO`, `OTORGAR_DEFAULT_RESTANTE`, `APLICAR_SANCION_RETROACTIVA` y el resumen `efectos` de `RESOLVER_EXPEDIENTE`. |
+| 5.53 | 3 de diciembre de 2026 | B-25.3: §6.10 registra que el profesor confirmó el formato de la liguilla (Teams, 3-dic-2026: por categoría y grupo, 8 clasificados, llave 1.º vs 8.º, partido único y penales directos; DEC-28 y DEC-294). El mecanismo y el contrato (DEC-291 a DEC-300, salvo DEC-294) siguen **[PROPUESTA]**. La pantalla B-05 (DEC-303 a DEC-308) usa el contrato sin cambios. |
+| 5.54 | 3 de diciembre de 2026 | B-22.1: §6.9 con los efectos automáticos de `POST /expedientes/{id}/resoluciones` (DEC-302): baja del equipo (RF-130), partidos restantes por default al rival y finalizados sin cédula (RF-132), pérdida retroactiva de los partidos en que jugó el sancionado salvo los ya perdidos (RF-131), `409 RF-100` sin parámetros vigentes y la auditoría `DAR_BAJA_EQUIPO`, `OTORGAR_DEFAULT_RESTANTE`, `APLICAR_SANCION_RETROACTIVA` y el resumen `efectos` de `RESOLVER_EXPEDIENTE`. |
 
 ## Índice
 
@@ -3448,6 +3449,9 @@ vigente de los parámetros y no se regenera ni se borra. Los partidos de cada ll
 `llaveId` en las jornadas de la fase (§6.7, DEC-296) y la llave avanza sola con el resultado oficial
 (B-25.2, abajo). Las respuestas llevan `Cache-Control: no-store`, como la tabla.
 
+El formato (por categoría y grupo, 8 clasificados, llave 1.º vs 8.º, partido único y penales directos) lo
+confirmó el profesor el 3-dic-2026.
+
 **`GET /grupos/{id}/liguilla`** (`partidos.partido:CONSULTAR` con el ámbito de la tabla de posiciones,
 §6.8; DEC-295). Un grupo inexistente, de otra liga o fuera de ámbito responde `404 NO_ENCONTRADO`.
 
@@ -3540,7 +3544,8 @@ enlazar `siguiente_llave_id`; solo la ronda 1 lleva equipos). Audita `GENERAR_LI
 No hay endpoint propio: el avance lo hace `competencias.AvanceLiguillaService`, oyente síncrono de
 `CedulaAprobada` y `ResultadoCorregido` (§6.8) en la **misma transacción** (ADR-0006); si falla, la
 aprobación o la corrección se revierte. Un partido sin llave se ignora. Bloquea la fase y después las
-llaves (`FOR UPDATE`). Todo **[PROPUESTA]**.
+llaves (`FOR UPDATE`). El criterio de ganador (goles y luego penales) lo confirmó el profesor (3-dic-2026); el
+mecanismo (oyente síncrono, avance y corrección después de avanzar) es **[PROPUESTA]**.
 
 - **Ganador (RF-079, DEC-28).** El de más goles del resultado vigente; con empate, el de más penales.
   La cédula y la corrección ya rechazaron un empate sin penales que den ganador (`422 RF-047`).

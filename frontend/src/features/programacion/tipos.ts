@@ -107,6 +107,11 @@ export type CrearPartidoPeticion = {
   motivoAceptacion?: string
   /** Emparejamiento pendiente de la fecha que este partido asigna (H-35, DEC-180). */
   emparejamientoId?: string
+  /**
+   * Llave de la liguilla que juega este partido (convenciones de API §6.7, B-25.2, DEC-296): obligatoria en
+   * una jornada de fase final y prohibida en la regular. El local debe ser el equipo A de la llave.
+   */
+  llaveId?: string
 }
 
 /**

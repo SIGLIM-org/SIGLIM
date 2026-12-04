@@ -236,6 +236,14 @@ export const seccionesApp: SeccionApp[] = [
         requiereTodos: true,
         descripcion: 'Tabla calculada de cada grupo, con el criterio de cada empate y el sorteo.',
       },
+      {
+        // B-05 / UI-019 (B-25.3, DEC-303): mismos permisos que F-29 para elegir temporada y grupo.
+        nombre: 'Liguilla',
+        ruta: '/app/partidos/liguilla',
+        permiso: ['partidos.partido:CONSULTAR', 'temporadas.temporada:CONSULTAR'],
+        requiereTodos: true,
+        descripcion: 'Cruces de la fase final de cada grupo, sus partidos y el campeón.',
+      },
     ],
   },
   {

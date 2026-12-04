@@ -820,4 +820,66 @@ describe('PantallaProgramacion (F-22, H-12.4)', () => {
       await screen.findByText('Partido programado en la jornada 1.'),
     ).toBeInTheDocument()
   })
+
+  describe('DEC-307: jornadas de la liguilla', () => {
+    /** Una regular publicada y la de la liguilla (con su propia numeración), que queda elegida por ser la última. */
+    const REGULAR: Jornada = {
+      ...JORNADA,
+      id: 'j0',
+      numero: 3,
+      estadoPublicacion: 'PUBLICADO',
+      partidos: undefined,
+    }
+    const DE_LIGUILLA: Jornada = { ...JORNADA, faseId: 'f1', numero: 7, partidos: [] }
+
+    function responderConLiguilla() {
+      responder({
+        jornadas: pagina([REGULAR, { ...DE_LIGUILLA, partidos: undefined }]),
+        detalle: DE_LIGUILLA,
+        verificacion: { conflictos: [], advertencias: [] },
+      })
+    }
+
+    it('rotula la jornada de la fase, no ofrece agregar partidos y enlaza a la liguilla', async () => {
+      otorgar(CONSULTAR, EDITAR)
+      responderConLiguilla()
+      montarPantalla()
+
+      expect(
+        await screen.findByRole('heading', { name: 'Liguilla · Jornada 7' }),
+      ).toBeInTheDocument()
+      const selector = screen.getByLabelText('Jornada')
+      expect(
+        within(selector).getByRole('option', { name: 'Liguilla · Jornada 7 · Borrador' }),
+      ).toBeInTheDocument()
+      // La regular no cambia.
+      expect(
+        within(selector).getByRole('option', { name: 'Jornada 3 · Publicado' }),
+      ).toBeInTheDocument()
+
+      expect(
+        screen.getByText(/Los partidos de la liguilla se programan desde la pantalla de la liguilla/),
+      ).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Ir a la liguilla' })).toHaveAttribute(
+        'href',
+        '/app/partidos/liguilla?temporada=t1&grupo=g1',
+      )
+      expect(screen.queryByRole('button', { name: 'Programar partido' })).not.toBeInTheDocument()
+      expect(screen.getByText('Sin partidos programados')).toBeInTheDocument()
+    })
+
+    it('el número sugerido de una jornada nueva solo cuenta las regulares', async () => {
+      const usuario = userEvent.setup()
+      otorgar(CONSULTAR, EDITAR)
+      responderConLiguilla()
+      montarPantalla()
+
+      await screen.findByRole('heading', { name: 'Liguilla · Jornada 7' })
+      await usuario.click(screen.getByRole('button', { name: 'Nueva jornada' }))
+
+      expect(
+        within(screen.getByRole('dialog')).getByLabelText(/Número de jornada/),
+      ).toHaveValue(4)
+    })
+  })
 })
