@@ -1,0 +1,71 @@
+== 1. Parámetros deportivos de la temporada (versión configurada para la liguilla) ==
+ version | clasificados_liguilla | formato_liguilla | empate_liguilla_por_penales | es_demo 
+---------+-----------------------+------------------+-----------------------------+---------
+       1 |                     4 | PARTIDO_UNICO    | t                           | t
+(1 row)
+
+
+== 2. Fase de liguilla: estado, campeón y subcampeón ==
+                  id                  |   tipo   |  estado   |            parametros_id             |     campeon     |  subcampeon  |    configurada_por     |           creado_en           
+--------------------------------------+----------+-----------+--------------------------------------+-----------------+--------------+------------------------+-------------------------------
+ 9fc18a91-86e6-4ce8-b1fd-01934138efc3 | LIGUILLA | CONCLUIDA | a547b9c2-3f5c-457c-a7d5-2c2f1f88b3cb | Valladolid B-25 | Águilas B-25 | Programador de la Liga | 2026-12-05 03:01:53.798451+00
+(1 row)
+
+
+== 3. Clasificados a la liguilla (siembra y posición de la tabla) ==
+ siembra | posicion_tabla | puntos |     nombre      
+---------+----------------+--------+-----------------
+       1 |              1 |      9 | Águilas B-25
+       2 |              2 |      6 | Valladolid B-25
+       3 |              3 |      3 | Camelinas B-25
+       4 |              4 |      0 | Unión B-25
+(4 rows)
+
+
+== 4. Cruces generados: ronda, orden, equipos, ganador y llave siguiente ==
+ ronda | orden |    equipo_a     |    equipo_b     |     ganador     |          siguiente_llave_id          
+-------+-------+-----------------+-----------------+-----------------+--------------------------------------
+     1 |     1 | Águilas B-25    | Unión B-25      | Águilas B-25    | 75a75c9e-c3df-49e1-ae57-8e96bb41a2fb
+     1 |     2 | Valladolid B-25 | Camelinas B-25  | Valladolid B-25 | 75a75c9e-c3df-49e1-ae57-8e96bb41a2fb
+     2 |     1 | Águilas B-25    | Valladolid B-25 | Valladolid B-25 | 
+(3 rows)
+
+
+== 5. Partidos de la liguilla: programación y estado ==
+ jornada | ronda | orden |      local      |    visitante    |         inicio         |   estado   |               llave_id               
+---------+-------+-------+-----------------+-----------------+------------------------+------------+--------------------------------------
+       1 |     1 |     1 | Águilas B-25    | Unión B-25      | 2031-11-16 16:00:00+00 | FINALIZADO | 4a680f1a-3448-4d9d-bafb-2253c5bb01a5
+       1 |     1 |     2 | Valladolid B-25 | Camelinas B-25  | 2031-11-16 18:00:00+00 | FINALIZADO | e8ffb24b-f4be-49f3-858f-b05fcdf6eb14
+       2 |     2 |     1 | Águilas B-25    | Valladolid B-25 | 2031-11-23 16:00:00+00 | FINALIZADO | 75a75c9e-c3df-49e1-ae57-8e96bb41a2fb
+(3 rows)
+
+
+== 6. Resultados oficiales de la liguilla (origen cédula, versión vigente) ==
+               llave_id               | version | goles_local | goles_visitante | penales_local | penales_visitante | origen | vigente |                 motivo                 
+--------------------------------------+---------+-------------+-----------------+---------------+-------------------+--------+---------+----------------------------------------
+ 4a680f1a-3448-4d9d-bafb-2253c5bb01a5 |       1 |           2 |               0 |               |                   | CEDULA | t       | Cédula aprobada por el árbitro central
+ e8ffb24b-f4be-49f3-858f-b05fcdf6eb14 |       1 |           1 |               1 |             4 |                 3 | CEDULA | t       | Cédula aprobada por el árbitro central
+ 75a75c9e-c3df-49e1-ae57-8e96bb41a2fb |       1 |           0 |               1 |               |                   | CEDULA | t       | Cédula aprobada por el árbitro central
+(3 rows)
+
+
+== 7. Cédulas aprobadas que oficializaron los resultados ==
+                  id                  |  estado  | goles_local | goles_visitante | penales_local | penales_visitante |          aprobada_en          |       aprobada_por       
+--------------------------------------+----------+-------------+-----------------+---------------+-------------------+-------------------------------+--------------------------
+ f2500000-0000-4000-8000-000000000001 | APROBADA |           2 |               0 |               |                   | 2026-12-05 03:03:23.397126+00 | Ramiro Xool Ek (árbitro)
+ f2500000-0000-4000-8000-000000000002 | APROBADA |           1 |               1 |             4 |                 3 | 2026-12-05 03:03:27.773417+00 | Ramiro Xool Ek (árbitro)
+ f2500000-0000-4000-8000-000000000003 | APROBADA |           0 |               1 |               |                   | 2026-12-05 03:03:59.207145+00 | Ramiro Xool Ek (árbitro)
+(3 rows)
+
+
+== 8. Auditoría de la operación (M-10 y parámetros) ==
+          ocurrido_en          |              perfil_id               |        accion        |       entidad        |              entidad_id              |                 motivo                 |                                                                                                                                                                                                                                                                                            detalle                                                                                                                                                                                                                                                                                             
+-------------------------------+--------------------------------------+----------------------+----------------------+--------------------------------------+----------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ 2026-12-05 03:01:38.67209+00  | b2500000-0000-4000-8000-000000000001 | REGISTRAR_PARAMETROS | parametros_temporada | a547b9c2-3f5c-457c-a7d5-2c2f1f88b3cb | Configuración de la liguilla B-25.4    | {"campos": ["puntosVictoria", "puntosEmpate", "puntosDerrota", "criteriosDesempate", "golesDefaultGanador", "golesDefaultPerdedor", "plazoValidacionCedulaHoras", "duracionJuegoMin", "bloqueCanchaMin", "clasificadosLiguilla", "formatoLiguilla", "empateLiguillaPorPenales", "equiposAscienden", "equiposDescienden", "permiteCambioClub", "equiposPorArbitro", "fechasFaseRegular", "fechasFinalesUnidadDeportiva", "vueltas", "horaInicioJuego", "horaFinJuego", "esDemo"], "esDemo": true, "version": 1, "temporadaId": "d2500000-0000-4000-8000-000000000001", "versionAnterior": null}
+ 2026-12-05 03:01:53.798451+00 | b2500000-0000-4000-8000-000000000002 | GENERAR_LIGUILLA     | fases                | 9fc18a91-86e6-4ce8-b1fd-01934138efc3 |                                        | {"grupoId": "d2500000-0000-4000-8000-000000000004", "clasificados": ["e2500000-0000-4000-8000-000000000011", "e2500000-0000-4000-8000-000000000012", "e2500000-0000-4000-8000-000000000013", "e2500000-0000-4000-8000-000000000014"], "versionParametros": 1}
+ 2026-12-05 03:03:23.397126+00 | b2500000-0000-4000-8000-000000000004 | AVANZAR_LLAVE        | llaves               | 4a680f1a-3448-4d9d-bafb-2253c5bb01a5 | Cédula aprobada por el árbitro central | {"orden": 1, "ronda": 1, "faseId": "9fc18a91-86e6-4ce8-b1fd-01934138efc3", "ganadorId": "e2500000-0000-4000-8000-000000000011", "partidoId": "00203211-f421-4f39-be58-fcfbcdbfadcb", "porPenales": false, "siguienteLlaveId": "75a75c9e-c3df-49e1-ae57-8e96bb41a2fb"}
+ 2026-12-05 03:03:27.773417+00 | b2500000-0000-4000-8000-000000000004 | AVANZAR_LLAVE        | llaves               | e8ffb24b-f4be-49f3-858f-b05fcdf6eb14 | Cédula aprobada por el árbitro central | {"orden": 2, "ronda": 1, "faseId": "9fc18a91-86e6-4ce8-b1fd-01934138efc3", "ganadorId": "e2500000-0000-4000-8000-000000000012", "partidoId": "0f793ac4-0d95-4388-ae4d-bb03f29628c7", "porPenales": true, "siguienteLlaveId": "75a75c9e-c3df-49e1-ae57-8e96bb41a2fb"}
+ 2026-12-05 03:03:59.207145+00 | b2500000-0000-4000-8000-000000000004 | AVANZAR_LLAVE        | llaves               | 75a75c9e-c3df-49e1-ae57-8e96bb41a2fb | Cédula aprobada por el árbitro central | {"orden": 1, "ronda": 2, "faseId": "9fc18a91-86e6-4ce8-b1fd-01934138efc3", "ganadorId": "e2500000-0000-4000-8000-000000000012", "partidoId": "c7ba95df-c66d-4764-8cf3-115289803c96", "porPenales": false, "siguienteLlaveId": null}
+ 2026-12-05 03:03:59.207145+00 | b2500000-0000-4000-8000-000000000004 | CONCLUIR_FASE        | fases                | 9fc18a91-86e6-4ce8-b1fd-01934138efc3 | Cédula aprobada por el árbitro central | {"grupoId": "d2500000-0000-4000-8000-000000000004", "campeonId": "e2500000-0000-4000-8000-000000000012", "subcampeonId": "e2500000-0000-4000-8000-000000000011"}
+(6 rows)
+

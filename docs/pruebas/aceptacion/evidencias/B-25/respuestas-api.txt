@@ -1,0 +1,260 @@
+# Prueba B-25.4 — respuestas de la API (base local, 2026-12-04, 21:00 a 21:09, hora de Morelia)
+# Formato: '> MÉTODO ruta (cuenta)' y, cuando aplica, el cuerpo enviado; '< HTTP código' y un extracto de la respuesta.
+# Sin tokens ni contraseñas. La base es local y desechable; el proyecto compartido no se tocó.
+# La captura y el envío de la cédula se prepararon por SQL, como en AvanceLiguillaIT; ese flujo se prueba en
+# H-16/H-17. La aprobación sí se hizo por la API, con el árbitro central designado en cada partido.
+
+## CA-1 — Configurar la fase final (Administrador)
+
+> POST /api/v1/temporadas/d2500000-0000-4000-8000-000000000001/parametros  (cuenta: Administrador de la Liga)
+{
+  "puntosVictoria": 3,
+  "puntosEmpate": 1,
+  "puntosDerrota": 0,
+  "criteriosDesempate": ["PUNTOS", "DIFERENCIA_GOLES", "GOLES_FAVOR",
+                         "ENFRENTAMIENTO_DIRECTO", "MENOS_EXPULSIONES", "SORTEO"],
+  "golesDefaultGanador": 3,
+  "golesDefaultPerdedor": 0,
+  "plazoValidacionCedulaHoras": 48,
+  "duracionJuegoMin": 90,
+  "bloqueCanchaMin": 120,
+  "clasificadosLiguilla": 4,
+  "formatoLiguilla": "PARTIDO_UNICO",
+  "empateLiguillaPorPenales": true,
+  "equiposAscienden": 2,
+  "equiposDescienden": 2,
+  "permiteCambioClub": true,
+  "equiposPorArbitro": 4,
+  "fechasFaseRegular": 3,
+  "fechasFinalesUnidadDeportiva": 10,
+  "vueltas": 1,
+  "horaInicioJuego": "08:00:00",
+  "horaFinJuego": "18:00:00",
+  "esDemo": true,
+  "categorias": [],
+  "motivo": "Configuración de la liguilla B-25.4"
+}
+< HTTP 201  Location: /api/v1/temporadas/d2500000-0000-4000-8000-000000000001/parametros/1
+{
+  "id": "a547b9c2-3f5c-457c-a7d5-2c2f1f88b3cb",
+  "temporadaId": "d2500000-0000-4000-8000-000000000001",
+  "version": 1,
+  "clasificadosLiguilla": 4,
+  "formatoLiguilla": "PARTIDO_UNICO",
+  "empateLiguillaPorPenales": true,
+  "esDemo": true,
+  "camposDemo": ["puntosVictoria", "puntosEmpate", "puntosDerrota", "criteriosDesempate",
+                 "golesDefaultGanador", "golesDefaultPerdedor", "plazoValidacionCedulaHoras",
+                 "bloqueCanchaMin", "clasificadosLiguilla", "formatoLiguilla",
+                 "empateLiguillaPorPenales", "equiposAscienden", "equiposDescienden",
+                 "equiposPorArbitro", "fechasFinalesUnidadDeportiva", "horaInicioJuego",
+                 "horaFinJuego"],
+  "motivo": "Configuración de la liguilla B-25.4",
+  "creadoPor": {"id": "b2500000-0000-4000-8000-000000000001", "nombre": "Administrador de la Liga"},
+  "creadoEn": "2026-12-04T21:01:38.67209-06:00"
+}
+
+## CA-2 — Clasificados y cruces generados (Programador)
+
+> GET /api/v1/grupos/d2500000-0000-4000-8000-000000000004/tabla  (cuenta: Programador de la Liga)
+< HTTP 200
+{
+  "parametros": {"version": 1, "esDemo": true, "puntosVictoria": 3, "puntosEmpate": 1,
+                 "puntosDerrota": 0, "admiteSorteo": true},
+  "filas": [
+    {"posicion": 1, "equipo": {"id": "e2500000-0000-4000-8000-000000000011",
+                               "nombre": "Águilas B-25"}, "pj": 3, "pg": 3, "pe": 0, "pp": 0,
+     "gf": 3, "gc": 0, "dg": 3, "puntos": 9, "definidoPor": null},
+    {"posicion": 2, "equipo": {"id": "e2500000-0000-4000-8000-000000000012",
+                               "nombre": "Valladolid B-25"}, "pj": 3, "pg": 2, "pe": 0, "pp": 1,
+     "gf": 2, "gc": 1, "dg": 1, "puntos": 6, "definidoPor": null},
+    {"posicion": 3, "equipo": {"id": "e2500000-0000-4000-8000-000000000013",
+                               "nombre": "Camelinas B-25"}, "pj": 3, "pg": 1, "pe": 0, "pp": 2,
+     "gf": 1, "gc": 2, "dg": -1, "puntos": 3, "definidoPor": null},
+    {"posicion": 4, "equipo": {"id": "e2500000-0000-4000-8000-000000000014",
+                               "nombre": "Unión B-25"}, "pj": 3, "pg": 0, "pe": 0, "pp": 3,
+     "gf": 0, "gc": 3, "dg": -3, "puntos": 0, "definidoPor": null}
+  ]
+}
+
+> GET /api/v1/grupos/d2500000-0000-4000-8000-000000000004/liguilla  (sin generar)
+< HTTP 200
+{
+  "parametros": {"version": 1, "esDemo": true, "clasificados": 4,
+                 "formato": "PARTIDO_UNICO", "empatePorPenales": true},
+  "fase": null,
+  "clasificados": [
+    {"siembra": 1, "posicionTabla": 1, "equipo": {"id": "e2500000-0000-4000-8000-000000000011",
+                                                  "nombre": "Águilas B-25"}, "puntos": 9},
+    {"siembra": 2, "posicionTabla": 2, "equipo": {"id": "e2500000-0000-4000-8000-000000000012",
+                                                  "nombre": "Valladolid B-25"}, "puntos": 6},
+    {"siembra": 3, "posicionTabla": 3, "equipo": {"id": "e2500000-0000-4000-8000-000000000013",
+                                                  "nombre": "Camelinas B-25"}, "puntos": 3},
+    {"siembra": 4, "posicionTabla": 4, "equipo": {"id": "e2500000-0000-4000-8000-000000000014",
+                                                  "nombre": "Unión B-25"}, "puntos": 0}
+  ],
+  "rondas": 2,
+  "llaves": [
+    {"id": null, "ronda": 1, "orden": 1,
+     "equipoA": {"id": "e2500000-0000-4000-8000-000000000011", "nombre": "Águilas B-25", "siembra": 1},
+     "equipoB": {"id": "e2500000-0000-4000-8000-000000000014", "nombre": "Unión B-25", "siembra": 4},
+     "ganador": null, "partido": null, "programable": false},
+    {"id": null, "ronda": 1, "orden": 2,
+     "equipoA": {"id": "e2500000-0000-4000-8000-000000000012", "nombre": "Valladolid B-25", "siembra": 2},
+     "equipoB": {"id": "e2500000-0000-4000-8000-000000000013", "nombre": "Camelinas B-25", "siembra": 3},
+     "ganador": null, "partido": null, "programable": false},
+    {"id": null, "ronda": 2, "orden": 1, "equipoA": null, "equipoB": null,
+     "ganador": null, "partido": null, "programable": false}
+  ],
+  "bloqueos": []
+}
+
+> POST /api/v1/grupos/d2500000-0000-4000-8000-000000000004/liguilla  (cuenta: Programador de la Liga)
+< HTTP 200
+{
+  "fase": {"id": "9fc18a91-86e6-4ce8-b1fd-01934138efc3", "estado": "EN_JUEGO",
+           "parametrosVersion": 1,
+           "configuradaPor": {"id": "b2500000-0000-4000-8000-000000000002",
+                              "nombre": "Programador de la Liga"},
+           "creadaEn": "2026-12-05T03:01:53.798451Z", "campeon": null, "subcampeon": null},
+  "llaves": [
+    {"id": "4a680f1a-3448-4d9d-bafb-2253c5bb01a5", "ronda": 1, "orden": 1,
+     "equipoA": "Águilas B-25", "equipoB": "Unión B-25", "ganador": null, "programable": false},
+    {"id": "e8ffb24b-f4be-49f3-858f-b05fcdf6eb14", "ronda": 1, "orden": 2,
+     "equipoA": "Valladolid B-25", "equipoB": "Camelinas B-25", "ganador": null, "programable": false},
+    {"id": "75a75c9e-c3df-49e1-ae57-8e96bb41a2fb", "ronda": 2, "orden": 1,
+     "equipoA": null, "equipoB": null, "ganador": null, "programable": false}
+  ],
+  "bloqueos": []
+}
+
+## CA-3 — Avance de la fase con resultados oficiales
+
+> POST /api/v1/jornadas  (cuenta: Programador de la Liga)
+{"grupoId": "d2500000-0000-4000-8000-000000000004",
+ "faseId": "9fc18a91-86e6-4ce8-b1fd-01934138efc3", "numero": 1}
+< HTTP 201  Location: /api/v1/jornadas/5b74d3ab-2f92-4524-a81d-3be4dbee806d
+{"id": "5b74d3ab-2f92-4524-a81d-3be4dbee806d", "faseId": "9fc18a91-86e6-4ce8-b1fd-01934138efc3",
+ "numero": 1, "estadoPublicacion": "BORRADOR", "partidos": []}
+
+> POST /api/v1/jornadas/5b74d3ab-2f92-4524-a81d-3be4dbee806d/partidos  (semifinal 1)
+{"equipoLocalId": "e2500000-0000-4000-8000-000000000011",
+ "equipoVisitanteId": "e2500000-0000-4000-8000-000000000014",
+ "canchaId": "d2500000-0000-4000-8000-000000000005",
+ "inicio": "2031-11-16T10:00:00-06:00",
+ "llaveId": "4a680f1a-3448-4d9d-bafb-2253c5bb01a5"}
+< HTTP 201  Location: /api/v1/partidos/00203211-f421-4f39-be58-fcfbcdbfadcb
+{"id": "00203211-f421-4f39-be58-fcfbcdbfadcb", "estado": "PROGRAMADO",
+ "equipoLocal": {"nombre": "Águilas B-25"}, "equipoVisitante": {"nombre": "Unión B-25"},
+ "inicio": "2031-11-16T10:00:00-06:00", "finBloque": "2031-11-16T12:00:00-06:00",
+ "llaveId": "4a680f1a-3448-4d9d-bafb-2253c5bb01a5"}
+
+> POST /api/v1/jornadas/5b74d3ab-2f92-4524-a81d-3be4dbee806d/partidos  (semifinal 2)
+{"equipoLocalId": "e2500000-0000-4000-8000-000000000012",
+ "equipoVisitanteId": "e2500000-0000-4000-8000-000000000013",
+ "canchaId": "d2500000-0000-4000-8000-000000000005",
+ "inicio": "2031-11-16T12:00:00-06:00",
+ "llaveId": "e8ffb24b-f4be-49f3-858f-b05fcdf6eb14"}
+< HTTP 201  Location: /api/v1/partidos/0f793ac4-0d95-4388-ae4d-bb03f29628c7
+{"id": "0f793ac4-0d95-4388-ae4d-bb03f29628c7", "estado": "PROGRAMADO",
+ "equipoLocal": {"nombre": "Valladolid B-25"}, "equipoVisitante": {"nombre": "Camelinas B-25"},
+ "inicio": "2031-11-16T12:00:00-06:00", "finBloque": "2031-11-16T14:00:00-06:00",
+ "llaveId": "e8ffb24b-f4be-49f3-858f-b05fcdf6eb14"}
+
+> POST /api/v1/cedulas/f2500000-0000-4000-8000-000000000001/aprobacion  (cuenta: Árbitro central designado)
+< HTTP 200
+{"id": "f2500000-0000-4000-8000-000000000001", "estado": "APROBADA",
+ "partido": {"id": "00203211-f421-4f39-be58-fcfbcdbfadcb", "estado": "FINALIZADO"},
+ "marcador": {"golesLocal": 2, "golesVisitante": 0, "penalesLocal": null, "penalesVisitante": null},
+ "aprobadaPor": {"id": "b2500000-0000-4000-8000-000000000004", "nombre": "Ramiro Xool Ek (árbitro)"}}
+
+> POST /api/v1/cedulas/f2500000-0000-4000-8000-000000000002/aprobacion  (cuenta: Árbitro central designado)
+< HTTP 200
+{"id": "f2500000-0000-4000-8000-000000000002", "estado": "APROBADA",
+ "partido": {"id": "0f793ac4-0d95-4388-ae4d-bb03f29628c7", "estado": "FINALIZADO"},
+ "marcador": {"golesLocal": 1, "golesVisitante": 1, "penalesLocal": 4, "penalesVisitante": 3},
+ "aprobadaPor": {"id": "b2500000-0000-4000-8000-000000000004", "nombre": "Ramiro Xool Ek (árbitro)"}}
+
+> GET /api/v1/grupos/d2500000-0000-4000-8000-000000000004/liguilla  (tras las dos semifinales)
+< HTTP 200
+{
+  "fase": {"id": "9fc18a91-86e6-4ce8-b1fd-01934138efc3", "estado": "EN_JUEGO"},
+  "llaves": [
+    {"id": "4a680f1a-…", "ganador": {"nombre": "Águilas B-25"},
+     "partido": {"estado": "FINALIZADO", "golesLocal": 2, "golesVisitante": 0, "oficial": true},
+     "programable": false},
+    {"id": "e8ffb24b-…", "ganador": {"nombre": "Valladolid B-25"},
+     "partido": {"estado": "FINALIZADO", "golesLocal": 1, "golesVisitante": 1,
+                 "penalesLocal": 4, "penalesVisitante": 3, "oficial": true},
+     "programable": false},
+    {"id": "75a75c9e-c3df-49e1-ae57-8e96bb41a2fb",
+     "equipoA": {"nombre": "Águilas B-25", "siembra": 1},
+     "equipoB": {"nombre": "Valladolid B-25", "siembra": 2},
+     "ganador": null, "partido": null, "programable": true}
+  ],
+  "bloqueos": []
+}
+
+> POST /api/v1/jornadas  (cuenta: Programador de la Liga; jornada de la final)
+{"grupoId": "d2500000-0000-4000-8000-000000000004",
+ "faseId": "9fc18a91-86e6-4ce8-b1fd-01934138efc3", "numero": 2}
+< HTTP 201  Location: /api/v1/jornadas/80824deb-fff8-429a-af37-b49bcc1296a1
+{"id": "80824deb-fff8-429a-af37-b49bcc1296a1", "numero": 2, "estadoPublicacion": "BORRADOR"}
+
+> POST /api/v1/jornadas/80824deb-fff8-429a-af37-b49bcc1296a1/partidos  (final)
+{"equipoLocalId": "e2500000-0000-4000-8000-000000000011",
+ "equipoVisitanteId": "e2500000-0000-4000-8000-000000000012",
+ "canchaId": "d2500000-0000-4000-8000-000000000005",
+ "inicio": "2031-11-23T10:00:00-06:00",
+ "llaveId": "75a75c9e-c3df-49e1-ae57-8e96bb41a2fb"}
+< HTTP 201  Location: /api/v1/partidos/c7ba95df-c66d-4764-8cf3-115289803c96
+{"id": "c7ba95df-c66d-4764-8cf3-115289803c96", "estado": "PROGRAMADO",
+ "equipoLocal": {"nombre": "Águilas B-25"}, "equipoVisitante": {"nombre": "Valladolid B-25"},
+ "inicio": "2031-11-23T10:00:00-06:00", "llaveId": "75a75c9e-c3df-49e1-ae57-8e96bb41a2fb"}
+
+> POST /api/v1/cedulas/f2500000-0000-4000-8000-000000000003/aprobacion  (cuenta: Árbitro central designado)
+< HTTP 200
+{"id": "f2500000-0000-4000-8000-000000000003", "estado": "APROBADA",
+ "partido": {"id": "c7ba95df-c66d-4764-8cf3-115289803c96", "estado": "FINALIZADO"},
+ "marcador": {"golesLocal": 0, "golesVisitante": 1},
+ "aprobadaPor": {"id": "b2500000-0000-4000-8000-000000000004", "nombre": "Ramiro Xool Ek (árbitro)"}}
+
+> GET /api/v1/grupos/d2500000-0000-4000-8000-000000000004/liguilla  (fase concluida)
+< HTTP 200
+{
+  "fase": {"id": "9fc18a91-86e6-4ce8-b1fd-01934138efc3", "estado": "CONCLUIDA",
+           "campeon": {"id": "e2500000-0000-4000-8000-000000000012", "nombre": "Valladolid B-25"},
+           "subcampeon": {"id": "e2500000-0000-4000-8000-000000000011", "nombre": "Águilas B-25"}},
+  "llaves": [
+    {"id": "4a680f1a-…", "ronda": 1, "orden": 1,
+     "equipoA": "Águilas B-25", "equipoB": "Unión B-25", "ganador": "Águilas B-25",
+     "partido": {"estado": "FINALIZADO", "golesLocal": 2, "golesVisitante": 0, "oficial": true},
+     "programable": false},
+    {"id": "e8ffb24b-…", "ronda": 1, "orden": 2,
+     "equipoA": "Valladolid B-25", "equipoB": "Camelinas B-25", "ganador": "Valladolid B-25",
+     "partido": {"estado": "FINALIZADO", "golesLocal": 1, "golesVisitante": 1,
+                 "penalesLocal": 4, "penalesVisitante": 3, "oficial": true},
+     "programable": false},
+    {"id": "75a75c9e-…", "ronda": 2, "orden": 1,
+     "equipoA": "Águilas B-25", "equipoB": "Valladolid B-25", "ganador": "Valladolid B-25",
+     "partido": {"estado": "FINALIZADO", "golesLocal": 0, "golesVisitante": 1, "oficial": true},
+     "programable": false}
+  ],
+  "bloqueos": []
+}
+
+## V-1 — La liguilla no se regenera
+
+> POST /api/v1/grupos/d2500000-0000-4000-8000-000000000004/liguilla  (cuenta: Programador de la Liga)
+< HTTP 409
+{"title": "Conflicto con el estado actual", "status": 409, "codigo": "RF-076",
+ "detail": "La liguilla de este grupo ya se generó y no se vuelve a generar. Consulta sus llaves.",
+ "instance": "/api/v1/grupos/d2500000-0000-4000-8000-000000000004/liguilla"}
+
+## V-2 — Sin sesión
+
+> GET /api/v1/grupos/d2500000-0000-4000-8000-000000000004/liguilla  (sin Authorization)
+< HTTP 401
+{"title": "No autenticado", "status": 401, "codigo": "NO_AUTENTICADO",
+ "detail": "Inicia sesión para continuar.",
+ "instance": "/api/v1/grupos/d2500000-0000-4000-8000-000000000004/liguilla"}
