@@ -5,9 +5,13 @@ import { CampoTexto } from '@/components/ui/CampoTexto'
 import { useCanchas } from '@/features/canchas/api'
 import { useClubes } from '@/features/organizacion/api'
 import type { FiltroReporte } from '@/features/reportes/catalogo'
+import { useSesionActual } from '@/features/seguridad/ProveedorSesionActual'
+import { tienePermiso } from '@/features/seguridad/permisos'
 import { useTemporadas } from '@/features/temporadas/api'
 
 type Valores = Record<string, string>
+
+const CONSULTAR_CANCHAS = 'canchas.cancha:CONSULTAR'
 
 type PropsCatalogo = {
   id: string
@@ -70,7 +74,16 @@ function CampoClub(props: PropsCatalogo) {
   )
 }
 
+/**
+ * Cancha: sin `canchas.cancha:CONSULTAR` el filtro no se ofrece (DEF-12, O-1). Antes se mostraba
+ * deshabilitado con «No se pudo cargar la lista», que parecía un error del reporte.
+ */
 function CampoCancha(props: PropsCatalogo) {
+  const { yo } = useSesionActual()
+  return tienePermiso(yo.permisos, CONSULTAR_CANCHAS) ? <CampoCanchaConPermiso {...props} /> : null
+}
+
+function CampoCanchaConPermiso(props: PropsCatalogo) {
   const consulta = useCanchas({ pagina: 0, tamano: 100 })
   return (
     <SeleccionCatalogo
