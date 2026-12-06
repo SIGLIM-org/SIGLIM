@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { useSearchParams } from 'react-router'
-import { FileSpreadsheet, FileText, SearchX } from 'lucide-react'
+import { FileSpreadsheet, FileText, Lock, SearchX } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { CampoSeleccion } from '@/components/ui/CampoSeleccion'
 import { ErrorConsulta } from '@/components/ui/ErrorConsulta'
@@ -8,7 +8,7 @@ import { EstadoCarga } from '@/components/ui/EstadoCarga'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
 import { PaginacionAuditoria } from '@/features/auditoria/PaginacionAuditoria'
 import { useExportarReporte, useVistaReporte, type FormatoExportacion } from '@/features/reportes/api'
-import { GRUPOS, REPORTES, reporteDeRuta } from '@/features/reportes/catalogo'
+import { GRUPOS, REPORTES, reporteDeRuta, type DefinicionReporte } from '@/features/reportes/catalogo'
 import { conValor, FiltrosReporte } from '@/features/reportes/FiltrosReporte'
 import { formatearCelda, TablaReporte } from '@/features/reportes/TablaReporte'
 import { ConPermiso } from '@/features/seguridad/ConPermiso'
@@ -31,16 +31,20 @@ export function ConsultaReportes() {
   const id = useId()
   const { yo } = useSesionActual()
   const [url, setUrl] = useSearchParams()
-  const reporte = reporteDeRuta(url.get('reporte'))
+  const solicitado = reporteDeRuta(url.get('reporte'))
   const pagina = Math.max(Number(url.get('pagina')) || 0, 0)
   const tamano = Number(url.get('tamano')) === 100 ? 100 : TAMANO_INICIAL
+
+  const disponible = (definicion: DefinicionReporte) =>
+    !definicion.permisoExtra || tienePermiso(yo.permisos, definicion.permisoExtra)
+  const disponibles = REPORTES.filter(disponible)
+  // DEF-12, O-2: un reporte de la URL que la cuenta no puede consultar no se toma como elegido;
+  // así el selector no queda en otro reporte ni se muestran sus filtros.
+  const reporte = solicitado && disponible(solicitado) ? solicitado : undefined
   const filtros = reporte
     ? conValor(Object.fromEntries(reporte.filtros.map(({ nombre }) => [nombre, url.get(nombre) ?? ''])))
     : {}
 
-  const disponibles = REPORTES.filter(
-    ({ permisoExtra }) => !permisoExtra || tienePermiso(yo.permisos, permisoExtra),
-  )
   const consulta = useVistaReporte(reporte ? { ruta: reporte.ruta, filtros, pagina, tamano } : undefined)
   const exportar = useExportarReporte()
 
@@ -121,7 +125,15 @@ export function ConsultaReportes() {
         )}
       </section>
 
-      {!reporte && (
+      {!reporte && solicitado && (
+        <EstadoVacio
+          icono={Lock}
+          titulo="No tienes permiso para consultar este reporte"
+          descripcion="Elige otro reporte de la lista."
+        />
+      )}
+
+      {!reporte && !solicitado && (
         <EstadoVacio
           icono={FileText}
           titulo="Elige un reporte para ver su vista previa"

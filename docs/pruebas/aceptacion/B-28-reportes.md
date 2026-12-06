@@ -192,10 +192,30 @@ Datos del compartido (ficticios, de pruebas anteriores; no se creó nada para es
 | --- | --- | --- | --- |
 | D-1 | Menor | En la exportación a Excel, las columnas decimales (*Monto* de REP-012) se guardan como texto («200.00», celda `t="s"`) en lugar de número, contra DEC-242 («los números quedan como números en Excel»). No se pueden sumar ni filtrar como importes en Excel. Los enteros sí salen como número. `ExportadorReportes.excel` manda a `hoja.value(…, Number)` todo lo que es `Number`, así que hay que revisar cómo llega `cobros.monto` (`numeric`) a la fila o cómo FastExcel 0.18.4 escribe un `BigDecimal`. `ReportesIT.exportar` no revisa el tipo de las celdas. | B-28.1 (backend) |
 
+### Verificación de DEF-12 (4 de diciembre de 2026)
+
+- **D-1 — no se reproduce en `develop`; se deja la aserción que faltaba.** `ReportesIT.exportarNumeros`
+  exporta REP-012 con un cobro de prueba y lee la celda `E5` (*Monto*): es `t="n"` con `350.00`; en
+  REP-003 la celda `M5` (*Pts.*) es `t="n"` con `0`. `ReporteRepository.listar` entrega `monto` como
+  `java.math.BigDecimal` y `ExportadorReportes.excel` lo manda a la celda numérica de FastExcel 0.18.4,
+  que la escribe como número (comprobado con PostgreSQL 17 en Testcontainers y con las migraciones del
+  repositorio). El archivo de la prueba original se generó con un backend que ya no corresponde a
+  `develop`; la aserción del tipo de celda evita que el defecto pase inadvertido si vuelve a ocurrir.
+- **O-1 — corregido.** Sin `canchas.cancha:CONSULTAR`, los filtros de REP-001 y REP-009 ya no ofrecen
+  *Cancha* ni muestran el aviso de error; el reporte funciona con los demás filtros. Prueba:
+  `PantallaReportes.test.tsx`, «DEF-12 O-1».
+- **O-2 — corregido.** Un reporte de la URL que la cuenta no puede consultar no se toma como elegido:
+  el selector queda en «Elige un reporte», no se muestran sus filtros, no se consulta la API y se
+  explica «No tienes permiso para consultar este reporte». Prueba: `PantallaReportes.test.tsx`,
+  «DEF-12 O-2».
+
+Pruebas automáticas: `ReportesIT.exportarNumeros` (backend) y `PantallaReportes.test.tsx`
+«DEF-12 O-1» y «DEF-12 O-2» (frontend).
+
 ## 5. Observaciones (no bloquean)
 
-- **O-1.** Con la Directiva, el filtro *Cancha* de REP-001 (que REP-009 también usa) dice «No se pudo cargar la lista; el filtro no está disponible», porque el rol no tiene `canchas.cancha:CONSULTAR`. El reporte funciona sin ese filtro.
-- **O-2.** Si se abre por URL un reporte que la cuenta no puede consultar (Tesorero con `?reporte=auditoria`), el selector dice «REP-001 · Programación» mientras la descripción y los filtros son los de Auditoría. El aviso de «sin permiso» sí es correcto.
+- **O-1.** *(Corregida en DEF-12.)* Con la Directiva, el filtro *Cancha* de REP-001 (que REP-009 también usa) decía «No se pudo cargar la lista; el filtro no está disponible», porque el rol no tiene `canchas.cancha:CONSULTAR`. Ahora el filtro no se muestra; el reporte funciona sin él.
+- **O-2.** *(Corregida en DEF-12.)* Si se abre por URL un reporte que la cuenta no puede consultar (Tesorero con `?reporte=auditoria`), el selector decía «REP-001 · Programación» mientras la descripción y los filtros eran los de Auditoría. Ahora el selector queda en «Elige un reporte», sin los filtros de Auditoría, y se explica que no hay permiso.
 - **O-3.** El compartido no tiene sanciones, castigados ni resultados oficiales, así que REP-004 y REP-005 se revisaron solo por sus columnas y REP-003 sale en cero. El cálculo con datos está cubierto por `ReportesIT`.
 
 ## 6. Conclusión

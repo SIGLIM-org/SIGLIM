@@ -147,6 +147,7 @@ describe('PantallaReportes', () => {
   })
 
   it('RF-091: los filtros aplicados viajan a la API y vuelven a la primera página', async () => {
+    permisos(CONSULTAR, 'canchas.cancha:CONSULTAR')
     const enrutador = montar('?reporte=programacion&pagina=2')
     await screen.findByRole('table')
 
@@ -218,6 +219,31 @@ describe('PantallaReportes', () => {
     )
     expect((clic.mock.contexts[0] as HTMLAnchorElement).download).toBe('REP-001_2026-11-30.xlsx')
     clic.mockRestore()
+  })
+
+  it('DEF-12 O-1: sin canchas.cancha:CONSULTAR el filtro de cancha no se muestra ni parece un error', async () => {
+    get.mockImplementation(async (ruta: string) => {
+      if (ruta.startsWith('canchas?')) {
+        throw error(403, 'VAL-015', 'No tienes permiso para consultar esto.')
+      }
+      return PROGRAMACION
+    })
+    montar('?reporte=programacion')
+
+    expect(await screen.findByRole('table')).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Cancha' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/No se pudo cargar la lista/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Desde')).toBeInTheDocument()
+  })
+
+  it('DEF-12 O-2: un reporte de la URL que la cuenta no puede consultar no se toma como elegido', async () => {
+    montar('?reporte=auditoria')
+
+    expect(screen.getByLabelText('Reporte')).toHaveValue('')
+    expect(screen.getByText('No tienes permiso para consultar este reporte')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Aplicar filtros' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Módulo')).not.toBeInTheDocument()
+    expect(consultasDeReporte()).toEqual([])
   })
 
   it('DEC-245: si la exportación excede el límite muestra la causa de la API', async () => {

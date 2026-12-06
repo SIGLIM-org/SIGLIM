@@ -225,6 +225,60 @@ class ReportesIT extends BaseDatosPrueba {
     }
 
     @Test
+    @DisplayName("DEC-242: en Excel los decimales y los enteros quedan como celdas numéricas")
+    void exportarNumeros() {
+        iniciarSesion(e.presidente());
+        // REP-012: la primera fila de datos (5) y «Monto», columna E (índice 4) de la tabla.
+        ReporteDto adeudos = reportes.exportar("adeudos",
+                Map.of("clubId", e.clubA().toString(), "estado", "PENDIENTE"));
+        assertThat(adeudos.filas()).hasSize(1);
+        assertThat(celda(ExportadorReportes.excel(adeudos), "E5"))
+                .as("Monto (decimal)").isEqualTo(new Celda("n", "350.00"));
+        // REP-003: «Pts.», columna M (índice 12), entero de la primera fila de datos.
+        ReporteDto tabla = reportes.exportar("tabla", Map.of("temporadaId", e.temporada().toString()));
+        assertThat(tabla.filas()).isNotEmpty();
+        assertThat(celda(ExportadorReportes.excel(tabla), "M5"))
+                .as("Pts. (entero)").isEqualTo(new Celda("n", "0"));
+    }
+
+    /** Tipo (`"n"`, `"s"`, `"sin t"`…) y valor crudo de una celda de la primera hoja del libro. */
+    private record Celda(String tipo, String valor) {
+    }
+
+    private static Celda celda(byte[] excel, String referencia) {
+        java.nio.file.Path archivo = null;
+        try {
+            archivo = java.nio.file.Files.createTempFile("reporte-", ".xlsx");
+            java.nio.file.Files.write(archivo, excel);
+            try (java.util.zip.ZipFile libro = new java.util.zip.ZipFile(archivo.toFile())) {
+                java.util.zip.ZipEntry hoja = libro.getEntry("xl/worksheets/sheet1.xml");
+                assertThat(hoja).as("la hoja del reporte en el libro").isNotNull();
+                String xml = new String(libro.getInputStream(hoja).readAllBytes(),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                java.util.regex.Matcher inicio = java.util.regex.Pattern
+                        .compile("<c r=\"" + referencia + "\"[^>]*>")
+                        .matcher(xml);
+                assertThat(inicio.find()).as("la celda %s existe en la hoja", referencia).isTrue();
+                String etiqueta = inicio.group();
+                String contenido = xml.substring(inicio.end(), xml.indexOf("</c>", inicio.end()));
+                java.util.regex.Matcher tipo = java.util.regex.Pattern.compile("t=\"([a-zA-Z]+)\"").matcher(etiqueta);
+                java.util.regex.Matcher valor = java.util.regex.Pattern.compile("<v>([^<]*)</v>").matcher(contenido);
+                return new Celda(tipo.find() ? tipo.group(1) : "sin t", valor.find() ? valor.group(1) : "");
+            }
+        } catch (java.io.IOException e) {
+            throw new AssertionError("No se pudo leer el libro de Excel.", e);
+        } finally {
+            if (archivo != null) {
+                try {
+                    java.nio.file.Files.deleteIfExists(archivo);
+                } catch (java.io.IOException ignorada) {
+                    // El archivo temporal lo limpia el sistema.
+                }
+            }
+        }
+    }
+
+    @Test
     @DisplayName("DEC-243: reporte desconocido 404; filtro ajeno, fecha mal formada o desde > hasta 400")
     void errores() {
         iniciarSesion(e.presidente());
