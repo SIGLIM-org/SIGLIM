@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.53 · 3 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.55 · 6 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
 
@@ -103,6 +103,7 @@ Versión 5.53 · 3 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.52 | 2 de diciembre de 2026 | B-25.2: §6.7 agrega `llaveId` al alta de partido (DEC-296: misma fase que la jornada, llave con sus dos equipos y sin ganador, local = A, un partido no cancelado por llave con `ux_partidos_llave_activo`, sin advertencia de localía; el `PATCH` no cambia los equipos de un partido de llave, `422 RF-080`) y `llaveId` en el partido. §6.8: aprobar la cédula o corregir el resultado de un partido de llave empatado sin penales que den ganador responde `422 RF-047` (DEC-297, DEC-298); la corrección publica `ResultadoCorregido`; las fotos de la tabla y su historial son solo de la fase regular (DEC-300). §6.10: el `GET` de la liguilla trae `partido` y `programable` por llave y `campeon`/`subcampeon` (DEC-299); el avance al aprobar la cédula, la final y la corrección después de avanzar (`409 RF-080`), con las auditorías `AVANZAR_LLAVE`, `CONCLUIR_FASE` y `CORREGIR_AVANCE` (DEC-297, DEC-298). Todo **[PROPUESTA]**. |
 | 5.53 | 3 de diciembre de 2026 | B-25.3: §6.10 registra que el profesor confirmó el formato de la liguilla (Teams, 3-dic-2026: por categoría y grupo, 8 clasificados, llave 1.º vs 8.º, partido único y penales directos; DEC-28 y DEC-294). El mecanismo y el contrato (DEC-291 a DEC-300, salvo DEC-294) siguen **[PROPUESTA]**. La pantalla B-05 (DEC-303 a DEC-308) usa el contrato sin cambios. |
 | 5.54 | 3 de diciembre de 2026 | B-22.1: §6.9 con los efectos automáticos de `POST /expedientes/{id}/resoluciones` (DEC-302): baja del equipo (RF-130), partidos restantes por default al rival y finalizados sin cédula (RF-132), pérdida retroactiva de los partidos en que jugó el sancionado salvo los ya perdidos (RF-131), `409 RF-100` sin parámetros vigentes y la auditoría `DAR_BAJA_EQUIPO`, `OTORGAR_DEFAULT_RESTANTE`, `APLICAR_SANCION_RETROACTIVA` y el resumen `efectos` de `RESOLVER_EXPEDIENTE`. |
+| 5.55 | 6 de diciembre de 2026 | DEF-16: §8 `GET /publico/programacion` sin `grupoId` ni `equipoId` solo trae los partidos de la temporada vigente (la `ACTIVA` o, si no hay, la `CERRADA` más reciente, DEC-247), la misma del encabezado del portal; `categoriaId` acota dentro de ella. Sin cambios en los campos. |
 
 ## Índice
 
@@ -4089,6 +4090,9 @@ rótulo «no oficial».
 
 **`GET /publico/programacion` (DEC-248).** Partidos de jornadas `PUBLICADO` cuyo `inicio` cae en el
 rango, **sin los `CANCELADO`** **[PROPUESTA]** («Regenerar» cancela partidos sin borrarlos, DEC-181).
+Sin `grupoId` ni `equipoId`, solo los de la **temporada vigente** de `GET /publico/temporada` (DEF-16): un
+partido que quedó `EN_CURSO` en una temporada ya cerrada no aparece bajo la activa, aunque se filtre por su
+categoría, que es de la liga y no de la temporada. Con `grupoId` o `equipoId`, los de ese grupo o equipo.
 Orden: `inicio`, orden de la categoría, grupo y cancha. `inicio` va con el desplazamiento de la zona de
 la liga; `sede` se omite si la cancha no tiene.
 
