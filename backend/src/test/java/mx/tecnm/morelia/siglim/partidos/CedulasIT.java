@@ -715,7 +715,8 @@ class CedulasIT extends BaseDatosPrueba {
         iniciarSesion(central);
         CedulaDto vista = servicio.consultar(escenario.partido());
         assertThat(vista.id()).isEqualTo(cedula);
-        assertThat(vista.capturista().nombre()).as("RLS oculta el perfil del capturista al árbitro").isNull();
+        assertThat(vista.capturista().nombre()).as("DEF-17: el central ve el nombre del capturista")
+                .isEqualTo("CAPTURISTA de prueba");
 
         iniciarSesion(arbitroSinDesignar());
         assertThatThrownBy(() -> servicio.consultar(escenario.partido())).isInstanceOf(RecursoNoEncontradoException.class);
@@ -761,6 +762,8 @@ class CedulasIT extends BaseDatosPrueba {
         Pagina<CedulaBandejaDto> delArbitro = servicio.listar(new FiltroCedulas(null, null, 0, 20));
         assertThat(ids(delArbitro)).containsExactly(propia);
         assertThat(delArbitro.totalElementos()).isEqualTo(1);
+        assertThat(fila(delArbitro, propia).capturista().nombre()).as("DEF-17: antes «Capturista: —»")
+                .isEqualTo("CAPTURISTA de prueba");
         assertThat(acciones(delArbitro, propia)).containsExactly(AccionCedula.APROBAR, AccionCedula.DEVOLVER);
         servicio.devolver(propia, new DevolverCedulaRequest("Corrige el número de playera del portero"));
         assertThat(acciones(servicio.listar(new FiltroCedulas(null, null, 0, 20)), propia)).isEmpty();
@@ -769,6 +772,20 @@ class CedulasIT extends BaseDatosPrueba {
         Pagina<CedulaBandejaDto> delCapturista = servicio.listar(new FiltroCedulas(EstadoCedula.DEVUELTA, null, 0, 100));
         assertThat(acciones(delCapturista, propia)).containsExactly(AccionCedula.REABRIR);
         assertThat(fila(delCapturista, propia).capturista().nombre()).isEqualTo("CAPTURISTA de prueba");
+    }
+
+    @Test
+    @DisplayName("DEF-17 · DEC-221: el asistente designado también ve el nombre del capturista; un árbitro ajeno ni encuentra la cédula")
+    void nombreDelCapturista() {
+        cedulaEnviada(false);
+        UUID asistente = designar(escenario.partido(), "ASISTENTE");
+
+        iniciarSesion(asistente);
+        assertThat(servicio.consultar(escenario.partido()).capturista().nombre())
+                .as("[PROPUESTA] DEC-221: el asistente también").isEqualTo("CAPTURISTA de prueba");
+
+        iniciarSesion(arbitroSinDesignar());
+        assertThatThrownBy(() -> servicio.consultar(escenario.partido())).isInstanceOf(RecursoNoEncontradoException.class);
     }
 
     @Test

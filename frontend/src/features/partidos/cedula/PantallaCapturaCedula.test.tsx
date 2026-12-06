@@ -235,6 +235,20 @@ describe('PantallaCapturaCedula (F-26, H-16.3)', () => {
     await waitFor(() => expect(del).toHaveBeenCalledWith('cedulas/c1/eventos/ev1'))
   })
 
+  it('DEF-17: el gol escrito con el teclado en el minuto 30 se envía con ese minuto', async () => {
+    const usuario = userEvent.setup()
+    responder(cedula({ alineaciones: ALINEADOS }))
+    post.mockResolvedValue(cedula({ alineaciones: ALINEADOS }))
+    montar()
+
+    const eventos = await screen.findByRole('region', { name: 'Eventos del partido' })
+    await usuario.type(within(eventos).getByLabelText('Minuto'), '30')
+    await usuario.selectOptions(within(eventos).getByLabelText('Jugador'), 'a1')
+    await usuario.click(within(eventos).getByRole('button', { name: 'Agregar' }))
+
+    await waitFor(() => expect(post).toHaveBeenCalledWith('cedulas/c1/eventos', { tipo: 'GOL', alineacionId: 'a1', minuto: 30 }))
+  })
+
   it('RF-026: registra una incidencia con un jugador y un equipo involucrados', async () => {
     const usuario = userEvent.setup()
     responder(cedula({ alineaciones: ALINEADOS }))
