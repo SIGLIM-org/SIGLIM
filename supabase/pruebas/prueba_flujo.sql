@@ -292,6 +292,22 @@ UPDATE siglim.cedulas SET goles_local = 1, goles_visitante = 0, no_presentado_eq
 SELECT prueba.espera_error($$UPDATE siglim.cedulas SET estado = 'PENDIENTE_VALIDACION' WHERE id = 'b1000000-0000-4000-8000-000000000001'$$, 'VAL-020');
 COMMIT;
 
+-- El equipo visitante (B) no se presentó: se registra en la cédula y se envía
+BEGIN;
+SET LOCAL ROLE siglim_app;
+SELECT prueba.como('30000000-0000-4000-8000-000000000003', 'Captura completa');
+UPDATE siglim.cedulas SET goles_local = 3, goles_visitante = 0, no_presentado_equipo_id = '60000000-0000-4000-8000-00000000000b',
+       estado = 'PENDIENTE_VALIDACION' WHERE id = 'b1000000-0000-4000-8000-000000000001';
+SELECT prueba.verifica((SELECT plazo_vence_en - enviada_en FROM siglim.cedulas WHERE id = 'b1000000-0000-4000-8000-000000000001') = interval '48 hours', 'DEC-20: plazo de validación de 48 h');
+SELECT prueba.espera_error($$UPDATE siglim.cedulas SET goles_local = 5 WHERE id = 'b1000000-0000-4000-8000-000000000001'$$, 'RF-122');
+SELECT prueba.espera_error($$INSERT INTO siglim.eventos_cedula (cedula_id, tipo, equipo_id, alineacion_id)
+  VALUES ('b1000000-0000-4000-8000-000000000001', 'GOL', '60000000-0000-4000-8000-00000000000a', 'b2000000-0000-4000-8000-000000000001')$$, 'RF-122');
+SELECT prueba.espera_error($$UPDATE siglim.cedulas SET estado = 'APROBADA', aprobada_por = '30000000-0000-4000-8000-000000000003', aprobada_en = now()
+  WHERE id = 'b1000000-0000-4000-8000-000000000001'$$, 'VAL-021');
+SELECT prueba.espera_error($$UPDATE siglim.cedulas SET estado = 'APROBADA', aprobada_por = '30000000-0000-4000-8000-000000000008', aprobada_en = now(), aprobada_por_comision = true
+  WHERE id = 'b1000000-0000-4000-8000-000000000001'$$, 'RF-124');
+COMMIT;
+
 -- DEF-17 · DEC-222, RNF-012: el árbitro designado ve el nombre del capturista (sin abrirle la fila del perfil);
 -- un árbitro no designado no (se revierte para no alterar el resto del flujo)
 BEGIN;
@@ -308,22 +324,6 @@ SELECT '30000000-0000-4000-8000-000000000019', r.id, r.liga_id, 'PROPIO', :'admi
 SELECT prueba.como('30000000-0000-4000-8000-000000000019');
 SELECT prueba.verifica(siglim.nombre_capturista('b1000000-0000-4000-8000-000000000001') IS NULL, 'DEF-17: un árbitro no designado no ve el nombre del capturista');
 ROLLBACK;
-
--- El equipo visitante (B) no se presentó: se registra en la cédula y se envía
-BEGIN;
-SET LOCAL ROLE siglim_app;
-SELECT prueba.como('30000000-0000-4000-8000-000000000003', 'Captura completa');
-UPDATE siglim.cedulas SET goles_local = 3, goles_visitante = 0, no_presentado_equipo_id = '60000000-0000-4000-8000-00000000000b',
-       estado = 'PENDIENTE_VALIDACION' WHERE id = 'b1000000-0000-4000-8000-000000000001';
-SELECT prueba.verifica((SELECT plazo_vence_en - enviada_en FROM siglim.cedulas WHERE id = 'b1000000-0000-4000-8000-000000000001') = interval '48 hours', 'DEC-20: plazo de validación de 48 h');
-SELECT prueba.espera_error($$UPDATE siglim.cedulas SET goles_local = 5 WHERE id = 'b1000000-0000-4000-8000-000000000001'$$, 'RF-122');
-SELECT prueba.espera_error($$INSERT INTO siglim.eventos_cedula (cedula_id, tipo, equipo_id, alineacion_id)
-  VALUES ('b1000000-0000-4000-8000-000000000001', 'GOL', '60000000-0000-4000-8000-00000000000a', 'b2000000-0000-4000-8000-000000000001')$$, 'RF-122');
-SELECT prueba.espera_error($$UPDATE siglim.cedulas SET estado = 'APROBADA', aprobada_por = '30000000-0000-4000-8000-000000000003', aprobada_en = now()
-  WHERE id = 'b1000000-0000-4000-8000-000000000001'$$, 'VAL-021');
-SELECT prueba.espera_error($$UPDATE siglim.cedulas SET estado = 'APROBADA', aprobada_por = '30000000-0000-4000-8000-000000000008', aprobada_en = now(), aprobada_por_comision = true
-  WHERE id = 'b1000000-0000-4000-8000-000000000001'$$, 'RF-124');
-COMMIT;
 
 BEGIN;
 SET LOCAL ROLE siglim_app;
