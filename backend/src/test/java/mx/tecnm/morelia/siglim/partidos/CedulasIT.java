@@ -729,6 +729,42 @@ class CedulasIT extends BaseDatosPrueba {
     }
 
     @Test
+    @DisplayName("DEF-15 · RF-123 · VAL-021: el central vigente ve la alineación, los eventos y los involucrados de la cédula que valida")
+    void arbitroVeElContenidoDeLaCedula() {
+        UUID cedula = abrirCedula(escenario);
+        CedulaDto alineada = alinearAmbos(cedula);
+        servicio.registrarEvento(cedula, new RegistrarEventoRequest(TipoEventoCedula.GOL, 30,
+                fila(alineada, escenario.localPrimera()), null, null));
+        servicio.registrarIncidencia(cedula, new RegistrarIncidenciaRequest(tipoIncidencia("EXPULSION"), 75,
+                "Agresión a un rival después de la jugada",
+                List.of(new RegistrarIncidenciaRequest.InvolucradoRequest(persona(escenario.visitantePrimera()), null))));
+        servicio.guardarMarcador(cedula, new GuardarMarcadorRequest(1, 0, null, null, null));
+        servicio.enviar(cedula);
+        UUID central = designar(escenario.partido(), "CENTRAL");
+        UUID asistente = designar(escenario.partido(), "ASISTENTE");
+
+        iniciarSesion(central);
+        CedulaDto vista = servicio.consultar(escenario.partido());
+
+        assertThat(vista.alineaciones()).as("antes: «Sin jugadores alineados»").hasSize(3)
+                .allSatisfy(jugador -> assertThat(jugador.nombre()).isNotBlank());
+        assertThat(vista.eventos()).as("antes: «Sin eventos capturados»").singleElement().satisfies(gol -> {
+            assertThat(gol.minuto()).isEqualTo(30);
+            assertThat(gol.jugador().nombre()).isEqualTo("Primer Halcón Prueba");
+        });
+        assertThat(vista.incidencias()).singleElement().satisfies(incidencia ->
+                assertThat(incidencia.involucrados()).extracting(CedulaDto.InvolucradoDto::nombre)
+                        .containsExactly("Primer Toro Prueba"));
+
+        iniciarSesion(asistente);
+        assertThat(servicio.consultar(escenario.partido()).alineaciones())
+                .as("[PROPUESTA] DEC-221: el asistente la consulta y también la ve completa").hasSize(3);
+
+        iniciarSesion(arbitroSinDesignar());
+        assertThatThrownBy(() -> servicio.consultar(escenario.partido())).isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
+    @Test
     @DisplayName("DEC-222: la liga ve todas las cédulas, el árbitro solo las suyas; plazoVencido filtra y cada quien ve sus acciones")
     void bandeja() {
         UUID propia = cedulaEnviada(false);

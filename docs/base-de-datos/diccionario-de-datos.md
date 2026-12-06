@@ -1,7 +1,7 @@
 # Diccionario de datos
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 2.24 · 3 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
+Versión 2.25 · 6 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 
 > [!NOTE]
 > Este diccionario describe la migración
@@ -41,6 +41,7 @@ Versión 2.24 · 3 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alinead
 | 2.22 | 2 de diciembre de 2026 | Migración `20261202160000_clasificados_liguilla.sql` (B-25.1, RF-077, DEC-291, DEC-293): tabla nueva `clasificados_fase` (M-10), un renglón por equipo clasificado a la liguilla con `siembra` (única por fase), `posicion_tabla` y `puntos` tal como estaba la tabla al generar, porque la tabla de posiciones no se guarda (RN-022). Llave primaria `(fase_id, equipo_id)`, `ck_clasificados_fase_posiciones` (siembra y posición > 0) e índice `ix_clasificados_fase_equipo`. RLS con `app_sin_restriccion`; `siglim_app` solo tiene `SELECT` e `INSERT` (se revoca el `UPDATE` de los privilegios por defecto): la clasificación no se edita ni se borra. No se agrega trigger `BEFORE TRUNCATE`: la inmutabilidad la da el privilegio, como en las demás tablas fuera de SCRUM-397. |
 | 2.23 | 2 de diciembre de 2026 | Migración `20261203090000_partido_unico_por_llave.sql` (B-25.2, RF-080, DEC-296): índice único parcial `ux_partidos_llave_activo` sobre `partidos (llave_id)` `WHERE llave_id IS NOT NULL AND estado <> 'CANCELADO'`: una llave de la liguilla tiene un solo partido no cancelado; uno cancelado no cuenta y la llave se puede reprogramar. Su comentario (`M-10 · …`) no lleva código del ERS, así que un `23505` se traduce como `409 DUPLICADO`, igual que la validación del servicio. También cubre la FK `llave_id`. No cambia columnas, políticas, privilegios ni datos. |
 | 2.24 | 3 de diciembre de 2026 | Migración `20261203150000_finalizar_partido_por_resolucion.sql` (B-22.1, RF-132, DEC-32, DEC-302): `CREATE OR REPLACE` de `tg_partidos_estado()` (mismo trigger y firma). Agrega `PROGRAMADO`, `REPROGRAMADO` y `SUSPENDIDO → FINALIZADO` cuando el partido tiene un resultado vigente con origen `RESOLUCION`, y `FINALIZADO` acepta ese resultado en lugar de la cédula aprobada. Sirve para otorgar por default al rival los partidos pendientes de un equipo dado de baja por resolución. Las demás reglas no cambian; sin tablas, columnas ni códigos nuevos. |
+| 2.25 | 6 de diciembre de 2026 | Migración `20261206100000_cedula_visible_arbitro_designado.sql` (DEF-15, RF-123, VAL-021, DEC-221): funciones nuevas `es_arbitro_de_cedula_de_registro(uuid)` y `es_arbitro_de_cedula_de_persona(uuid)` (SECURITY DEFINER), verdaderas si la sesión tiene una designación vigente en un partido cuya cédula alinea ese registro o esa persona, o la involucra en una incidencia. Las políticas `registros_leer` y `personas_leer` agregan esa cláusula: el árbitro designado (ámbito propio, sin club) ve la alineación, los eventos y los involucrados de la cédula de su partido; un árbitro no designado, no. Incluye a los asistentes [PROPUESTA], porque DEC-221 ya les deja consultar la cédula. Sin cambios en tablas ni datos. |
 
 ## 1. Propósito y alcance
 
@@ -1967,6 +1968,8 @@ Restricciones, índices y triggers:
 | `cobro_visible(p_cobro uuid)` | `boolean` | SECURITY DEFINER | Verdadero si el cobro pertenece a un club del ámbito del usuario. |
 | `encolar_correos_aviso(p_notificaciones uuid[], p_asunto varchar, p_cuerpo text)` | `integer` | SECURITY DEFINER | Encola en `correos_salientes` el correo de los avisos creados en esta transacción para perfiles activos con correo, aunque RLS no los muestre; no encola dos veces el mismo aviso. Devuelve cuántos encoló, nunca los correos (B-32.1, DEC-267, RNF-012). |
 | `error_negocio(p_codigo text, p_mensaje text)` | `void` | invocador | Lanza un error de negocio (SQLSTATE `P0001`) con el código del ERS (VAL-xxx, RN-xxx) en HINT para que el backend lo traduzca a RFC 9457. `search_path` fijo desde la versión 2.1. |
+| `es_arbitro_de_cedula_de_persona(p_persona uuid)` | `boolean` | SECURITY DEFINER | M-08 · Verdadero si la sesión es un árbitro designado (vigente) en un partido cuya cédula alinea a la persona o la involucra en una incidencia (versión 2.25, DEF-15, RF-123, VAL-021, DEC-221). |
+| `es_arbitro_de_cedula_de_registro(p_registro uuid)` | `boolean` | SECURITY DEFINER | M-08 · Verdadero si la sesión es un árbitro designado (vigente) en un partido cuya cédula alinea el registro (versión 2.25, DEF-15, RF-123, VAL-021, DEC-221). |
 | `es_menor(p_persona uuid, p_fecha date DEFAULT CURRENT_DATE)` | `boolean` | SECURITY DEFINER | Verdadero si la persona tiene menos de 18 años en la fecha indicada; `NULL` si no existe, aunque RLS no la muestre (RN-055, DEC-78). |
 | `es_tutor_vigente(p_menor uuid, p_tutor uuid)` | `boolean` | SECURITY DEFINER | Verdadero si hay una tutela vigente entre el menor y el tutor, la haya registrado el club que sea (VAL-025, DEC-78). |
 | `es_titular(p_persona uuid)` | `boolean` | SECURITY DEFINER | Verdadero si la persona es el usuario actual o un menor bajo su tutela (ámbito propio, RF-144). |
@@ -2073,12 +2076,12 @@ evalúa el backend (ADR-0007).
 | `perfiles` | `perfiles_leer` | SELECT | `((id = siglim.usuario_actual()) OR siglim.es_usuario_liga())` |
 | `personas` | `personas_crear` | INSERT | `true` |
 | `personas` | `personas_editar` | UPDATE | `(siglim.persona_visible(id) OR (creado_por = siglim.usuario_actual()))` |
-| `personas` | `personas_leer` | SELECT | `(siglim.persona_visible(id) OR (creado_por = siglim.usuario_actual()))` |
+| `personas` | `personas_leer` | SELECT | `(siglim.persona_visible(id) OR (creado_por = siglim.usuario_actual()) OR siglim.es_arbitro_de_cedula_de_persona(id))` (versión 2.25, DEF-15) |
 | `registro_estado_historial` | `registro_historial_crear` | INSERT | `true` |
 | `registro_estado_historial` | `registro_historial_leer` | SELECT | `siglim.registro_visible(registro_id)` |
 | `registros_jugador` | `registros_crear` | INSERT | `siglim.club_visible(siglim.club_de_equipo(equipo_id))` |
 | `registros_jugador` | `registros_editar` | UPDATE | `siglim.club_visible(siglim.club_de_equipo(equipo_id))` |
-| `registros_jugador` | `registros_leer` | SELECT | `(siglim.club_visible(siglim.club_de_equipo(equipo_id)) OR siglim.es_titular(persona_id))` |
+| `registros_jugador` | `registros_leer` | SELECT | `(siglim.club_visible(siglim.club_de_equipo(equipo_id)) OR siglim.es_titular(persona_id) OR siglim.es_arbitro_de_cedula_de_registro(id))` (versión 2.25, DEF-15) |
 | `sanciones` | `sanciones_crear` | INSERT | `true` |
 | `sanciones` | `sanciones_editar` | UPDATE | `siglim.es_usuario_liga()` |
 | `sanciones` | `sanciones_leer` | SELECT | `(siglim.es_usuario_liga() OR (club_id IN ( SELECT siglim.clubes_usuario() AS clubes_usuario)) OR (siglim.club_de_equipo(equipo_id) IN ( SELECT siglim.clubes_usuario() AS clubes_usuario)) OR ((persona_id IS NOT NULL) AND siglim.persona_visible(persona_id)))` |
