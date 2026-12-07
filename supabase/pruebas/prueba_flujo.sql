@@ -292,6 +292,33 @@ UPDATE siglim.cedulas SET goles_local = 1, goles_visitante = 0, no_presentado_eq
 SELECT prueba.espera_error($$UPDATE siglim.cedulas SET estado = 'PENDIENTE_VALIDACION' WHERE id = 'b1000000-0000-4000-8000-000000000001'$$, 'VAL-020');
 COMMIT;
 
+-- DEF-15 · RF-123, VAL-021: el árbitro central vigente (ámbito PROPIO, sin club) ve los registros y las personas
+-- de la cédula que valida; un árbitro no designado no (se revierte para no alterar el resto del flujo)
+BEGIN;
+SET LOCAL ROLE siglim_app;
+SELECT prueba.como('30000000-0000-4000-8000-000000000004');   -- Árbitro central designado
+SELECT prueba.verifica((SELECT count(*) FROM siglim.alineaciones a
+                          JOIN siglim.registros_jugador r ON r.id = a.registro_jugador_id
+                          JOIN siglim.personas pe ON pe.id = r.persona_id
+                         WHERE a.cedula_id = 'b1000000-0000-4000-8000-000000000001') = 1, 'DEF-15: el central ve la alineación con su persona');
+SELECT prueba.verifica((SELECT count(*) FROM siglim.eventos_cedula ev
+                          JOIN siglim.alineaciones a ON a.id = ev.alineacion_id
+                          JOIN siglim.registros_jugador r ON r.id = a.registro_jugador_id
+                          JOIN siglim.personas pe ON pe.id = r.persona_id
+                         WHERE ev.cedula_id = 'b1000000-0000-4000-8000-000000000001') = 2, 'DEF-15: el central ve los eventos de la cédula');
+SELECT prueba.verifica((SELECT count(*) FROM siglim.incidencia_involucrados ii
+                          JOIN siglim.personas pe ON pe.id = ii.persona_id
+                         WHERE ii.incidencia_id = 'b3000000-0000-4000-8000-000000000001') = 1, 'DEF-15: el central ve a la persona involucrada en la incidencia');
+SELECT prueba.verifica((SELECT count(*) FROM siglim.registros_jugador WHERE id = '80000000-0000-4000-8000-000000000002') = 0, 'DEF-15: el central no ve registros que no están en su cédula');
+SELECT prueba.como(:'admin');
+INSERT INTO siglim.perfiles (id, nombre_mostrado) VALUES ('30000000-0000-4000-8000-000000000019', 'Árbitro sin designar');
+INSERT INTO siglim.asignaciones_rol (perfil_id, rol_id, liga_id, ambito, creado_por)
+SELECT '30000000-0000-4000-8000-000000000019', r.id, r.liga_id, 'PROPIO', :'admin' FROM siglim.roles r WHERE r.codigo = 'ARBITRO';
+SELECT prueba.como('30000000-0000-4000-8000-000000000019');
+SELECT prueba.verifica((SELECT count(*) FROM siglim.registros_jugador WHERE id = '80000000-0000-4000-8000-000000000001') = 0, 'DEF-15: un árbitro no designado no ve el registro alineado');
+SELECT prueba.verifica((SELECT count(*) FROM siglim.personas WHERE id = '21000000-0000-4000-8000-000000000001') = 0, 'DEF-15: un árbitro no designado no ve a la persona alineada');
+ROLLBACK;
+
 -- El equipo visitante (B) no se presentó: se registra en la cédula y se envía
 BEGIN;
 SET LOCAL ROLE siglim_app;
