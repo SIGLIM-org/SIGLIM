@@ -27,7 +27,7 @@ import org.springframework.stereotype.Repository;
  * {@code LEFT JOIN} para no perder un partido publicado si su temporada no aparece en la estructura.
  * Los instantes se devuelven en la zona de la liga (convenciones de API §1).
  *
- * <p>Refs: H-19.1, B-26.1, RF-082 a RF-089, VAL-014, RNF-012, DEC-247 a DEC-250, DEC-276 a DEC-279,
+ * <p>Refs: H-19.1, B-26.1, DEF-16, RF-082 a RF-089, VAL-014, RNF-012, DEC-247 a DEC-250, DEC-276 a DEC-279,
  * ADR-0014
  */
 @Repository
@@ -39,6 +39,17 @@ class PortalRepository {
             SELECT temporada_id, temporada, temporada_estado, fecha_inicio, fecha_fin, parametros_demo,
                    categoria_id, categoria, categoria_tipo, categoria_orden, grupo_id, grupo
               FROM v_publica_estructura
+            """;
+
+    /**
+     * Temporada publicada vigente de la liga {@code :ligaId}: la {@code ACTIVA} o, si no hay, la {@code CERRADA}
+     * con la fecha de inicio más reciente (DEC-247). La misma que muestra el encabezado del portal.
+     */
+    private static final String TEMPORADA_VIGENTE = """
+            (SELECT temporada_id FROM v_publica_estructura
+              WHERE liga_id = :ligaId
+              ORDER BY temporada_estado = 'ACTIVA' DESC, fecha_inicio DESC, temporada_id
+              LIMIT 1)
             """;
 
     private final JdbcClient jdbc;
@@ -57,11 +68,7 @@ class PortalRepository {
     List<FilaEstructura> estructuraVigente(UUID ligaId) {
         return jdbc.sql(COLUMNAS_ESTRUCTURA + """
                          WHERE liga_id = :ligaId
-                           AND temporada_id = (SELECT temporada_id FROM v_publica_estructura
-                                                WHERE liga_id = :ligaId
-                                                ORDER BY temporada_estado = 'ACTIVA' DESC, fecha_inicio DESC,
-                                                         temporada_id
-                                                LIMIT 1)
+                           AND temporada_id = """ + TEMPORADA_VIGENTE + """
                          ORDER BY categoria_orden NULLS LAST, categoria, grupo
                         """)
                 .param("ligaId", ligaId)
@@ -80,7 +87,13 @@ class PortalRepository {
 
     // ── Programación (DEC-248) ──────────────────────────────────────────────────────────────
 
-    /** Partidos publicados del rango, sin los {@code CANCELADO}; por inicio, categoría, grupo y cancha. */
+    /**
+     * Partidos publicados del rango, sin los {@code CANCELADO}; por inicio, categoría, grupo y cancha. Sin
+     * {@code grupoId} ni {@code equipoId}, solo los de la temporada vigente ({@link #TEMPORADA_VIGENTE}): un
+     * partido que quedó {@code EN_CURSO} en una temporada ya cerrada no aparece bajo la temporada activa, aunque
+     * se filtre por su categoría, que es de la liga y no de la temporada (DEF-16). El grupo y el equipo ya son
+     * de una sola temporada, como en los equipos (DEC-279).
+     */
     List<PartidoPublicoDto> programacion(UUID ligaId, ConsultaPortal consulta) {
         StringBuilder sql = new StringBuilder("""
                 SELECT p.partido_id, p.inicio, p.estado, p.categoria_id, p.categoria, p.grupo_id, p.grupo,
@@ -92,6 +105,9 @@ class PortalRepository {
                    AND p.estado <> 'CANCELADO'
                    AND p.inicio >= :desde AND p.inicio < :hasta
                 """);
+        if (consulta.grupoId() == null && consulta.equipoId() == null) {
+            sql.append(" AND p.temporada_id = ").append(TEMPORADA_VIGENTE);
+        }
         filtros(sql, "p", consulta);
         sql.append(" ORDER BY p.inicio, e.categoria_orden NULLS LAST, p.grupo, p.cancha, p.partido_id");
 
@@ -372,12 +388,7 @@ class PortalRepository {
         if (grupoId != null) {
             sql.append(" AND q.grupo_id = :grupoId");
         } else {
-            sql.append("""
-                     AND q.temporada_id = (SELECT temporada_id FROM v_publica_estructura
-                                            WHERE liga_id = :ligaId
-                                            ORDER BY temporada_estado = 'ACTIVA' DESC, fecha_inicio DESC, temporada_id
-                                            LIMIT 1)
-                    """);
+            sql.append(" AND q.temporada_id = ").append(TEMPORADA_VIGENTE);
         }
         if (categoriaId != null) {
             sql.append(" AND q.categoria_id = :categoriaId");

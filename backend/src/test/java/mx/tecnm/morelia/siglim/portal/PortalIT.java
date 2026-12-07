@@ -114,7 +114,7 @@ class PortalIT extends BaseDatosPrueba {
     @DisplayName("VAL-014: las jornadas en BORRADOR y REVISION no aparecen; la PUBLICADO sí; un CANCELADO tampoco (DEC-248)")
     void soloJornadasPublicadas() throws Exception {
         JsonNode cuerpo = get("/api/v1/publico/programacion?desde=" + mundo.hoy() + "&hasta=" + mundo.hoy()
-                + "&categoriaId=" + mundo.categoria()).cuerpo();
+                + "&grupoId=" + mundo.grupoA()).cuerpo();
 
         List<String> partidos = ids(cuerpo.get("partidos"), "id");
         assertThat(partidos).contains(mundo.publicado().toString())
@@ -165,14 +165,9 @@ class PortalIT extends BaseDatosPrueba {
     // ── 3. Filtros y rangos (RF-089, criterio 3) ─────────────────────────────────────────────
 
     @Test
-    @DisplayName("RF-089: categoriaId, grupoId y equipoId (como local y como visitante) acotan la lista")
+    @DisplayName("RF-089: grupoId y equipoId (como local y como visitante) acotan la lista; categoriaId, en DEF-16")
     void filtros() throws Exception {
         String rango = "desde=" + mundo.hoy().minusDays(14) + "&hasta=" + mundo.hoy().plusDays(15);
-
-        List<String> categoria = ids(get("/api/v1/publico/programacion?" + rango + "&categoriaId=" + mundo.categoria())
-                .cuerpo().get("partidos"), "id");
-        assertThat(categoria).containsExactlyInAnyOrder(texto(mundo.publicado(), mundo.otroGrupo(), mundo.futuro(),
-                mundo.finalizado(), mundo.porDefault(), mundo.corregido(), mundo.antiguo()));
 
         List<String> grupo = ids(get("/api/v1/publico/programacion?" + rango + "&grupoId=" + mundo.grupoA())
                 .cuerpo().get("partidos"), "id");
@@ -194,7 +189,7 @@ class PortalIT extends BaseDatosPrueba {
     void rangosPorDefecto() throws Exception {
         LocalDate lunes = mundo.hoy().with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
 
-        JsonNode programacion = get("/api/v1/publico/programacion?categoriaId=" + mundo.categoria()).cuerpo();
+        JsonNode programacion = get("/api/v1/publico/programacion?grupoId=" + mundo.grupoA()).cuerpo();
         assertThat(programacion.get("desde").asString()).isEqualTo(lunes.toString());
         assertThat(programacion.get("hasta").asString()).isEqualTo(lunes.plusDays(6).toString());
         List<String> semana = ids(programacion.get("partidos"), "id");
@@ -214,6 +209,53 @@ class PortalIT extends BaseDatosPrueba {
         assertThat(largo.estado()).isEqualTo(400);
         assertThat(largo.cuerpo().get("codigo").asString()).isEqualTo("VALIDACION");
         assertThat(largo.cacheControl()).isEqualTo("no-store");
+    }
+
+    @Test
+    @DisplayName("DEF-16 · RF-082 · RF-089: sin grupo ni equipo solo sale la temporada vigente; un EN_CURSO de una temporada cerrada no, aunque se filtre por su categoría")
+    void programacionDeLaTemporadaVigente() {
+        TransactionTemplate plantilla = new TransactionTemplate(transacciones);
+        plantilla.executeWithoutResult(estado -> {
+            estado.setRollbackOnly();
+            UUID cerrada = UUID.randomUUID();
+            UUID categoriaCerrada = UUID.randomUUID();
+            UUID grupoCerrado = UUID.randomUUID();
+            UUID local = UUID.randomUUID();
+            UUID visitante = UUID.randomUUID();
+            UUID jornada = UUID.randomUUID();
+            UUID sobrante = UUID.randomUUID();
+            StringBuilder sql = new StringBuilder("""
+                    UPDATE siglim.temporadas SET estado = 'CERRADA' WHERE liga_id = '%1$s' AND estado = 'ACTIVA';
+                    UPDATE siglim.temporadas SET estado = 'ACTIVA' WHERE id = '%2$s';
+                    INSERT INTO siglim.temporadas (id, liga_id, nombre, fecha_inicio, fecha_fin, estado)
+                      VALUES ('%3$s', '%1$s', 'Portal cerrada %3$s', DATE '2019-01-01', DATE '2019-12-31', 'CERRADA');
+                    INSERT INTO siglim.categorias_temporada (id, temporada_id, categoria_id, dias_juego)
+                      VALUES ('%4$s', '%3$s', '%5$s', '{7}');
+                    INSERT INTO siglim.grupos (id, categoria_temporada_id, nombre) VALUES ('%6$s', '%4$s', 'Z');
+                    INSERT INTO siglim.equipos (id, club_id, grupo_id, nombre)
+                      SELECT x.id::uuid, e.club_id, '%6$s', x.nombre
+                        FROM siglim.equipos e, (VALUES ('%7$s', 'Viejo 1'), ('%8$s', 'Viejo 2')) AS x(id, nombre)
+                       WHERE e.id = '%9$s';
+                    INSERT INTO siglim.jornadas (id, grupo_id, numero, estado_publicacion) VALUES ('%10$s', '%6$s', 1, 'PUBLICADO');
+                    INSERT INTO siglim.partidos (id, jornada_id, equipo_local_id, equipo_visitante_id, cancha_id, inicio,
+                                                 fin_bloque, estado)
+                      SELECT '%11$s', '%10$s', '%7$s', '%8$s', p.cancha_id, p.inicio + interval '10 hours',
+                             p.inicio + interval '12 hours', 'EN_CURSO'
+                        FROM siglim.partidos p WHERE p.id = '%12$s';
+                    """.formatted(LIGA, mundo.temporada(), cerrada, categoriaCerrada, mundo.categoria(), grupoCerrado,
+                    local, visitante, mundo.e1(), jornada, sobrante, mundo.publicado()));
+            comoDueno(sql.toString());
+
+            List<UUID> conCategoria = servicio.programacion(mundo.hoy(), mundo.hoy(), mundo.categoria(), null, null)
+                    .partidos().stream().map(PartidoPublicoDto::id).toList();
+            assertThat(conCategoria).as("la categoría es de la liga: acota, pero solo dentro de la temporada vigente")
+                    .contains(mundo.publicado(), mundo.otroGrupo()).doesNotContain(sobrante);
+            assertThat(servicio.programacion(mundo.hoy(), mundo.hoy(), null, null, null).partidos())
+                    .extracting(PartidoPublicoDto::id).contains(mundo.publicado()).doesNotContain(sobrante);
+            assertThat(servicio.programacion(mundo.hoy(), mundo.hoy(), null, grupoCerrado, null).partidos())
+                    .as("con el grupo, el portal muestra ese grupo aunque su temporada esté cerrada (como los equipos)")
+                    .extracting(PartidoPublicoDto::id).containsExactly(sobrante);
+        });
     }
 
     // ── 4. Tabla (RF-084) ────────────────────────────────────────────────────────────────────
@@ -311,7 +353,7 @@ class PortalIT extends BaseDatosPrueba {
         String rango = "desde=" + mundo.hoy().minusDays(14) + "&hasta=" + mundo.hoy().plusDays(15);
         List<Respuesta> respuestas = List.of(
                 get("/api/v1/publico/temporada"),
-                get("/api/v1/publico/programacion?" + rango + "&categoriaId=" + mundo.categoria()),
+                get("/api/v1/publico/programacion?" + rango + "&grupoId=" + mundo.grupoA()),
                 get("/api/v1/publico/resultados?" + rango + "&categoriaId=" + mundo.categoria()),
                 get("/api/v1/publico/grupos/" + mundo.grupoA() + "/tabla"));
 
