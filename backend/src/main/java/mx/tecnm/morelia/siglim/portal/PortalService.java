@@ -48,7 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       monto; los equipos son los de la temporada vigente o los del grupo pedido.</li>
  * </ul>
  *
- * <p>Refs: H-19.1, B-26.1, RF-056, RF-082 a RF-089, VAL-014, RNF-002, RNF-012, DEC-246 a DEC-251,
+ * <p>Refs: H-19.1, B-26.1, DEF-16, RF-056, RF-082 a RF-089, VAL-014, RNF-002, RNF-012, DEC-246 a DEC-251,
  * DEC-273, DEC-276 a DEC-279, RF-145, ADR-0014
  */
 @Service
@@ -116,7 +116,8 @@ public class PortalService {
 
     /**
      * Partidos de las jornadas publicadas en el rango, sin los {@code CANCELADO} (RF-082, DEC-248).
-     * Por defecto, de lunes a domingo de la semana actual.
+     * Por defecto, de lunes a domingo de la semana actual. Sin {@code grupoId} ni {@code equipoId}, solo los
+     * de la temporada vigente de {@link #temporada()} (DEF-16).
      *
      * @param equipoId filtra al equipo como local o como visitante
      */
