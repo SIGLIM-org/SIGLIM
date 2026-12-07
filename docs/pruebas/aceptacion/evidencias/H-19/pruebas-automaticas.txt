@@ -1,0 +1,24 @@
+Prueba de aceptación H-19.3 · pruebas automáticas del portal sobre develop en cef58ce (2026-12-01)
+
+Backend (desde backend/):
+  ./mvnw verify -Dtest='PortalControllerTest,SeguridadConfigTest' -Dit.test=PortalIT \
+    -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false
+  → BUILD SUCCESS
+  mx.tecnm.morelia.siglim.portal.PortalControllerTest            tests=24 failures=0 errors=0 skipped=0
+  mx.tecnm.morelia.siglim.compartido.config.SeguridadConfigTest  tests=18 failures=0 errors=0 skipped=0
+  mx.tecnm.morelia.siglim.portal.PortalIT (Testcontainers)       tests=8  failures=0 errors=0 skipped=0
+    - VAL-014: las jornadas en BORRADOR y REVISION no aparecen; la PUBLICADO sí; un CANCELADO tampoco (DEC-248)
+    - RF-083: resultado vigente con marcador, por default con porDefault y corregido con versión 2 sin la 1
+    - RF-089: categoriaId, grupoId y equipoId (como local y como visitante) acotan la lista
+    - RF-089: por defecto, la programación es la semana actual y los resultados los últimos 7 días; 32 días → 400
+    - RF-084: la tabla de un grupo publicado coincide con calcular_tabla y trae parametrosDemo; si no, 404
+    - RF-089: la temporada es la ACTIVA con categorías por orden y sus grupos; sin ACTIVA, la CERRADA más reciente; sin ninguna, 404
+    - RNF-012: ninguna respuesta del portal trae curp, correo, telefono, fechaNacimiento ni nombres de personas
+    - DEC-246: con un token válido la respuesta es idéntica y corre como siglim_publico; con uno vencido, 200
+
+Frontend (desde frontend/):
+  npx vitest run src/features/portal
+  → Test Files 7 passed (7) · Tests 48 passed (48)
+
+Esquema (supabase/pruebas/ejecutar.sh, con prueba_portal.sql):
+  → «Pruebas del esquema completadas sin errores.»

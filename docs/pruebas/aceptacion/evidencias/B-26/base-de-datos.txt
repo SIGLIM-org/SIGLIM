@@ -1,0 +1,73 @@
+# Lecturas de la base local (contenedor Docker siglim-b173), 2026-12-03, al terminar la prueba
+
+## Resultados del grupo (todas las versiones)
+  partido  | jornada |    partido_eq     | version | marcador | por_default | vigente |   origen   |  expediente   |                            motivo                            
+-----------+---------+-------------------+---------+----------+-------------+---------+------------+---------------+--------------------------------------------------------------
+ d174b001… |       1 | Halcones vs Toros |       1 | 5-1      | f           | f       | CEDULA     |               | Cédula aprobada por el árbitro central
+ d174b001… |       1 | Halcones vs Toros |       2 | 0-3      | t           | t       | RESOLUCION | EXP-2026-0101 | Halcones alineó a un jugador sin registro activo (EXP-2026-0
+ d174b002… |       1 | Pumas vs Lobos    |       1 | 2-0      | f           | t       | CEDULA     |               | Cédula aprobada por el árbitro central
+ d174b003… |       2 | Halcones vs Pumas |       1 | 1-0      | f           | f       | CEDULA     |               | Cédula aprobada por el árbitro central
+ d174b003… |       2 | Halcones vs Pumas |       2 | 0-3      | t           | t       | RESOLUCION | EXP-2026-0101 | Resolución del expediente EXP-2026-0101: Halcones alineó a u
+ d174b004… |       2 | Toros vs Lobos    |       1 | 0-1      | f           | t       | CEDULA     |               | Cédula aprobada por el árbitro central
+
+## Fotos de la tabla por jornada (tabla_historial)
+ jornada |          generada_en          |                 filas                 
+---------+-------------------------------+---------------------------------------
+       1 | 2026-12-03 07:49:58.415504+00 | Toros 3, Pumas 3, Halcones 3, Lobos 0
+       2 | 2026-12-03 07:50:14.662191+00 | Toros 3, Pumas 3, Lobos 3, Halcones 3
+
+## calcular_tabla() vigente
+ posicion |              equipo_id               |  equipo  | pj | pg | pe | pp | gf | gc | dg | puntos | expulsiones 
+----------+--------------------------------------+----------+----+----+----+----+----+----+----+--------+-------------
+        1 | d1746003-0000-4000-8000-000000000001 | Pumas    |  2 |  2 |  0 |  0 |  5 |  0 |  5 |      6 |           0
+        2 | d1746002-0000-4000-8000-000000000001 | Toros    |  2 |  1 |  0 |  1 |  3 |  1 |  2 |      3 |           1
+        3 | d1746004-0000-4000-8000-000000000001 | Lobos    |  2 |  1 |  0 |  1 |  1 |  2 | -1 |      3 |           0
+        4 | d1746001-0000-4000-8000-000000000001 | Halcones |  2 |  0 |  0 |  2 |  0 |  6 | -6 |      0 |           0
+
+## Jornadas del grupo
+ numero | estado_publicacion 
+--------+--------------------
+      1 | PUBLICADO
+      2 | PUBLICADO
+      3 | BORRADOR
+
+## Comunicados
+                       titulo                       | estado_publicacion | publicado 
+----------------------------------------------------+--------------------+-----------
+ Cambio de horario de la jornada 3 (borrador)       | BORRADOR           | f
+ Comunicado en revisión (prueba B-26.3)             | REVISION           | f
+ Inicio de la jornada 3 de la Temporada prueba B-17 | PUBLICADO          | t
+
+## Sanciones
+ sujeto | estado  | publicada 
+--------+---------+-----------
+ EQUIPO | VIGENTE | t
+
+## Auditoría de la prueba (03-dic)
+   hora   | modulo |            accion            |     entidad     |                                 motivo                                 
+----------+--------+------------------------------+-----------------+------------------------------------------------------------------------
+ 01:49:52 | M-08   | ABRIR_CEDULA                 | cedulas         | 
+ 01:49:53 | M-08   | CAPTURAR_ALINEACION          | cedulas         | 
+ 01:49:55 | M-08   | REGISTRAR_EVENTO_CEDULA      | cedulas         | 
+ 01:49:56 | M-08   | REGISTRAR_EVENTO_CEDULA      | cedulas         | 
+ 01:49:57 | M-08   | CAPTURAR_MARCADOR            | cedulas         | 
+ 01:49:57 | M-08   | ENVIAR_CEDULA                | cedulas         | 
+ 01:49:58 | M-08   | APROBAR_CEDULA               | cedulas         | Cédula aprobada por el árbitro central
+ 01:49:58 | M-08   | GUARDAR_TABLA_HISTORIAL      | tabla_historial | Tabla guardada automáticamente al cerrar la jornada
+ 01:49:59 | M-08   | ABRIR_CEDULA                 | cedulas         | 
+ 01:50:00 | M-08   | CAPTURAR_ALINEACION          | cedulas         | 
+ 01:50:01 | M-08   | REGISTRAR_EVENTO_CEDULA      | cedulas         | 
+ 01:50:08 | M-08   | CAPTURAR_MARCADOR            | cedulas         | 
+ 01:50:14 | M-08   | ENVIAR_CEDULA                | cedulas         | 
+ 01:50:14 | M-08   | APROBAR_CEDULA               | cedulas         | Cédula aprobada por el árbitro central
+ 01:50:14 | M-08   | GUARDAR_TABLA_HISTORIAL      | tabla_historial | Tabla guardada automáticamente al cerrar la jornada
+ 01:51:37 | M-08   | CORREGIR_RESULTADO           | resultados      | Resolución del expediente EXP-2026-0101: Halcones alineó a un jugador 
+ 01:53:13 | M-11   | REDACTAR_COMUNICADO          | comunicados     | 
+ 01:53:13 | M-11   | REDACTAR_COMUNICADO          | comunicados     | 
+ 01:53:14 | M-11   | REDACTAR_COMUNICADO          | comunicados     | 
+ 01:53:14 | M-07   | REGISTRAR_JORNADA            | jornadas        | 
+ 01:53:23 | M-11   | ENVIAR_COMUNICADO_A_REVISION | comunicados     | 
+ 01:53:23 | M-11   | ENVIAR_COMUNICADO_A_REVISION | comunicados     | 
+ 01:53:24 | M-11   | APROBAR_COMUNICADO           | comunicados     | 
+ 01:53:24 | M-09   | PUBLICAR_SANCION             | sanciones       | Difusión de la sanción autorizada por la Comisión Disciplinaria
+

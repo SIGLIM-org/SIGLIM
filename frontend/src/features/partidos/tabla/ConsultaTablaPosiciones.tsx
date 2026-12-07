@@ -1,0 +1,395 @@
+import { useId, useMemo, useState } from 'react'
+import { CircleCheck, Dices, History, ListOrdered, Trophy, Users } from 'lucide-react'
+import { Button } from '@/components/ui/Button'
+import { CampoSeleccion } from '@/components/ui/CampoSeleccion'
+import { ErrorConsulta } from '@/components/ui/ErrorConsulta'
+import { EstadoCarga } from '@/components/ui/EstadoCarga'
+import { EstadoVacio } from '@/components/ui/EstadoVacio'
+import { Pestanas } from '@/components/ui/Pestanas'
+import { SeccionEstadisticasJugador } from '@/features/partidos/estadisticas/SeccionEstadisticasJugador'
+import { useRegistrarSorteo, useTablaGrupo, useTablasGuardadas } from '@/features/partidos/tabla/api'
+import { ModalSorteo } from '@/features/partidos/tabla/ModalSorteo'
+import { OrdenDesempate } from '@/features/partidos/tabla/OrdenDesempate'
+import { ResumenParametros } from '@/features/partidos/tabla/ResumenParametros'
+import { TablaGrupo } from '@/features/partidos/tabla/TablaGrupo'
+import { TablaHistorica } from '@/features/partidos/tabla/TablaHistorica'
+import type { EmpatePendiente, TablaPosiciones } from '@/features/partidos/tabla/tipos'
+import { formatearFechaHora } from '@/features/publicacion/fechas'
+import { ConPermiso } from '@/features/seguridad/ConPermiso'
+import { SelectorGrupoTemporada } from '@/features/temporadas/SelectorGrupoTemporada'
+import { useGrupoEnUrl } from '@/features/temporadas/useGrupoEnUrl'
+import { ApiError } from '@/lib/api/ApiError'
+import { reintentarConsulta } from '@/lib/api/errores'
+
+export const PERMISO_SORTEO = 'partidos.sorteo:REGISTRAR'
+
+/**
+ * Las vistas de B-01: la tabla vigente del grupo, la foto guardada de una jornada cerrada (B-16.2) y
+ * el goleo y la disciplina de sus jugadores (B-17.2).
+ */
+const VISTAS = [
+  { valor: 'equipos', etiqueta: 'Equipos', icono: Trophy },
+  { valor: 'historico', etiqueta: 'Histórico por jornada', icono: History },
+  { valor: 'jugadores', etiqueta: 'Jugadores', icono: Users },
+] as const
+
+type Vista = (typeof VISTAS)[number]['valor']
+
+function Encabezado() {
+  return (
+    <header>
+      <h1 className="text-display-lg-mobile text-text-main sm:text-display-lg">Tabla de posiciones</h1>
+      <p className="mt-1 max-w-3xl text-body-md text-text-muted">
+        Calculada en cada consulta con los resultados oficiales y los parámetros vigentes de la temporada. Elige el
+        grupo para ver cómo se definió cada empate y las estadísticas de sus jugadores.
+      </p>
+    </header>
+  )
+}
+
+/**
+ * Tabla de posiciones interna (F-29, H-18.2, RF-049, RF-050, RF-053, RF-055, VAL-011, UI-012, RN-022).
+ *
+ * <ul>
+ *   <li>Temporada y grupo se eligen arriba y quedan en la URL; por defecto, la temporada activa y su primer
+ *       grupo (DEC-270).</li>
+ *   <li>La tabla es la de `GET /grupos/{id}/tabla`, en su orden: el nombre nunca decide (RF-050). Cada fila
+ *       que empató en puntos lleva el criterio que la separó, con su explicación en un tooltip.</li>
+ *   <li>«No oficial» si los parámetros son de demostración; el indicador calculado va aparte (RF-055).</li>
+ *   <li>«Equipos» muestra la tabla vigente; «Histórico por jornada» la foto guardada al cerrar la jornada
+ *       elegida (B-16.2, RF-051), de solo lectura y distinguida de la vigente; «Jugadores» el goleo y la
+ *       disciplina del grupo (B-17.2).</li>
+ *   <li>Un empate que persiste se resuelve con «Registrar sorteo» si la sesión tiene `partidos.sorteo:REGISTRAR`
+ *       y el sorteo está entre los criterios vigentes (DEC-27, DEC-271). En el histórico no se ofrece:
+ *       la foto no cambia.</li>
+ * </ul>
+ */
+export function ConsultaTablaPosiciones() {
+  const id = useId()
+  const seleccion = useGrupoEnUrl()
+  const { temporadas, listaTemporadas, categorias, grupos, grupoId } = seleccion
+  const [vista, setVista] = useState<Vista>('equipos')
+  const [jornadaId, setJornadaId] = useState('')
+  /* Cada pestaña pide lo suyo: la tabla vigente solo se consulta en «Equipos» y las fotos en «Histórico». */
+  const tabla = useTablaGrupo(grupoId, { enabled: vista === 'equipos' })
+  const fotos = useTablasGuardadas(grupoId, { enabled: vista === 'historico' })
+  /* La jornada elegida se conserva al cambiar de pestaña; si ya no existe, se muestra la más reciente. */
+  const jornadaSeleccionada = fotos.data
+    ? fotos.data.some((foto) => foto.jornada.id === jornadaId)
+      ? jornadaId
+      : (fotos.data.at(-1)?.jornada.id ?? '')
+    : ''
+
+  const verActual = () => setVista('equipos')
+
+  if (temporadas.isPending) {
+    return (
+      <div className="flex flex-col gap-6">
+        <Encabezado />
+        <EstadoCarga etiqueta="Cargando temporadas…" filas={6} columnas={5} />
+      </div>
+    )
+  }
+
+  if (temporadas.isError) {
+    return (
+      <div className="flex flex-col gap-6">
+        <Encabezado />
+        <ErrorConsulta
+          error={temporadas.error}
+          onReintentar={reintentarConsulta(0, temporadas.error) ? () => void temporadas.refetch() : undefined}
+        />
+      </div>
+    )
+  }
+
+  if (listaTemporadas.length === 0) {
+    return (
+      <div className="flex flex-col gap-6">
+        <Encabezado />
+        <EstadoVacio icono={Trophy} titulo="Aún no hay temporadas" descripcion="La tabla aparece cuando la temporada tenga grupos con equipos." />
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Encabezado />
+
+      <SelectorGrupoTemporada seleccion={seleccion} alCambiar={() => setJornadaId('')} />
+
+      {!categorias.isPending && !categorias.isError && grupos.length === 0 && (
+        <EstadoVacio
+          icono={ListOrdered}
+          titulo="Esta temporada no tiene grupos"
+          descripcion="Los grupos se crean en la estructura de la temporada; después aparece aquí su tabla."
+        />
+      )}
+
+      {grupos.length > 0 && (
+        <>
+          <Pestanas
+            etiqueta="Vista de la tabla y las estadísticas"
+            pestanas={VISTAS}
+            activa={vista}
+            onCambiar={(valor) => setVista(valor as Vista)}
+          />
+
+          <div
+            role="tabpanel"
+            id="panel-equipos"
+            aria-labelledby="pestana-equipos"
+            className={vista === 'equipos' ? 'flex flex-col gap-6' : 'hidden'}
+          >
+            {vista === 'equipos' && grupoId && tabla.isPending && (
+              <EstadoCarga etiqueta="Calculando la tabla…" filas={8} columnas={8} />
+            )}
+
+            {vista === 'equipos' && grupoId && tabla.isError && (
+              <ErrorConsulta
+                error={tabla.error}
+                onReintentar={
+                  reintentarConsulta(0, tabla.error) ? () => void tabla.refetch() : undefined
+                }
+              />
+            )}
+
+            {vista === 'equipos' && tabla.data && !tabla.isError && (
+              <ResultadoTabla
+                tabla={tabla.data}
+                actualizando={tabla.isFetching}
+                onRecargar={() => void tabla.refetch()}
+              />
+            )}
+          </div>
+
+          <div
+            role="tabpanel"
+            id="panel-historico"
+            aria-labelledby="pestana-historico"
+            className={vista === 'historico' ? 'flex flex-col gap-4' : 'hidden'}
+          >
+            {vista === 'historico' && grupoId && fotos.isPending && (
+              <EstadoCarga etiqueta="Buscando jornadas cerradas…" filas={4} columnas={4} />
+            )}
+
+            {vista === 'historico' && grupoId && fotos.isError && (
+              <ErrorConsulta
+                error={fotos.error}
+                onReintentar={
+                  reintentarConsulta(0, fotos.error) ? () => void fotos.refetch() : undefined
+                }
+              />
+            )}
+
+            {vista === 'historico' && grupoId && fotos.data && fotos.data.length === 0 && (
+              <EstadoVacio
+                icono={History}
+                titulo="Este grupo todavía no tiene tablas guardadas"
+                descripcion="La tabla se guarda sola al cerrar cada jornada, cuando todos sus partidos están finalizados o cancelados y al menos uno se jugó. Mientras tanto, consulta la tabla vigente."
+                accion={
+                  <Button variante="secundario" onClick={verActual}>
+                    Ver tabla actual
+                  </Button>
+                }
+              />
+            )}
+
+            {vista === 'historico' && grupoId && fotos.data && fotos.data.length > 0 && (
+              <>
+                <section
+                  aria-label="Jornada guardada"
+                  className="grid gap-3 rounded-lg border border-border bg-surface p-4 sm:max-w-md"
+                >
+                  <CampoSeleccion
+                    id={`${id}-jornada`}
+                    etiqueta="Jornada cerrada"
+                    ayuda="Solo aparecen las jornadas que ya tienen su tabla guardada."
+                    value={jornadaSeleccionada}
+                    onChange={(evento) => setJornadaId(evento.target.value)}
+                  >
+                    {fotos.data.map((foto) => (
+                      <option key={foto.jornada.id} value={foto.jornada.id}>
+                        Jornada {foto.jornada.numero} · guardada el {formatearFechaHora(foto.generadaEn)}
+                      </option>
+                    ))}
+                  </CampoSeleccion>
+                </section>
+
+                {jornadaSeleccionada && (
+                  <TablaHistorica jornadaId={jornadaSeleccionada} onVerActual={verActual} />
+                )}
+              </>
+            )}
+          </div>
+
+          <div
+            role="tabpanel"
+            id="panel-jugadores"
+            aria-labelledby="pestana-jugadores"
+            className={vista === 'jugadores' ? 'flex flex-col gap-4' : 'hidden'}
+          >
+            {grupoId && (
+              <SeccionEstadisticasJugador
+                key={grupoId}
+                grupoId={grupoId}
+                activa={vista === 'jugadores'}
+              />
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+type PropsResultado = {
+  tabla: TablaPosiciones
+  actualizando: boolean
+  onRecargar: () => void
+}
+
+function ResultadoTabla({ tabla, actualizando, onRecargar }: PropsResultado) {
+  const id = useId()
+  const registrar = useRegistrarSorteo(tabla.grupo.id)
+  const [empateAbierto, setEmpateAbierto] = useState<EmpatePendiente | null>(null)
+  const [errorMotivo, setErrorMotivo] = useState<string | null>(null)
+  const [errorModal, setErrorModal] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null)
+  const { parametros } = tabla
+  const empatados = useMemo(
+    () => new Set(tabla.empatesPendientes.flatMap(({ equipos }) => equipos.map(({ id: equipo }) => equipo))),
+    [tabla.empatesPendientes],
+  )
+
+  const abrir = (empate: EmpatePendiente) => {
+    setAviso(null)
+    setErrorMotivo(null)
+    setErrorModal(null)
+    setEmpateAbierto(empate)
+  }
+
+  const confirmar = (equipos: string[], motivo: string) => {
+    setErrorModal(null)
+    registrar.mutate(
+      { equipos, motivo },
+      {
+        onSuccess: () => {
+          setEmpateAbierto(null)
+          setAviso({ tipo: 'exito', texto: 'Sorteo registrado. La tabla ya aplica el nuevo orden.' })
+        },
+        onError: (error) => {
+          if (error instanceof ApiError && error.estado === 400) {
+            setErrorMotivo(error.message)
+          } else if (error instanceof ApiError && (error.estado === 409 || error.estado === 403 || error.estado === 404)) {
+            // La tabla cambió o la regla lo impide: se cierra, se explica y se vuelve a pedir (como DEC-239).
+            setEmpateAbierto(null)
+            setAviso({ tipo: 'error', texto: error.message })
+            onRecargar()
+          } else {
+            setErrorModal('No se pudo registrar el sorteo. Revisa tu conexión e intenta de nuevo.')
+          }
+        },
+      },
+    )
+  }
+
+  return (
+    <section aria-labelledby={`${id}-titulo`} className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <h2 id={`${id}-titulo`} className="text-headline-lg text-text-main">
+          {tabla.categoria.nombre} · Grupo {tabla.grupo.nombre}
+        </h2>
+        <ResumenParametros temporada={tabla.temporada.nombre} parametros={parametros} />
+      </div>
+
+      {aviso && (
+        <div
+          role={aviso.tipo === 'error' ? 'alert' : 'status'}
+          className={[
+            'flex items-start gap-2 rounded-lg border px-4 py-3 text-body-md',
+            aviso.tipo === 'error'
+              ? 'border-error/30 bg-error/8 text-error-strong'
+              : 'border-success/30 bg-success/8 text-success-strong',
+          ].join(' ')}
+        >
+          {aviso.tipo === 'exito' && <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
+          <p>{aviso.texto}</p>
+        </div>
+      )}
+
+      {!parametros ? (
+        <EstadoVacio
+          icono={ListOrdered}
+          titulo="La temporada no tiene parámetros"
+          descripcion="Sin puntos ni criterios de desempate no se puede calcular la tabla. Regístralos en los parámetros de la temporada."
+        />
+      ) : tabla.filas.length === 0 ? (
+        <EstadoVacio icono={Trophy} titulo="Este grupo aún no tiene equipos" />
+      ) : (
+        <>
+          {tabla.empatesPendientes.length > 0 && (
+            <div className="flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning/8 p-4">
+              <div>
+                <p className="text-label-md text-warning-strong">
+                  {tabla.empatesPendientes.length === 1
+                    ? 'Un empate sigue después de todos los criterios'
+                    : `${tabla.empatesPendientes.length} empates siguen después de todos los criterios`}
+                </p>
+                <p className="mt-0.5 text-body-sm text-text-main">
+                  {parametros.admiteSorteo
+                    ? 'El orden se define con el sorteo que registra la Presidencia.'
+                    : 'Los criterios vigentes no incluyen el sorteo: los equipos comparten el lugar.'}
+                </p>
+              </div>
+              <ul className="flex flex-col gap-2">
+                {tabla.empatesPendientes.map((empate) => (
+                  <li
+                    key={empate.posicion}
+                    className="flex flex-col gap-2 rounded-md border border-border bg-surface px-3 py-2 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <p className="text-body-md text-text-main">
+                      <span className="font-mono tabular-nums">{empate.posicion}.º</span> lugar:{' '}
+                      {empate.equipos.map(({ nombre }) => nombre).join(', ')}
+                    </p>
+                    {parametros.admiteSorteo && (
+                      <ConPermiso permiso={PERMISO_SORTEO}>
+                        <Button
+                          variante="secundario"
+                          icono={Dices}
+                          onClick={() => abrir(empate)}
+                          aria-label={`Registrar sorteo del ${empate.posicion}.º lugar`}
+                        >
+                          Registrar sorteo
+                        </Button>
+                      </ConPermiso>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <TablaGrupo filas={tabla.filas} empatados={empatados} actualizando={actualizando} />
+
+          <OrdenDesempate
+            criterios={parametros.criteriosDesempate}
+            nota="PJ a puntos y expulsiones son dato oficial: solo cuentan partidos con resultado oficial. La efectividad (puntos obtenidos entre puntos posibles) es un indicador calculado y no decide posiciones."
+          />
+        </>
+      )}
+
+      {empateAbierto && (
+        <ModalSorteo
+          empate={empateAbierto}
+          procesando={registrar.isPending}
+          errorMotivo={errorMotivo}
+          error={errorModal}
+          onCambiarMotivo={() => setErrorMotivo(null)}
+          onConfirmar={confirmar}
+          onCancelar={() => setEmpateAbierto(null)}
+        />
+      )}
+    </section>
+  )
+}

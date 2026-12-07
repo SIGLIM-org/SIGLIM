@@ -121,7 +121,20 @@ export type GrupoResumen = {
 export type CategoriaTemporada = {
   id: string
   categoria: Pick<Categoria, 'id' | 'nombre' | 'tipo' | 'orden' | 'categoriaSuperior'>
+  /**
+   * Días ISO 8601 en que juega la categoría (1 = lunes … 7 = domingo), ordenados. El valor inicial
+   * depende del tipo de categoría [DEMO] (DEC-177, DEC-191).
+   */
+  diasJuego: number[]
   grupos: GrupoResumen[]
+}
+
+/**
+ * `PATCH /temporadas/{id}/categorias/{categoriaTemporadaId}` (DEC-191): de 1 a 7 días ISO sin
+ * repetir; el backend los guarda ordenados.
+ */
+export type ActualizarDiasJuegoPeticion = {
+  diasJuego: number[]
 }
 
 /** `POST /grupos` (RF-005). */
@@ -152,7 +165,11 @@ export type FormatoLiguilla = 'PARTIDO_UNICO' | 'IDA_Y_VUELTA'
 /** Clasificados a la liguilla (DEC-28). */
 export type ClasificadosLiguilla = 2 | 4 | 8 | 16 | 32
 
-/** Juego completo de valores de una versión de parámetros (RF-006, RF-100, DEC-24 a DEC-29). */
+/**
+ * Juego completo de valores de una versión de parámetros (RF-006, RF-100, DEC-24 a DEC-29). Las
+ * vueltas y el horario de juego son de la programación automática (H-32.3, DEC-174, DEC-176,
+ * DEC-194); el API responde las horas en `HH:mm:ss`.
+ */
 export type ValoresParametros = {
   puntosVictoria: number
   puntosEmpate: number
@@ -169,6 +186,12 @@ export type ValoresParametros = {
   equiposAscienden: number
   equiposDescienden: number
   permiteCambioClub: boolean
+  /** Vueltas del calendario, de 1 a 4 (DEC-174). */
+  vueltas: number
+  /** Inicio del horario de juego por defecto, `HH:mm:ss` [DEMO] (DEC-176). */
+  horaInicioJuego: string
+  /** Fin del horario de juego por defecto, `HH:mm:ss` [DEMO] (DEC-176). */
+  horaFinJuego: string
 }
 
 /** Fila propia de una categoría en una versión de parámetros (RF-100, DEC-25). */

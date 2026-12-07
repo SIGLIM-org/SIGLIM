@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, api } from '@/lib/api/cliente'
+import { ApiError, api, descargar } from '@/lib/api/cliente'
 
 const { obtenerSesion } = vi.hoisted(() => ({ obtenerSesion: vi.fn() }))
 
@@ -226,5 +226,57 @@ describe('api', () => {
 
     expect(error).toBeInstanceOf(ApiError)
     expect((error as ApiError).codigo).toBe('SERVICIO_NO_DISPONIBLE')
+  })
+})
+
+describe('descargar', () => {
+  beforeEach(() => {
+    obtenerSesion.mockReset()
+    obtenerSesion.mockResolvedValue({
+      data: { session: { access_token: 'token-de-prueba' } },
+    })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('RF-092: pide el formato con Accept y devuelve el archivo con el nombre de Content-Disposition', async () => {
+    const contenido = new Blob(['%PDF'])
+    const buscar = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: {
+        get: (nombre: string) =>
+          nombre === 'Content-Disposition' ? 'attachment; filename="REP-001_2026-11-30.pdf"' : null,
+      },
+      blob: async () => contenido,
+    })
+    vi.stubGlobal('fetch', buscar)
+
+    const archivo = await descargar('reportes/programacion', 'application/pdf')
+
+    const [url, opciones] = buscar.mock.calls[0] as [string, RequestInit]
+    const cabeceras = new Headers(opciones.headers)
+    expect(url).toBe('/api/v1/reportes/programacion')
+    expect(cabeceras.get('Accept')).toBe('application/pdf')
+    expect(cabeceras.get('Authorization')).toBe('Bearer token-de-prueba')
+    expect(archivo).toEqual({ contenido, nombre: 'REP-001_2026-11-30.pdf' })
+  })
+
+  it('DEC-245: un 422 llega como ApiError con su código y detalle', async () => {
+    simularFetch(
+      respuestaProblema(422, {
+        title: 'No procesable',
+        status: 422,
+        detail: 'Demasiadas filas para exportar.',
+        codigo: 'VALIDACION',
+      }),
+    )
+
+    const error = await descargar('reportes/programacion', 'application/pdf').catch((motivo) => motivo)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).problema).toMatchObject({ status: 422, codigo: 'VALIDACION' })
   })
 })

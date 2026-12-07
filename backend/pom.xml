@@ -15,6 +15,8 @@
   - awssdk s3:  carga de documentos y URL prefirmadas en AWS S3 (T-04, ADR-0013 «Consecuencias»).
                 Sin netty-nio-client: el backend es síncrono y basta el cliente HTTP de Apache
                 (apache5-client, el que el SDK trae por defecto).
+  - mail:       envío SMTP de la bandeja de salida de correos con JavaMailSender (B-32.1, ADR-0010
+                punto 3 y «Consecuencias»); el proveedor (Amazon SES) es solo configuración.
   Pruebas de integración con BD (T-02.3, decisión del equipo del 22 oct 2026): Testcontainers con
   PostgreSQL 17 (la versión de Supabase). Requieren Docker; sin Docker se omiten (*IT con failsafe).
 -->
@@ -75,6 +77,10 @@
             <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
         </dependency>
@@ -87,6 +93,17 @@
                     <artifactId>netty-nio-client</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+        <!-- Exportación de reportes (B-28.1, RF-092, DEC-242): Excel por streaming y PDF con tablas. -->
+        <dependency>
+            <groupId>org.dhatim</groupId>
+            <artifactId>fastexcel</artifactId>
+            <version>0.18.4</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.librepdf</groupId>
+            <artifactId>openpdf</artifactId>
+            <version>2.0.3</version>
         </dependency>
 
         <!-- Pruebas: JUnit 5, AssertJ, Mockito y MockMvcTester (@WebMvcTest). -->

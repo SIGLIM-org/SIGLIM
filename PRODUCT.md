@@ -60,9 +60,11 @@ los conflictos, pero no genera calendarios.
 ## Capabilities and Constraints
 
 - 14 módulos (ERS §2.2). Cada requisito es núcleo (N), backlog (B) o fuera de alcance (F).
-- **Fuera de alcance:** programación automática, pasarela de pago real (el pago es simulado),
+- **Fuera de alcance:** pasarela de pago real (el pago es simulado),
   reconocimiento facial, WhatsApp/SMS, mapas, API pública, inicio de sesión con proveedores
   externos, importación masiva de históricos y varias ligas en operación.
+- **Programación automática:** reabierta por DEC-173 (24-nov-2026); el sistema propone la fecha y
+  el Programador la revisa y ajusta antes de enviarla a aprobación.
 - Las reglas deportivas no aprobadas son **[DEMO]**: se configuran, no se fijan en código, y la
   interfaz las rotula como «no oficial».
 - La interfaz debe: mostrar la causa de cada bloqueo y de cada conflicto de programación;
@@ -72,7 +74,7 @@ los conflictos, pero no genera calendarios.
   consentimiento.
 - Las tareas clave (capturar la cédula, aprobarla, registrar un jugador, pagar un cobro) se hacen en
   tres pasos o menos desde el panel (RNF-006).
-- Los requisitos siguen en revisión: el ERS (IEEE 830, Rev. 0.4.1) aún no lo aprueba la Liga.
+- Los requisitos siguen en revisión: el ERS (IEEE 830, Rev. 0.5) aún no lo aprueba la Liga.
 - Stack ya decidido en el código: React 19 con TypeScript, Vite y Tailwind CSS 4 en el frontend;
   Spring Boot en el backend.
 

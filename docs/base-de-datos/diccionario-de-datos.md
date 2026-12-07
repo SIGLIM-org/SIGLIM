@@ -1,7 +1,8 @@
 # Diccionario de datos
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 2.13 · 17 de noviembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
+Versión 2.26 · 6 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
+Versión 2.25 · 6 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 
 > [!NOTE]
 > Este diccionario describe la migración
@@ -30,6 +31,19 @@ Versión 2.13 · 17 de noviembre de 2026 · PostgreSQL 15+ en Supabase · Alinea
 | 2.11 | 16 de noviembre de 2026 | Migración `20261116180000_parametros_localia.sql` (B-15.1, RF-120, VAL-027, RN-049, DEC-34): `parametros_temporada` agrega `fechas_fase_regular` (`smallint`, nulo = sin definir) y `fechas_finales_unidad_deportiva` (`smallint`, no nulo, default 10 **[DEMO]**) con `ck_parametros_localia`; el backend advierte una cancha fuera de la unidad deportiva en las jornadas de la fase regular con `numero > fechas_fase_regular − fechas_finales_unidad_deportiva` y guarda el motivo con que se acepta en `partidos.motivo_localia`. Las versiones existentes quedan sin total de fechas (la regla no se evalúa) y con 10. |
 | 2.12 | 17 de noviembre de 2026 | Migración `20261117190000_renovacion_transferencia_registros.sql` (B-06.1, RF-015, RF-016, RF-111, VAL-026, DEC-146): función `SECURITY DEFINER` de lectura mínima `registro_anterior(uuid, uuid)` (registro no rechazado más reciente de la persona en una temporada anterior, con club, equipo y temporada) e índice `ix_registros_anterior`; `tg_registros_validar` valida `registro_anterior_id` (misma persona, temporada anterior, mismo club o cambio permitido por `permite_cambio_club` de la temporada destino) y, al activar, VAL-001 cuenta también los documentos aprobados de los registros anteriores del mismo club (renovación). Sin cambios en columnas. |
 | 2.13 | 17 de noviembre de 2026 | Migración `20261117220000_alta_normal_cambio_club.sql` (B-06, RF-111, DEC-154): `tg_registros_validar` conserva sus reglas y, en un alta sin `registro_anterior_id`, rechaza con `RF-111` el cambio de club entre temporadas si el registro anterior más reciente de la persona es de otro club y la versión vigente de parámetros de la temporada destino no lo permite. Sin cambios en columnas. |
+| 2.14 | 25 de noviembre de 2026 | Migración `20261125100000_programacion_automatica.sql` (T-06, DEC-173 a DEC-182, ADR-0015): `parametros_temporada` agrega `vueltas` (`smallint`, no nulo, default 1) con `ck_parametros_vueltas` (1 a 4) y `hora_inicio_juego` y `hora_fin_juego` (`time`, no nulos, default 08:00 y 18:00 **[DEMO]**) con `ck_parametros_horario_juego` (fin > inicio); las versiones existentes reciben los valores por default. `categorias_temporada` agrega `dias_juego` (`smallint[]`, no nulo, ISO 8601) con `ck_categorias_temporada_dias` (1 a 7 elementos, valores 1 a 7); las filas existentes se llenan por tipo de categoría (LIBRE → {7}; INFANTIL y VETERANOS → {6} **[DEMO]**) y el trigger `tg_categorias_temporada_dias_juego` aplica la misma regla al insertar con nulo. Tablas nuevas `fechas_programacion` (la fecha agrupa las jornadas de todos los grupos de una semana, DEC-175) y `emparejamientos` (calendario por grupo y fecha con descansos y causa de lo no asignado, DEC-174, DEC-180; el trigger `tg_emparejamientos_equipo_unico` rechaza con `RN-012` un equipo que ya tiene emparejamiento en la misma fecha del grupo, como local, visitante o descanso), con RLS `app_sin_restriccion` y `SELECT`, `INSERT` y `UPDATE` a `siglim_app` (sin `DELETE`). `jornadas` agrega `fecha_id` con el índice único parcial `ux_jornadas_fecha_grupo`; `partidos` agrega `asignado_automaticamente` y `designaciones` agrega `automatica` (`boolean`, no nulos, default false). Permiso nuevo `arbitraje.designacion:AUTOMATICA` (M-05) asignado a `PROGRAMADOR` (DEC-182), fuera de los pares incompatibles. Pruebas nuevas en `supabase/pruebas/prueba_programacion_automatica.sql`. |
+| 2.15 | 26 de noviembre de 2026 | Migración `20261126090000_emparejamientos_vigentes.sql` (H-32.2, DEC-189): `emparejamientos` agrega el reemplazo lógico del calendario: `vigente` (`boolean`, no nulo, default true), `reemplazado_por` (FK → perfiles, con el índice parcial `ix_emparejamientos_reemplazado_por`), `reemplazado_en` (`timestamptz`) y `motivo_reemplazo` (`text`), con `ck_emparejamientos_reemplazo` (una fila no vigente lleva `reemplazado_en` y `motivo_reemplazo`) y `ck_emparejamientos_reemplazo_sin_partido` (una fila no vigente no tiene partido). `ux_emparejamientos_local` y `ux_emparejamientos_visitante` se recrean con `WHERE vigente`, e `ix_emparejamientos_grupo (grupo_id, numero_fecha)` cubre la FK `grupo_id` ahora que los únicos son parciales. `tg_emparejamientos_equipo_unico` (RN-012) solo compara filas vigentes, se dispara también con `UPDATE OF vigente` y no evalúa una fila que ya era historial. Trigger nuevo `tg_emparejamientos_reemplazo` (`BEFORE UPDATE`): una fila no vigente no se modifica y una fila con partido no se reemplaza (`RN-020`, ahora en `TablaCodigosHttp` como `409`). Las filas existentes quedan vigentes. Pruebas nuevas en `supabase/pruebas/prueba_programacion_automatica.sql`. |
+| 2.16 | 29 de noviembre de 2026 | Migración `20261129120000_perfil_activo_avisos.sql` (H-17.2, DEC-231, DEC-233): función `SECURITY DEFINER` de lectura mínima `perfil_activo(uuid)` (si el perfil está activo; `NULL` si no existe), ejecutable solo por `siglim_app`, para que los avisos de M-14 encuentren a sus destinatarios aunque la sesión que publica el evento no los vea por RLS (el árbitro que devuelve la cédula no ve el perfil del capturista). Sin cambios en tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_funciones.sql`. |
+| 2.17 | 30 de noviembre de 2026 | Migración `20261130100000_folio_expedientes.sql` (H-27.1, RF-057): función `SECURITY DEFINER` `siguiente_consecutivo_expediente(uuid, text)`, ejecutable solo por `siglim_app`, que toma un candado de transacción por liga y prefijo y devuelve el siguiente consecutivo numérico de los folios de expediente de la liga, para que la apertura automática al aprobar la cédula numere el folio (`UNIQUE (liga_id, folio)`) aunque la sesión que aprueba (el árbitro, ámbito `PROPIO`) no vea los expedientes por RLS. Solo devuelve el número, sin datos (RNF-012). Sin cambios en tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_funciones.sql`. |
+| 2.18 | 30 de noviembre de 2026 | Migración `20261130150000_vista_publica_estructura.sql` (H-19.1, RF-089, DEC-247): vista `v_publica_estructura`, una fila por grupo de cada temporada que no está en `CONFIGURACION` (las categorías sin grupos, con grupo `NULL`), con el orden y el tipo de la categoría y `parametros_demo` (`es_demo` de la versión vigente de `parametros_temporada`, la mayor; `true` sin versión). Sin `security_invoker`, como las demás vistas públicas; `SELECT` para `siglim_publico` y `siglim_app`, sin `INSERT` ni `UPDATE`. Sin datos personales (RNF-012). Sin cambios en tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_portal.sql`. |
+| 2.19 | 1 de diciembre de 2026 | Migración `20261201090000_encolar_correos_aviso.sql` (B-32.1, DEC-267): función `SECURITY DEFINER` `encolar_correos_aviso(uuid[], varchar, text)`, ejecutable solo por `siglim_app`, que encola en `correos_salientes` el correo de los avisos creados en la misma transacción para perfiles activos con correo, aunque RLS no los muestre, sin devolver los correos (RNF-012). No cambia tablas, políticas ni datos. |
+| 2.20 | 1 de diciembre de 2026 | Migración `20261201150000_estadisticas_jugador.sql` (B-17.1, DEC-272, DEC-273): vista `v_estadisticas_jugador` con `security_invoker` (partidos, goles, autogoles y tarjetas por jugador y equipo desde las cédulas aprobadas; solo `siglim_app`) y vista pública `v_publica_estadisticas_jugador` (solo temporadas publicadas y jugadores con consentimiento no revocado de `DIFUSION`; nombre y primer apellido, sin identificadores). No cambia tablas, políticas ni datos. |
+| 2.21 | 1 de diciembre de 2026 | Migración `20261201170000_vistas_publicas_portal.sql` (B-26.1, DEC-276 a DEC-279): vistas públicas nuevas `v_publica_jornadas` (jornadas `PUBLICADO` con su primer y último día, de su fecha de programación y de sus partidos no cancelados) y `v_publica_descansos` (equipo que descansa en cada jornada publicada, del calendario vigente), sin `security_invoker`, `SELECT` para `siglim_publico` y `siglim_app`, sin `INSERT` ni `UPDATE`; `v_publica_sanciones` se redefine con `partidos_cumplidos`, `articulo_descripcion`, `equipo_id`, `equipo`, `categoria_id` y `categoria` al final (el equipo de un jugador, por su registro en la temporada) y `v_publica_equipos` con `club_id` al final, conservando sus privilegios. Sin CURP, folio ni monto (RNF-012). No cambia tablas, políticas ni datos. Pruebas nuevas en `supabase/pruebas/prueba_portal.sql`. |
+| 2.22 | 2 de diciembre de 2026 | Migración `20261202160000_clasificados_liguilla.sql` (B-25.1, RF-077, DEC-291, DEC-293): tabla nueva `clasificados_fase` (M-10), un renglón por equipo clasificado a la liguilla con `siembra` (única por fase), `posicion_tabla` y `puntos` tal como estaba la tabla al generar, porque la tabla de posiciones no se guarda (RN-022). Llave primaria `(fase_id, equipo_id)`, `ck_clasificados_fase_posiciones` (siembra y posición > 0) e índice `ix_clasificados_fase_equipo`. RLS con `app_sin_restriccion`; `siglim_app` solo tiene `SELECT` e `INSERT` (se revoca el `UPDATE` de los privilegios por defecto): la clasificación no se edita ni se borra. No se agrega trigger `BEFORE TRUNCATE`: la inmutabilidad la da el privilegio, como en las demás tablas fuera de SCRUM-397. |
+| 2.23 | 2 de diciembre de 2026 | Migración `20261203090000_partido_unico_por_llave.sql` (B-25.2, RF-080, DEC-296): índice único parcial `ux_partidos_llave_activo` sobre `partidos (llave_id)` `WHERE llave_id IS NOT NULL AND estado <> 'CANCELADO'`: una llave de la liguilla tiene un solo partido no cancelado; uno cancelado no cuenta y la llave se puede reprogramar. Su comentario (`M-10 · …`) no lleva código del ERS, así que un `23505` se traduce como `409 DUPLICADO`, igual que la validación del servicio. También cubre la FK `llave_id`. No cambia columnas, políticas, privilegios ni datos. |
+| 2.24 | 3 de diciembre de 2026 | Migración `20261203150000_finalizar_partido_por_resolucion.sql` (B-22.1, RF-132, DEC-32, DEC-302): `CREATE OR REPLACE` de `tg_partidos_estado()` (mismo trigger y firma). Agrega `PROGRAMADO`, `REPROGRAMADO` y `SUSPENDIDO → FINALIZADO` cuando el partido tiene un resultado vigente con origen `RESOLUCION`, y `FINALIZADO` acepta ese resultado en lugar de la cédula aprobada. Sirve para otorgar por default al rival los partidos pendientes de un equipo dado de baja por resolución. Las demás reglas no cambian; sin tablas, columnas ni códigos nuevos. |
+| 2.26 | 6 de diciembre de 2026 | Migración `20261206110000_nombre_capturista_cedula.sql` (DEF-17, DEC-221, DEC-222, RNF-012): función nueva `nombre_capturista(uuid)` (SECURITY DEFINER, lectura mínima). Devuelve solo `perfiles.nombre_mostrado` del capturista de la cédula, para la liga, el propio capturista o un árbitro con designación vigente en el partido; `NULL` para los demás. La bandeja y la consulta de la cédula la usan en lugar del `LEFT JOIN perfiles`, que `perfiles_leer` dejaba vacío para el árbitro. No cambia `perfiles_leer`: la fila del perfil (correo, persona) sigue oculta. Sin cambios en tablas ni datos. |
+| 2.25 | 6 de diciembre de 2026 | Migración `20261206100000_cedula_visible_arbitro_designado.sql` (DEF-15, RF-123, VAL-021, DEC-221): funciones nuevas `es_arbitro_de_cedula_de_registro(uuid)` y `es_arbitro_de_cedula_de_persona(uuid)` (SECURITY DEFINER), verdaderas si la sesión tiene una designación vigente en un partido cuya cédula alinea ese registro o esa persona, o la involucra en una incidencia. Las políticas `registros_leer` y `personas_leer` agregan esa cláusula: el árbitro designado (ámbito propio, sin club) ve la alineación, los eventos y los involucrados de la cédula de su partido; un árbitro no designado, no. Incluye a los asistentes [PROPUESTA], porque DEC-221 ya les deja consultar la cédula. Sin cambios en tablas ni datos. |
 
 ## 1. Propósito y alcance
 
@@ -91,10 +105,10 @@ entrega N y B del modelo conceptual del ERS (§4.4); las de entrega F no tienen 
 | M-04 Registros y elegibilidad | `documentos`, `registro_estado_historial`, `registros_jugador`, `requisitos_documento`, `tipos_documento` |
 | M-05 Árbitros y designaciones | `arbitros`, `designaciones`, `disponibilidad_arbitral` |
 | M-06 Canchas y recursos | `canchas`, `disponibilidad_canchas`, `horarios_cancha_club`, `sedes`, `solicitudes_cancha` |
-| M-07 Programación manual | `historial_publicacion`, `jornadas`, `partidos` |
+| M-07 Programación manual y automática | `emparejamientos`, `fechas_programacion`, `historial_publicacion`, `jornadas`, `partidos` |
 | M-08 Partidos, cédula y resultados | `alineaciones`, `cedula_estado_historial`, `cedulas`, `eventos_cedula`, `incidencia_involucrados`, `incidencias`, `partido_estado_historial`, `resultados`, `sorteos_desempate`, `tabla_historial` |
 | M-09 Disciplina | `articulos`, `expediente_estado_historial`, `expedientes`, `recursos`, `resoluciones`, `sanciones`, `tipos_incidencia` |
-| M-10 Competencias y fases finales | `fases`, `llaves`, `propuesta_movimiento_detalle`, `propuestas_movimiento` |
+| M-10 Competencias y fases finales | `clasificados_fase`, `fases`, `llaves`, `propuesta_movimiento_detalle`, `propuestas_movimiento` |
 | M-11 Portal público y publicación | `comunicados` |
 | M-13 Tesorería y cobros | `cobros`, `intentos_pago`, `pagos`, `tarifas` |
 | M-14 Notificaciones | `correos_salientes`, `notificaciones` |
@@ -171,6 +185,9 @@ erDiagram
     CANCHAS ||--o{ DISPONIBILIDAD_CANCHAS : "cancha_id"
     CANCHAS ||--o{ HORARIOS_CANCHA_CLUB : "cancha_id"
     FASES |o--o{ JORNADAS : "fase_id"
+    FECHAS_PROGRAMACION |o--o{ JORNADAS : "fecha_id"
+    PARTIDOS |o--o| EMPAREJAMIENTOS : "partido_id"
+    FASES ||--o{ CLASIFICADOS_FASE : "fase_id"
     FASES ||--o{ LLAVES : "fase_id"
     LLAVES |o--o{ LLAVES : "siguiente_llave_id"
     JORNADAS ||--o{ PARTIDOS : "jornada_id"
@@ -476,10 +493,13 @@ Categorías que participan en la temporada (RF-004).
 | `id` | uuid | No | gen_random_uuid() | PK | Identificador único. |
 | `temporada_id` | uuid | No |  | FK → temporadas.id | Temporada en que participa la categoría. |
 | `categoria_id` | uuid | No |  | FK → categorias.id | Categoría del catálogo. |
+| `dias_juego` | smallint[] | No |  |  | Días de la semana en que juega la categoría (ISO 8601: 1 = lunes … 7 = domingo). Si se inserta nulo, un trigger lo llena por tipo [DEMO]: LIBRE → {7}; INFANTIL y VETERANOS → {6}; editable. Si ningún día de la fecha coincide, se usan todos con advertencia (DEC-177). |
 
 Restricciones, índices y triggers:
 
 - `categorias_temporada_temporada_id_categoria_id_key`: `UNIQUE (temporada_id, categoria_id)`
+- `ck_categorias_temporada_dias`: `CHECK (((cardinality(dias_juego) >= 1) AND (cardinality(dias_juego) <= 7) AND (dias_juego <@ '{1,2,3,4,5,6,7}'::smallint[])))`
+- Trigger `tg_categorias_temporada_dias_juego` (before insert) → `tg_categorias_temporada_dias_juego()` — llena `dias_juego` cuando viene nulo (DEC-177).
 
 #### `convocatorias`
 
@@ -566,6 +586,9 @@ Reglas versionadas de la temporada; la versión mayor es la vigente (RF-006, RF-
 | `equipos_por_arbitro` | smallint | No | 4 |  | Equipos activos del club por cada árbitro validado que debe presentar; la cuota se redondea hacia arriba (4 [DEMO], RF-114, DEC-17). |
 | `fechas_fase_regular` | smallint | Sí |  |  | Total de fechas (jornadas) de la fase regular; nulo = sin definir y no se evalúa la regla de las últimas fechas (RN-049, B-15.1). |
 | `fechas_finales_unidad_deportiva` | smallint | No | 10 |  | Últimas fechas de la fase regular en las que se advierte una cancha fuera de la unidad deportiva; 0 desactiva la regla (10 [DEMO], RF-120, VAL-027, DEC-34). |
+| `vueltas` | smallint | No | 1 |  | Vueltas del calendario por método del círculo: cada par de equipos del grupo se enfrenta una vez por vuelta, alternando localía (1 a 4; DEC-174, RF-034). |
+| `hora_inicio_juego` | time | No | 08:00:00 |  | Inicio del horario de juego por defecto de cada día de la fecha (08:00 [DEMO], DEC-176); si la cancha tiene periodos DISPONIBLE ese día, se usan esos. |
+| `hora_fin_juego` | time | No | 18:00:00 |  | Fin del horario de juego por defecto; el último bloque de cancha termina a esta hora o antes (18:00 [DEMO], DEC-176). |
 | `es_demo` | boolean | No | true |  | Valor de demostración [DEMO]: configurable y rotulado «no oficial» en la interfaz. |
 | `motivo` | text | No |  |  | Motivo de la operación o del cambio. |
 | `creado_por` | uuid | Sí |  | FK → perfiles.id | Perfil que creó el registro. |
@@ -576,11 +599,13 @@ Restricciones, índices y triggers:
 - `ck_parametros_arbitros`: `CHECK ((equipos_por_arbitro > 0))`
 - `ck_parametros_criterios`: `CHECK ((criterios_desempate[1] = 'PUNTOS'))`
 - `ck_parametros_default`: `CHECK (((goles_default_ganador > goles_default_perdedor) AND (goles_default_perdedor >= 0)))`
+- `ck_parametros_horario_juego`: `CHECK ((hora_fin_juego > hora_inicio_juego))`
 - `ck_parametros_liguilla`: `CHECK ((clasificados_liguilla = ANY (ARRAY[2, 4, 8, 16, 32])))`
 - `ck_parametros_localia`: `CHECK ((((fechas_fase_regular IS NULL) OR (fechas_fase_regular > 0)) AND (fechas_finales_unidad_deportiva >= 0)))`
 - `ck_parametros_movimientos`: `CHECK (((equipos_ascienden >= 0) AND (equipos_descienden >= 0)))`
 - `ck_parametros_puntos`: `CHECK (((puntos_victoria >= puntos_empate) AND (puntos_empate >= puntos_derrota) AND (puntos_derrota >= 0)))`
 - `ck_parametros_tiempos`: `CHECK (((duracion_juego_min > 0) AND (bloque_cancha_min >= duracion_juego_min) AND (plazo_validacion_cedula > '00:00:00'::interval)))`
+- `ck_parametros_vueltas`: `CHECK (((vueltas >= 1) AND (vueltas <= 4)))`
 - `parametros_temporada_temporada_id_version_key`: `UNIQUE (temporada_id, version)`
 - Trigger `tg_parametros_inmutable` (before delete or update) → `tg_inmutable()`
 - Trigger `tg_parametros_sin_truncate` (before truncate, por sentencia) → `tg_inmutable()`
@@ -957,6 +982,7 @@ Restricciones, índices y triggers:
 | `designado_por` | uuid | Sí |  | FK → perfiles.id | Perfil que designó. |
 | `designado_en` | timestamptz | No | now() |  | Fecha y hora de designación. |
 | `motivo_cambio` | text | Sí |  |  | Motivo al sustituir una designación. |
+| `automatica` | boolean | No | false |  | Verdadero si el árbitro central lo designó la asignación automática (H-34, DEC-182); el cambio manual lo hace la Comisión de Arbitraje. |
 
 Restricciones, índices y triggers:
 
@@ -1091,7 +1117,73 @@ Restricciones, índices y triggers:
 - `ck_solicitudes_cancha_solicitante`: `CHECK (((club_id IS NULL) <> (solicitante_externo IS NULL)))`
 - `solicitudes_cancha_liga_id_numero_oficio_key`: `UNIQUE (liga_id, numero_oficio)`
 
-### 5.7 M-07 Programación manual
+### 5.7 M-07 Programación manual y automática
+
+#### `emparejamientos`
+
+Calendario por grupo: quién juega contra quién en cada fecha y vuelta, con descansos (método del círculo; DEC-174, RF-034, RF-037). Lo que no cabe queda sin partido, con código y causa (DEC-180, VAL-007). Nunca se borra (DEC-181): regenerar el calendario de un grupo sin partidos marca las filas anteriores `vigente = false` con quién, cuándo y por qué (reemplazo lógico, DEC-189); solo las vigentes cuentan para los índices únicos, RN-012 y las consultas.
+
+| Columna | Tipo | Nulo | Predeterminado | Llave | Descripción |
+| --- | --- | --- | --- | --- | --- |
+| `id` | uuid | No | gen_random_uuid() | PK | Identificador único. |
+| `grupo_id` | uuid | No |  | FK → grupos.id | Grupo cuyo calendario forma el emparejamiento. |
+| `vuelta` | smallint | No |  |  | Vuelta del calendario (> 0, hasta `parametros_temporada.vueltas`; DEC-174). |
+| `numero_fecha` | smallint | No |  |  | Número de la fecha del grupo (> 0); corresponde a `fechas_programacion.numero` (DEC-175). |
+| `equipo_local_id` | uuid | No |  | FK → equipos.id | Equipo local; en un descanso, el equipo que descansa (RF-037). |
+| `equipo_visitante_id` | uuid | Sí |  | FK → equipos.id | Equipo visitante; nulo = descanso (RF-037). |
+| `partido_id` | uuid | Sí |  | FK → partidos.id | Partido creado al asignar cancha y horario; nulo mientras no se asigna o si no cupo. Un descanso nunca tiene partido (DEC-180). |
+| `codigo_no_asignado` | varchar(20) | Sí |  |  | Código del ERS que explica por qué no se asignó (VAL-007, VAL-006 …; DEC-180). |
+| `causa_no_asignado` | text | Sí |  |  | Explicación legible de por qué quedó sin partido (DEC-180). |
+| `creado_por` | uuid | Sí |  | FK → perfiles.id | Programador que generó el calendario (DEC-174). |
+| `creado_en` | timestamptz | No | now() |  | Fecha y hora de creación. |
+| `vigente` | boolean | No | true |  | true mientras la fila pertenece al calendario actual del grupo; false cuando se reemplazó al regenerar (DEC-189). |
+| `reemplazado_por` | uuid | Sí |  | FK → perfiles.id | Programador que regeneró el calendario y reemplazó la fila (DEC-189). |
+| `reemplazado_en` | timestamptz | Sí |  |  | Fecha y hora del reemplazo; obligatoria si la fila no es vigente (DEC-189). |
+| `motivo_reemplazo` | text | Sí |  |  | Motivo con que se regeneró el calendario (al menos 10 caracteres en el servicio, RN-021); obligatorio si la fila no es vigente (DEC-189). |
+
+Restricciones, índices y triggers:
+
+- `ck_emparejamientos_descanso`: `CHECK (((equipo_visitante_id IS NOT NULL) OR (partido_id IS NULL)))`
+- `ck_emparejamientos_equipos`: `CHECK (((equipo_visitante_id IS NULL) OR (equipo_visitante_id <> equipo_local_id)))`
+- `ck_emparejamientos_numeros`: `CHECK (((vuelta > 0) AND (numero_fecha > 0)))`
+- `ck_emparejamientos_reemplazo`: `CHECK ((vigente OR ((reemplazado_en IS NOT NULL) AND (motivo_reemplazo IS NOT NULL))))` — una fila reemplazada dice cuándo y por qué (DEC-189).
+- `ck_emparejamientos_reemplazo_sin_partido`: `CHECK ((vigente OR (partido_id IS NULL)))` — una fila con partido no se reemplaza (RN-020, DEC-189).
+- `emparejamientos_partido_id_key`: `UNIQUE (partido_id)`
+- Índice `ix_emparejamientos_creado_por`: `USING btree (creado_por) WHERE (creado_por IS NOT NULL)`
+- Índice `ix_emparejamientos_equipo_local`: `USING btree (equipo_local_id)`
+- Índice `ix_emparejamientos_equipo_visitante`: `USING btree (equipo_visitante_id) WHERE (equipo_visitante_id IS NOT NULL)`
+- Índice `ix_emparejamientos_grupo`: `USING btree (grupo_id, numero_fecha)` — calendario de un grupo por fecha, vigente o reemplazado; cubre la FK `grupo_id` (DEC-189).
+- Índice `ix_emparejamientos_reemplazado_por`: `USING btree (reemplazado_por) WHERE (reemplazado_por IS NOT NULL)`
+- Índice único `ux_emparejamientos_local`: `USING btree (grupo_id, numero_fecha, equipo_local_id) WHERE vigente` — un equipo juega o descansa una vez por grupo y fecha como local en el calendario vigente.
+- Índice único `ux_emparejamientos_visitante`: `USING btree (grupo_id, numero_fecha, equipo_visitante_id) WHERE (vigente AND (equipo_visitante_id IS NOT NULL))` — un equipo juega una vez por grupo y fecha como visitante en el calendario vigente.
+- Trigger `tg_emparejamientos_equipo_unico` (before insert or update of grupo_id, numero_fecha, equipo_local_id, equipo_visitante_id, vigente) → `tg_emparejamientos_equipo_unico()` — RN-012: un equipo tiene un solo emparejamiento vigente por grupo y fecha en cualquier papel (local, visitante o descanso); las filas reemplazadas no cuentan y una fila que ya era historial no se evalúa (la rechaza el trigger siguiente). Los índices únicos solo cubren el mismo papel y quedan como última garantía (DEC-174, DEC-189).
+- Trigger `tg_emparejamientos_reemplazo` (before update) → `tg_emparejamientos_reemplazo()` — RN-020: una fila reemplazada (`vigente = false`) no se modifica, y una fila vigente con partido no se marca como reemplazada (DEC-189).
+
+#### `fechas_programacion`
+
+Fecha de la temporada: agrupa las jornadas de todos los grupos de una semana; se envía y se aprueba completa (DEC-175, RF-034, RF-041).
+
+| Columna | Tipo | Nulo | Predeterminado | Llave | Descripción |
+| --- | --- | --- | --- | --- | --- |
+| `id` | uuid | No | gen_random_uuid() | PK | Identificador único. |
+| `temporada_id` | uuid | No |  | FK → temporadas.id | Temporada a la que pertenece la fecha. |
+| `numero` | smallint | No |  |  | Número consecutivo de la fecha en la temporada (> 0; único por temporada). |
+| `dias` | date[] | No |  |  | Días calendario de la fecha (1 a 7), normalmente sábado y domingo; se cruzan con `categorias_temporada.dias_juego` (DEC-176, DEC-177). |
+| `generada_por` | uuid | Sí |  | FK → perfiles.id | Programador que ejecutó la última asignación automática (RF-041). |
+| `generada_en` | timestamptz | Sí |  |  | Fecha y hora de la última asignación automática (RF-041). |
+| `parametros_generacion` | jsonb | Sí |  |  | Datos de la última asignación automática: versión de parámetros, modo (pendientes o regenerar), motivo y totales (RF-041, DEC-181). |
+| `creado_por` | uuid | Sí |  | FK → perfiles.id | Usuario que creó la fecha (al generar el calendario, DEC-174). |
+| `creado_en` | timestamptz | No | now() |  | Fecha y hora de creación. |
+| `actualizado_en` | timestamptz | No | now() |  | Fecha y hora de la última modificación (la fija un trigger). |
+
+Restricciones, índices y triggers:
+
+- `ck_fechas_dias`: `CHECK (((cardinality(dias) >= 1) AND (cardinality(dias) <= 7)))`
+- `ck_fechas_numero`: `CHECK ((numero > 0))`
+- `fechas_programacion_temporada_id_numero_key`: `UNIQUE (temporada_id, numero)`
+- Índice `ix_fechas_programacion_creado_por`: `USING btree (creado_por) WHERE (creado_por IS NOT NULL)`
+- Índice `ix_fechas_programacion_generada_por`: `USING btree (generada_por) WHERE (generada_por IS NOT NULL)`
+- Trigger `tg_fechas_programacion_actualizado_en` (before update) → `tg_actualizado_en()`
 
 #### `historial_publicacion`
 
@@ -1128,6 +1220,7 @@ Jornada con estado de publicación Borrador → Revisión → Publicado; la apru
 | `creado_por` | uuid | Sí |  | FK → perfiles.id | Perfil que creó el registro. |
 | `creado_en` | timestamptz | No | now() |  | Fecha y hora de creación. |
 | `actualizado_en` | timestamptz | No | now() |  | Fecha y hora de la última modificación (la fija un trigger). |
+| `fecha_id` | uuid | Sí |  | FK → fechas_programacion.id | Fecha de programación a la que pertenece la jornada; una por grupo y fecha. Nulo en jornadas manuales y de fases finales (DEC-175). |
 
 Restricciones, índices y triggers:
 
@@ -1135,6 +1228,7 @@ Restricciones, índices y triggers:
 - `ck_jornadas_numero`: `CHECK ((numero > 0))`
 - Índice `ix_jornadas_grupo`: `USING btree (grupo_id, estado_publicacion)`
 - Índice único `ux_jornadas_fase`: `USING btree (fase_id, numero) WHERE (fase_id IS NOT NULL)`
+- Índice único `ux_jornadas_fecha_grupo`: `USING btree (fecha_id, grupo_id) WHERE (fecha_id IS NOT NULL)` — DEC-175: una sola jornada por grupo en cada fecha.
 - Índice único `ux_jornadas_regular`: `USING btree (grupo_id, numero) WHERE (fase_id IS NULL)`
 - Trigger `tg_jornadas_actualizado_en` (before update) → `tg_actualizado_en()`
 - Trigger `tg_jornadas_publicacion` (before update of estado_publicacion) → `tg_publicacion_estado()`
@@ -1154,10 +1248,11 @@ Partido programado manualmente. fin_bloque = inicio + bloque de cancha de la cat
 | `inicio` | timestamptz | No |  |  | Fecha y hora de inicio programada. |
 | `fin_bloque` | timestamptz | No |  |  | Fin del bloque de cancha = inicio + bloque de la categoría (lo calcula un trigger). |
 | `estado` | estado_partido | No | PROGRAMADO |  | Estado actual (máquinas de estado del ERS §4.3). |
-| `motivo_localia` | text | Sí |  |  | Motivo con el que se aceptó una advertencia de localía (RF-120, VAL-027); el backend lo exige de al menos 10 caracteres y lo borra si el partido ya respeta la localía (B-15.1). |
+| `motivo_localia` | text | Sí |  |  | Motivo con el que se aceptó una advertencia de localía (RF-120, VAL-027); el backend lo exige de al menos 10 caracteres y lo borra si el partido ya respeta la localía (B-15.1). En la asignación automática se llena con «Asignación automática: …» cuando no se cumple la preferencia de cancha (DEC-179). |
 | `creado_por` | uuid | Sí |  | FK → perfiles.id | Perfil que creó el registro. |
 | `creado_en` | timestamptz | No | now() |  | Fecha y hora de creación. |
 | `actualizado_en` | timestamptz | No | now() |  | Fecha y hora de la última modificación (la fija un trigger). |
+| `asignado_automaticamente` | boolean | No | false |  | Verdadero si la cancha y el horario los asignó la programación automática (H-33, RF-041, DEC-175); un ajuste manual posterior queda en la auditoría. |
 
 Restricciones, índices y triggers:
 
@@ -1168,8 +1263,9 @@ Restricciones, índices y triggers:
 - Índice `ix_partidos_jornada`: `USING btree (jornada_id)`
 - Índice `ix_partidos_local`: `USING btree (equipo_local_id, inicio)`
 - Índice `ix_partidos_visitante`: `USING btree (equipo_visitante_id, inicio)`
+- Índice único `ux_partidos_llave_activo`: `USING btree (llave_id) WHERE ((llave_id IS NOT NULL) AND (estado <> 'CANCELADO'))` — M-10: un solo partido no cancelado por llave de la liguilla (versión 2.23, RF-080, DEC-296).
 - Trigger `tg_partidos_actualizado_en` (before update) → `tg_actualizado_en()`
-- Trigger `tg_partidos_estado` (before update) → `tg_partidos_estado()`
+- Trigger `tg_partidos_estado` (before update) → `tg_partidos_estado()` — versión 2.24: `FINALIZADO` exige la cédula aprobada (RF-127) o, desde `PROGRAMADO`, `REPROGRAMADO` o `SUSPENDIDO`, un resultado vigente con origen `RESOLUCION` (RF-132, DEC-302).
 - Trigger `tg_partidos_historial` (after insert or update) → `tg_partidos_historial()`
 - Trigger `tg_partidos_programacion` (before insert or update of jornada_id, equipo_local_id, equipo_visitante_id, cancha_id, inicio) → `tg_partidos_programacion()`
 
@@ -1372,15 +1468,15 @@ Restricciones, índices y triggers:
 
 #### `tabla_historial`
 
-Instantánea de la tabla al cerrar cada jornada, solo lectura (RF-051; backlog). La tabla vigente siempre se calcula.
+Instantánea de la tabla al cerrar cada jornada, solo lectura (RF-051, B-16.1). La tabla vigente siempre se calcula. Hay una sola foto por jornada y no se reemplaza.
 
 | Columna | Tipo | Nulo | Predeterminado | Llave | Descripción |
 | --- | --- | --- | --- | --- | --- |
 | `id` | bigint | No | identidad | PK | Identificador único. |
 | `grupo_id` | uuid | No |  | FK → grupos.id | Grupo de la categoría en la temporada. |
 | `jornada_id` | uuid | No |  | FK → jornadas.id; UQ | Jornada. |
-| `datos` | jsonb | No |  |  | Tabla calculada al cierre de la jornada, en JSON. |
-| `generada_en` | timestamptz | No | now() |  | Fecha y hora de generación. |
+| `datos` | jsonb | No |  |  | Tabla calculada al cierre, en JSON con la forma de `GET /grupos/{id}/tabla`. |
+| `generada_en` | timestamptz | No | now() |  | Fecha y hora en que el sistema guardó la foto al cerrar la jornada. |
 
 ### 5.9 M-09 Disciplina
 
@@ -1547,6 +1643,24 @@ Restricciones, índices y triggers:
 - `tipos_incidencia_liga_id_codigo_key`: `UNIQUE (liga_id, codigo)`
 
 ### 5.10 M-10 Competencias y fases finales
+
+#### `clasificados_fase`
+
+Equipos clasificados a la fase final con su siembra, tal como estaba la tabla oficial al generar la liguilla; no se edita (RF-077, DEC-291, DEC-293).
+
+| Columna | Tipo | Nulo | Predeterminado | Llave | Descripción |
+| --- | --- | --- | --- | --- | --- |
+| `fase_id` | uuid | No |  | PK; FK → fases.id | Fase final (liguilla) a la que clasificó el equipo. |
+| `equipo_id` | uuid | No |  | PK; FK → equipos.id | Equipo clasificado. |
+| `siembra` | smallint | No |  |  | Lugar de siembra en la llave (1 = mejor); es la posición en la tabla (único por fase; DEC-293). |
+| `posicion_tabla` | smallint | No |  |  | Posición del equipo en `calcular_tabla()` con la versión vigente de los parámetros al generar (RF-077). |
+| `puntos` | smallint | No |  |  | Puntos del equipo en la tabla al generar la liguilla (RF-077). |
+
+Restricciones, índices y triggers:
+
+- `ck_clasificados_fase_posiciones`: `CHECK (((siembra > 0) AND (posicion_tabla > 0)))`
+- `clasificados_fase_fase_id_siembra_key`: `UNIQUE (fase_id, siembra)`
+- Índice `ix_clasificados_fase_equipo`: `USING btree (equipo_id)`
 
 #### `fases`
 
@@ -1854,14 +1968,19 @@ Restricciones, índices y triggers:
 | `club_visible(p_club uuid)` | `boolean` | SECURITY DEFINER | Verdadero si el club está en el ámbito del usuario (liga o su club). |
 | `clubes_usuario()` | `SETOF uuid` | SECURITY DEFINER | Clubes de las asignaciones activas con ámbito CLUB del usuario actual. |
 | `cobro_visible(p_cobro uuid)` | `boolean` | SECURITY DEFINER | Verdadero si el cobro pertenece a un club del ámbito del usuario. |
+| `encolar_correos_aviso(p_notificaciones uuid[], p_asunto varchar, p_cuerpo text)` | `integer` | SECURITY DEFINER | Encola en `correos_salientes` el correo de los avisos creados en esta transacción para perfiles activos con correo, aunque RLS no los muestre; no encola dos veces el mismo aviso. Devuelve cuántos encoló, nunca los correos (B-32.1, DEC-267, RNF-012). |
 | `error_negocio(p_codigo text, p_mensaje text)` | `void` | invocador | Lanza un error de negocio (SQLSTATE `P0001`) con el código del ERS (VAL-xxx, RN-xxx) en HINT para que el backend lo traduzca a RFC 9457. `search_path` fijo desde la versión 2.1. |
+| `es_arbitro_de_cedula_de_persona(p_persona uuid)` | `boolean` | SECURITY DEFINER | M-08 · Verdadero si la sesión es un árbitro designado (vigente) en un partido cuya cédula alinea a la persona o la involucra en una incidencia (versión 2.25, DEF-15, RF-123, VAL-021, DEC-221). |
+| `es_arbitro_de_cedula_de_registro(p_registro uuid)` | `boolean` | SECURITY DEFINER | M-08 · Verdadero si la sesión es un árbitro designado (vigente) en un partido cuya cédula alinea el registro (versión 2.25, DEF-15, RF-123, VAL-021, DEC-221). |
 | `es_menor(p_persona uuid, p_fecha date DEFAULT CURRENT_DATE)` | `boolean` | SECURITY DEFINER | Verdadero si la persona tiene menos de 18 años en la fecha indicada; `NULL` si no existe, aunque RLS no la muestre (RN-055, DEC-78). |
 | `es_tutor_vigente(p_menor uuid, p_tutor uuid)` | `boolean` | SECURITY DEFINER | Verdadero si hay una tutela vigente entre el menor y el tutor, la haya registrado el club que sea (VAL-025, DEC-78). |
 | `es_titular(p_persona uuid)` | `boolean` | SECURITY DEFINER | Verdadero si la persona es el usuario actual o un menor bajo su tutela (ámbito propio, RF-144). |
 | `es_usuario_liga()` | `boolean` | SECURITY DEFINER | Verdadero si el usuario actual tiene una asignación activa con ámbito LIGA. |
 | `expediente_visible(p_expediente uuid)` | `boolean` | SECURITY DEFINER | Verdadero si el expediente involucra al ámbito del usuario (liga, club o propio). |
 | `motivo_actual()` | `text` | invocador | Motivo de la operación en curso (siglim.motivo), exigido en las transiciones de estado (RN-021). |
+| `nombre_capturista(p_cedula uuid)` | `varchar` | SECURITY DEFINER | M-08 · Nombre mostrado del capturista de la cédula para la liga, el propio capturista o un árbitro designado (vigente) en el partido; `NULL` para los demás (versión 2.26, DEF-17, DEC-221, DEC-222, RNF-012). |
 | `parametros_vigentes(p_temporada uuid)` | `parametros_temporada` | invocador | Versión vigente (la mayor) de los parámetros de la temporada (RF-006, DP-002). |
+| `perfil_activo(p_perfil uuid)` | `boolean` | SECURITY DEFINER | Verdadero si el perfil está activo; `NULL` si no existe, aunque RLS no lo muestre. Solo el booleano, sin datos personales; dirige los avisos de M-14 cuando la sesión que publica el evento no ve a los destinatarios (DEC-231, DEC-233). |
 | `persona_por_curp(p_curp text)` | `TABLE(id uuid, curp text, nombre text, apellido_paterno text, apellido_materno text)` | SECURITY DEFINER | Identidad mínima de la persona con esa CURP, sin datos de contacto y sin importar el club (RF-010, DEC-78). |
 | `persona_usuario()` | `uuid` | SECURITY DEFINER | Persona asociada al perfil del usuario actual. |
 | `persona_visible(p_persona uuid)` | `boolean` | SECURITY DEFINER | Ámbito de datos personales: liga, club (jugadores, tutores, directivos y árbitros del club) o propio (RN-054, RNF-012). |
@@ -1870,6 +1989,7 @@ Restricciones, índices y triggers:
 | `registro_visible(p_registro uuid)` | `boolean` | SECURITY DEFINER | Verdadero si el registro de jugador está en el ámbito del usuario. |
 | `registros_en_temporada(p_persona uuid, p_temporada uuid)` | `TABLE(club_id uuid, club_nombre text, equipo_id uuid, equipo_nombre text, estado estado_registro)` | SECURITY DEFINER | Registros no rechazados de la persona en la temporada, con club y equipo, aunque RLS no los muestre; el backend no expone el estado ni los ids de otro club (RF-107, VAL-017, VAL-026, DEC-88, DEC-90). |
 | `requisitos_menor(p_persona uuid)` | `TABLE(tiene_tutor_vigente boolean, tiene_consentimiento boolean)` | SECURITY DEFINER | Si el menor tiene tutela vigente y consentimiento no revocado de un tutor vigente: la misma condición que `tg_registros_validar` al activar (VAL-025, DEC-89, DEC-90). |
+| `siguiente_consecutivo_expediente(p_liga uuid, p_prefijo text)` | `integer` | SECURITY DEFINER | Siguiente consecutivo de los folios de expediente de la liga con ese prefijo (el mayor sufijo numérico más uno), con candado de transacción por liga y prefijo, aunque RLS no muestre los expedientes. Solo el número; numera los expedientes que abre la aprobación de la cédula (H-27.1, RF-057). |
 | `temporada_de_grupo(p_grupo uuid)` | `uuid` | invocador | Temporada a la que pertenece el grupo. |
 | `usuario_actual()` | `uuid` | invocador | Perfil de SIGLIM que ejecuta la transacción (claim perfil_id que fija el backend). |
 
@@ -1894,15 +2014,25 @@ abrir el resto del historial del club de origen. El servicio decide si el movimi
 (mismo club) o transferencia (otro club), consulta `parametros_vigentes(temporada).permite_cambio_club`
 (RF-111) y el trigger repite las reglas como última garantía.
 
+### Vista interna de estadísticas de jugador
+
+| Vista | Propósito | Columnas |
+| --- | --- | --- |
+| `v_estadisticas_jugador` | `security_invoker`: partidos jugados (titular, o suplente que entró), goles, autogoles y tarjetas por jugador y equipo de la alineación en cada grupo, desde las cédulas `APROBADA` de partidos `FINALIZADO` de la fase regular; aplica la RLS de quien consulta. Solo `siglim_app` (B-17.1, RF-054, DEC-272). | liga_id, temporada_id, grupo_id, equipo_id, equipo, registro_jugador_id, persona_id, nombre, apellido_paterno, apellido_materno, partidos, goles, autogoles, tarjetas_amarillas, tarjetas_rojas |
+
 ## 8. Vistas del portal público
 
 | Vista | Propósito | Columnas |
 | --- | --- | --- |
 | `v_publica_comunicados` | Comunicados aprobados por el Presidente (RF-086, P-09). | comunicado_id, liga_id, titulo, cuerpo, publicado_en |
-| `v_publica_equipos` | Equipos de temporadas activas o cerradas (RF-088). | equipo_id, liga_id, temporada_id, temporada, categoria_id, categoria, grupo_id, grupo, equipo, club, estado |
+| `v_publica_descansos` | Equipo que descansa en cada jornada `PUBLICADO` de la fase regular (`jornadas.fase_id` nulo: los descansos no existen en las fases finales), del calendario vigente del grupo (`emparejamientos.vigente`, `equipo_visitante_id` nulo), ligado a la jornada por su fecha de programación; solo temporadas publicadas (RF-037, RF-085, DEC-276). Versión 2.21. | emparejamiento_id, liga_id, grupo_id, jornada_id, equipo_id, equipo |
+| `v_publica_equipos` | Equipos de temporadas activas o cerradas, con su club (RF-088, DEC-279). `club_id` desde la versión 2.21. | equipo_id, liga_id, temporada_id, temporada, categoria_id, categoria, grupo_id, grupo, equipo, club, estado, club_id |
+| `v_publica_estadisticas_jugador` | Partidos, goles, autogoles y tarjetas de los jugadores con consentimiento no revocado de la finalidad DIFUSION, en temporadas publicadas (RF-054, RF-145, DEC-273). Calcula igual que `v_estadisticas_jugador`, escrita en línea porque `siglim_publico` no lee las tablas base. | liga_id, temporada_id, grupo_id, equipo_id, equipo, jugador (nombre y primer apellido), partidos, goles, autogoles, tarjetas_amarillas, tarjetas_rojas |
+| `v_publica_estructura` | Estructura publicada de la temporada: temporadas `ACTIVA` o `CERRADA`, sus categorías con su orden, sus grupos y si los parámetros vigentes son de demostración (RF-089, DEC-247). Una fila por grupo; una categoría sin grupos aparece con grupo `NULL`. `parametros_demo` replica la regla de `parametros_vigentes()` en línea porque `siglim_publico` no ejecuta esa función. Versión 2.18. | temporada_id, liga_id, temporada, fecha_inicio, fecha_fin, temporada_estado, categoria_id, categoria, categoria_orden, categoria_tipo, grupo_id, grupo, parametros_demo |
+| `v_publica_jornadas` | Jornadas `PUBLICADO` de temporadas publicadas con su primer y último día: los de su fecha de programación y los de sus partidos no cancelados, en `America/Mexico_City`; `NULL` si no tiene ninguno (RF-085, DEC-276). Versión 2.21. | jornada_id, liga_id, temporada_id, grupo_id, numero, es_fase_final, fecha_inicio, fecha_fin |
 | `v_publica_programacion` | Programación de jornadas PUBLICADAS (RF-082, RF-085, RF-089). | partido_id, liga_id, temporada_id, temporada, categoria_id, categoria, grupo_id, grupo, jornada_id, jornada, es_fase_final, inicio, equipo_local_id, equipo_local, equipo_visitante_id, equipo_visitante, cancha, sede, estado |
 | `v_publica_resultados` | Resultados oficiales vigentes; se publican al aprobarse la cédula (RF-083, RF-125, DEC-21). | partido_id, liga_id, temporada_id, categoria_id, categoria, grupo_id, grupo, jornada, es_fase_final, inicio, equipo_local_id, equipo_local, equipo_visitante_id, equipo_visitante, goles_local, goles_visitante, penales_local, penales_visitante, por_default, version_resultado, origen, oficial_desde |
-| `v_publica_sanciones` | Sanciones vigentes autorizadas para difusión; el nombre del jugador solo con consentimiento de la finalidad DIFUSION (RF-068, RF-087, RF-145). | sancion_id, liga_id, temporada_id, tipo, sujeto, partidos, vigente_desde, vigente_hasta, sancionado, articulo, publicada_en |
+| `v_publica_sanciones` | Sanciones vigentes autorizadas para difusión; el nombre del jugador solo con consentimiento de la finalidad DIFUSION (RF-068, RF-087, RF-145). Desde la versión 2.21, el equipo y la categoría del sujeto (de un jugador, por su registro en la temporada de la sanción: el vigente o el más reciente; `NULL` para un club), los partidos cumplidos y la descripción del artículo. Sin CURP, folio ni monto (RNF-012, DEC-278). | sancion_id, liga_id, temporada_id, tipo, sujeto, partidos, vigente_desde, vigente_hasta, sancionado, articulo, publicada_en, partidos_cumplidos, articulo_descripcion, equipo_id, equipo, categoria_id, categoria |
 
 `calcular_tabla(grupo)` complementa las vistas con la tabla de posiciones. Ninguna vista expone CURP,
 fechas de nacimiento, contactos ni documentos (RNF-012).
@@ -1949,12 +2079,12 @@ evalúa el backend (ADR-0007).
 | `perfiles` | `perfiles_leer` | SELECT | `((id = siglim.usuario_actual()) OR siglim.es_usuario_liga())` |
 | `personas` | `personas_crear` | INSERT | `true` |
 | `personas` | `personas_editar` | UPDATE | `(siglim.persona_visible(id) OR (creado_por = siglim.usuario_actual()))` |
-| `personas` | `personas_leer` | SELECT | `(siglim.persona_visible(id) OR (creado_por = siglim.usuario_actual()))` |
+| `personas` | `personas_leer` | SELECT | `(siglim.persona_visible(id) OR (creado_por = siglim.usuario_actual()) OR siglim.es_arbitro_de_cedula_de_persona(id))` (versión 2.25, DEF-15) |
 | `registro_estado_historial` | `registro_historial_crear` | INSERT | `true` |
 | `registro_estado_historial` | `registro_historial_leer` | SELECT | `siglim.registro_visible(registro_id)` |
 | `registros_jugador` | `registros_crear` | INSERT | `siglim.club_visible(siglim.club_de_equipo(equipo_id))` |
 | `registros_jugador` | `registros_editar` | UPDATE | `siglim.club_visible(siglim.club_de_equipo(equipo_id))` |
-| `registros_jugador` | `registros_leer` | SELECT | `(siglim.club_visible(siglim.club_de_equipo(equipo_id)) OR siglim.es_titular(persona_id))` |
+| `registros_jugador` | `registros_leer` | SELECT | `(siglim.club_visible(siglim.club_de_equipo(equipo_id)) OR siglim.es_titular(persona_id) OR siglim.es_arbitro_de_cedula_de_registro(id))` (versión 2.25, DEF-15) |
 | `sanciones` | `sanciones_crear` | INSERT | `true` |
 | `sanciones` | `sanciones_editar` | UPDATE | `siglim.es_usuario_liga()` |
 | `sanciones` | `sanciones_leer` | SELECT | `(siglim.es_usuario_liga() OR (club_id IN ( SELECT siglim.clubes_usuario() AS clubes_usuario)) OR (siglim.club_de_equipo(equipo_id) IN ( SELECT siglim.clubes_usuario() AS clubes_usuario)) OR ((persona_id IS NOT NULL) AND siglim.persona_visible(persona_id)))` |
@@ -1965,13 +2095,14 @@ evalúa el backend (ADR-0007).
 | `tutelas` | `tutelas_editar` | UPDATE | `siglim.persona_visible(menor_id)` |
 | `tutelas` | `tutelas_leer` | SELECT | `(siglim.persona_visible(menor_id) OR (creado_por = siglim.usuario_actual()))` |
 
-Tablas con la política `app_sin_restriccion` (el rol `siglim_app` opera sin filtro de fila): `afiliacion_categorias`, `afiliaciones`, `alineaciones`, `arbitros`, `articulos`, `asignaciones_rol`, `avisos_privacidad`, `canchas`, `cargos_directiva`, `categorias`, `categorias_temporada`, `cedula_estado_historial`, `cedulas`, `clubes`, `comunicados`, `convocatorias`, `designaciones`, `disponibilidad_arbitral`, `disponibilidad_canchas`, `equipos`, `eventos_cedula`, `fases`, `grupos`, `historial_publicacion`, `horarios_cancha_club`, `incidencia_involucrados`, `incidencias`, `interpretaciones_regla`, `jornadas`, `ligas`, `llaves`, `operaciones_equipo`, `parametros_categoria`, `parametros_temporada`, `pares_incompatibles`, `partido_estado_historial`, `partidos`, `permisos`, `propuesta_movimiento_detalle`, `propuestas_movimiento`, `recursos`, `requisitos_documento`, `resoluciones`, `resultados`, `rol_permisos`, `roles`, `sedes`, `solicitudes_cambio_permisos`, `solicitudes_cancha`, `sorteos_desempate`, `tabla_historial`, `tarifas`, `temporadas`, `tipos_documento`, `tipos_incidencia`.
+Tablas con la política `app_sin_restriccion` (el rol `siglim_app` opera sin filtro de fila): `afiliacion_categorias`, `afiliaciones`, `alineaciones`, `arbitros`, `articulos`, `asignaciones_rol`, `avisos_privacidad`, `canchas`, `cargos_directiva`, `categorias`, `categorias_temporada`, `cedula_estado_historial`, `cedulas`, `clubes`, `comunicados`, `convocatorias`, `designaciones`, `disponibilidad_arbitral`, `disponibilidad_canchas`, `emparejamientos`, `equipos`, `eventos_cedula`, `fases`, `fechas_programacion`, `grupos`, `historial_publicacion`, `horarios_cancha_club`, `incidencia_involucrados`, `incidencias`, `interpretaciones_regla`, `jornadas`, `ligas`, `llaves`, `operaciones_equipo`, `parametros_categoria`, `parametros_temporada`, `pares_incompatibles`, `partido_estado_historial`, `partidos`, `permisos`, `propuesta_movimiento_detalle`, `propuestas_movimiento`, `recursos`, `requisitos_documento`, `resoluciones`, `resultados`, `rol_permisos`, `roles`, `sedes`, `solicitudes_cambio_permisos`, `solicitudes_cancha`, `sorteos_desempate`, `tabla_historial`, `tarifas`, `temporadas`, `tipos_documento`, `tipos_incidencia`.
 
 ### 9.2 Privilegios del rol `siglim_app`
 
 | Privilegios | Tablas |
 | --- | --- |
-| INSERT, SELECT, UPDATE | `afiliaciones`, `arbitros`, `articulos`, `asignaciones_rol`, `avisos_privacidad`, `canchas`, `cargos_directiva`, `categorias`, `categorias_temporada`, `cedulas`, `clubes`, `cobros`, `comunicados`, `consentimientos`, `convocatorias`, `correos_salientes`, `designaciones`, `documentos`, `equipos`, `expedientes`, `fases`, `grupos`, `intentos_pago`, `interpretaciones_regla`, `jornadas`, `ligas`, `llaves`, `notificaciones`, `operaciones_equipo`, `pagos`, `partidos`, `perfiles`, `permisos`, `personas`, `propuesta_movimiento_detalle`, `propuestas_movimiento`, `recursos`, `registros_jugador`, `roles`, `sanciones`, `sedes`, `solicitudes_arco`, `solicitudes_cambio_permisos`, `solicitudes_cancha`, `tarifas`, `temporadas`, `tipos_documento`, `tipos_incidencia`, `tutelas`, `v_publica_comunicados`, `v_publica_equipos`, `v_publica_programacion`, `v_publica_resultados`, `v_publica_sanciones` |
+| INSERT, SELECT, UPDATE | `afiliaciones`, `arbitros`, `articulos`, `asignaciones_rol`, `avisos_privacidad`, `canchas`, `cargos_directiva`, `categorias`, `categorias_temporada`, `cedulas`, `clubes`, `cobros`, `comunicados`, `consentimientos`, `convocatorias`, `correos_salientes`, `designaciones`, `documentos`, `emparejamientos`, `equipos`, `expedientes`, `fases`, `fechas_programacion`, `grupos`, `intentos_pago`, `interpretaciones_regla`, `jornadas`, `ligas`, `llaves`, `notificaciones`, `operaciones_equipo`, `pagos`, `partidos`, `perfiles`, `permisos`, `personas`, `propuesta_movimiento_detalle`, `propuestas_movimiento`, `recursos`, `registros_jugador`, `roles`, `sanciones`, `sedes`, `solicitudes_arco`, `solicitudes_cambio_permisos`, `solicitudes_cancha`, `tarifas`, `temporadas`, `tipos_documento`, `tipos_incidencia`, `tutelas`, `v_publica_comunicados`, `v_publica_equipos`, `v_publica_programacion`, `v_publica_resultados`, `v_publica_sanciones` |
+| SELECT | `v_publica_estructura` (versión 2.18), `v_publica_descansos` y `v_publica_jornadas` (versión 2.21) |
 | DELETE, INSERT, SELECT, UPDATE | `afiliacion_categorias`, `alineaciones`, `disponibilidad_arbitral`, `disponibilidad_canchas`, `eventos_cedula`, `horarios_cancha_club`, `incidencia_involucrados`, `incidencias`, `parametros_categoria`, `pares_incompatibles`, `requisitos_documento`, `rol_permisos`, `sorteos_desempate` |
 | INSERT, SELECT | `auditoria`, `cedula_estado_historial`, `expediente_estado_historial`, `historial_publicacion`, `parametros_temporada`, `partido_estado_historial`, `registro_estado_historial`, `resoluciones`, `resultados`, `tabla_historial` |
 
@@ -1997,7 +2128,7 @@ matriz inicial del Apéndice E del ERS (configurable, DEC-04), los pares incompa
 | `DIRECTIVA_CLUB` | Directiva de club | CLUB | Sí | arbitraje.arbitro:CONSULTAR, arbitraje.arbitro:PROPONER, canchas.solicitud:CREAR, disciplina.expediente:CONSULTAR, disciplina.recurso:INTERPONER, notificaciones.aviso:CONSULTAR, organizacion.afiliacion:CAPTURAR, organizacion.club:CONSULTAR, organizacion.directiva:EDITAR, organizacion.equipo:CONSULTAR, organizacion.equipo:EDITAR, organizacion.persona:CONSULTAR, organizacion.persona:EDITAR, organizacion.venta:SOLICITAR, partidos.partido:CONSULTAR, programacion.jornada:CONSULTAR, registros.documento:CONSULTAR, registros.documento:CREAR, registros.registro:CONSULTAR, registros.registro:EDITAR, reportes.reporte:CONSULTAR, reportes.reporte:EXPORTAR, seguridad.consentimiento:REGISTRAR, tesoreria.cobro:CONSULTAR, tesoreria.pago:PAGAR |
 | `JUGADOR_TUTOR` | Jugador o tutor | PROPIO | Sí | disciplina.expediente:CONSULTAR, notificaciones.aviso:CONSULTAR, partidos.partido:CONSULTAR, registros.documento:CONSULTAR, registros.registro:CONSULTAR |
 | `PRESIDENTE` | Presidente del Comité Ejecutivo | LIGA | Sí | auditoria.registro:CONSULTAR, canchas.cancha:CONSULTAR, canchas.solicitud:APROBAR, competencias.propuesta:APROBAR, disciplina.expediente:CONSULTAR, disciplina.recurso:RESOLVER, notificaciones.aviso:CONSULTAR, organizacion.afiliacion:APROBAR, organizacion.club:CONSULTAR, organizacion.directiva:APROBAR, organizacion.equipo:CONSULTAR, organizacion.venta:APROBAR, partidos.partido:CONSULTAR, partidos.sorteo:REGISTRAR, programacion.jornada:APROBAR, programacion.jornada:CONSULTAR, publicacion.comunicado:APROBAR, reportes.reporte:CONSULTAR, reportes.reporte:EXPORTAR, seguridad.permisos:APROBAR_INCOMPATIBLE, seguridad.rol:CONSULTAR, temporadas.interpretacion:APROBAR, temporadas.temporada:CONSULTAR |
-| `PROGRAMADOR` | Programador de partidos | LIGA | Sí | arbitraje.arbitro:CONSULTAR, arbitraje.designacion:CONSULTAR, canchas.cancha:CONSULTAR, competencias.fase:EDITAR, notificaciones.aviso:CONSULTAR, organizacion.equipo:CONSULTAR, partidos.partido:CAMBIAR_ESTADO, partidos.partido:CONSULTAR, programacion.jornada:CONSULTAR, programacion.jornada:EDITAR, programacion.jornada:ENVIAR, temporadas.temporada:CONSULTAR |
+| `PROGRAMADOR` | Programador de partidos | LIGA | Sí | arbitraje.arbitro:CONSULTAR, arbitraje.designacion:AUTOMATICA, arbitraje.designacion:CONSULTAR, canchas.cancha:CONSULTAR, competencias.fase:EDITAR, notificaciones.aviso:CONSULTAR, organizacion.equipo:CONSULTAR, partidos.partido:CAMBIAR_ESTADO, partidos.partido:CONSULTAR, programacion.jornada:CONSULTAR, programacion.jornada:EDITAR, programacion.jornada:ENVIAR, temporadas.temporada:CONSULTAR |
 | `SECRETARIO` | Secretario (liga) | LIGA | Sí | canchas.cancha:CONSULTAR, canchas.oficio:GENERAR, canchas.solicitud:CREAR, notificaciones.aviso:CONSULTAR, organizacion.afiliacion:CAPTURAR, organizacion.club:CONSULTAR, organizacion.club:EDITAR, organizacion.directiva:EDITAR, organizacion.equipo:CONSULTAR, organizacion.equipo:EDITAR, organizacion.persona:CONSULTAR, organizacion.persona:EDITAR, publicacion.comunicado:REDACTAR, registros.documento:CONSULTAR, registros.documento:VALIDAR, registros.registro:CONSULTAR, registros.registro:VALIDAR, reportes.reporte:CONSULTAR, reportes.reporte:EXPORTAR, seguridad.consentimiento:REGISTRAR, temporadas.convocatoria:EDITAR, temporadas.temporada:CONSULTAR |
 | `SISTEMA` | Sistema | LIGA | No | — |
 | `TESORERO` | Tesorero (liga) | LIGA | Sí | canchas.cancha:CONSULTAR, notificaciones.aviso:CONSULTAR, organizacion.club:CONSULTAR, organizacion.equipo:CONSULTAR, reportes.reporte:CONSULTAR, reportes.reporte:EXPORTAR, tesoreria.cobro:CONSULTAR, tesoreria.cobro:CREAR, tesoreria.pago:REGISTRAR, tesoreria.tarifa:EDITAR |
@@ -2043,6 +2174,7 @@ matriz inicial del Apéndice E del ERS (configurable, DEC-04), los pares incompa
 | M-05 | `arbitraje.arbitro:CONSULTAR` | Consultar árbitros |
 | M-05 | `arbitraje.arbitro:PROPONER` | Registrar árbitros del club (RF-112) |
 | M-05 | `arbitraje.arbitro:VALIDAR` | Validar árbitros (RF-113) |
+| M-05 | `arbitraje.designacion:AUTOMATICA` | Designar automáticamente al árbitro central (H-34); lo agrega `20261125100000_programacion_automatica.sql` (DEC-182) |
 | M-05 | `arbitraje.designacion:CONSULTAR` | Consultar designaciones |
 | M-05 | `arbitraje.designacion:EDITAR` | Designar árbitros a partidos (RF-023) |
 | M-05 | `arbitraje.disponibilidad:EDITAR` | Registrar disponibilidad arbitral (RF-022) |
@@ -2164,7 +2296,16 @@ oficial**, quién es el responsable, para qué se usan los datos y cómo ejercer
 [`supabase/pruebas/`](../../supabase/pruebas/) contiene una simulación mínima de Supabase y pruebas que
 recorren P-01, P-02, P-03, P-05, P-06 y P-11 con el rol `siglim_app` y verifican 50 reglas (conflictos,
 separación de funciones, RLS por ámbito, inmutabilidad, desempates). Desde la versión 2.2 también
-comprueban que las tablas inmutables no se vacían con `TRUNCATE`, directo ni por cascada. Se ejecutan con
+comprueban que las tablas inmutables no se vacían con `TRUNCATE`, directo ni por cascada, y desde la 2.14
+`prueba_programacion_automatica.sql` verifica las restricciones, los índices únicos, el trigger de
+`dias_juego`, la regla RN-012 de `emparejamientos`, su reemplazo lógico (`vigente`, RN-020, DEC-189), los privilegios y el permiso de la programación automática. Desde la 2.16 `prueba_funciones.sql` también
+comprueba que `perfil_activo` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que distingue un
+perfil activo, uno desactivado y uno inexistente aunque RLS no los muestre, y desde la 2.17 que
+`siguiente_consecutivo_expediente` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que da el
+consecutivo por liga y prefijo aunque RLS oculte los expedientes. Desde la 2.21 `prueba_portal.sql` también comprueba que una sanción no publicable o `CUMPLIDA` no aparece en `v_publica_sanciones` y que la publicada trae el equipo y la categoría del registro del jugador, los partidos cumplidos y el artículo (y la de un club, sin equipo), que `v_publica_jornadas` da los días de la fecha de programación y no muestra una jornada `BORRADOR`, que `v_publica_descansos` solo trae el descanso vigente de una jornada publicada de la fase regular (no el que coincide con una jornada de fase final), que `v_publica_equipos` trae `club_id`, que ninguna vista del portal expone CURP, persona, folio, monto ni redactor, y los privilegios de las vistas nuevas. Desde la 2.20 `prueba_portal.sql` también comprueba que `v_estadisticas_jugador` cuenta partido, gol y roja de la cédula aprobada y respeta la RLS por club, que `v_publica_estadisticas_jugador` solo publica a quien tiene consentimiento no revocado de `DIFUSION`, con las mismas cifras y sin identificadores, y los privilegios de las dos vistas. Desde la 2.19 `prueba_funciones.sql` también comprueba que `encolar_correos_aviso` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que encola solo los avisos de la transacción con perfil activo y correo, una sola vez, aunque RLS oculte el perfil. Desde la 2.18 `prueba_portal.sql`
+comprueba que `siglim_publico` lee `v_publica_estructura`, que una temporada en `CONFIGURACION` no
+aparece, que `parametros_demo` sigue a la versión vigente y que ese rol sigue sin leer `temporadas`,
+`grupos`, `categorias_temporada` ni `parametros_temporada`. Se ejecutan con
 `supabase/pruebas/ejecutar.sh` contra un PostgreSQL local.
 
 ## 13. Cambios respecto a la versión 1.0

@@ -17,13 +17,16 @@ type ErrorAutenticacion = {
   code?: string
 }
 
-/** Destino interno permitido después de iniciar sesión; nunca acepta una URL externa. */
+/**
+ * Ruta de regreso permitida después de iniciar sesión (H-01, DEF-11, DEC-275).
+ * Solo acepta `/app` o una subruta suya (`/app/…`, `/app?…`, `/app#…`) y la
+ * devuelve tal cual, con su query string; cualquier otra cosa (otra ruta,
+ * `//dominio`, un esquema como `https:` o un valor que no sea texto) da `/app`.
+ * Como empieza con `/app` seguido de `/`, `?`, `#` o el final, nunca puede
+ * interpretarse como una URL externa.
+ */
 export function destinoSeguro(desde: unknown): string {
-  if (typeof desde !== 'string') {
-    return '/app'
-  }
-
-  if (!desde.startsWith('/') || desde.startsWith('//') || desde.startsWith('/\\')) {
+  if (typeof desde !== 'string' || !/^\/app(?:[/?#]|$)/.test(desde)) {
     return '/app'
   }
 

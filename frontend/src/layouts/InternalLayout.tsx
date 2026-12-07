@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigation } from 'react-router'
+import { Link, Outlet, useLocation, useNavigation } from 'react-router'
 import {
   LogOut,
   Menu,
@@ -9,12 +9,14 @@ import {
   X,
 } from 'lucide-react'
 import { EstadoCarga } from '@/components/ui/EstadoCarga'
+import { CampanaAvisos } from '@/features/notificaciones/CampanaAvisos'
+import { ConPermiso } from '@/features/seguridad/ConPermiso'
 import { useSesionActual } from '@/features/seguridad/ProveedorSesionActual'
 import {
   descripcionDeAcceso,
   useCerrarSesion,
 } from '@/features/seguridad/sesion'
-import { seccionesPermitidas } from '@/layouts/navegacion'
+import { seccionDeRuta, seccionesPermitidas } from '@/layouts/navegacion'
 
 const clasesSalto =
   'sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-label-md focus:text-on-primary'
@@ -30,6 +32,21 @@ const clasesSeccion = ({ isActive }: { isActive: boolean }) =>
       ? 'bg-primary text-on-primary'
       : 'text-text-main hover:bg-background',
   ].join(' ')
+
+/**
+ * ¿La sección del menú corresponde a la ruta actual? Como `NavLink` (Inicio solo en `/app`, las demás
+ * por prefijo) o porque la ruta es una subsección suya que no cuelga de su prefijo, p. ej.
+ * `/app/cedulas` en Partidos (DEC-234). Se calcula aquí porque `NavLink` solo pone
+ * `aria-current="page"` con su propia coincidencia.
+ */
+function seccionActiva(pathname: string, ruta: string): boolean {
+  const porRuta =
+    ruta === '/app'
+      ? pathname === '/app' || pathname === '/app/'
+      : pathname === ruta || pathname.startsWith(`${ruta}/`)
+
+  return porRuta || seccionDeRuta(pathname)?.ruta === ruta
+}
 
 /**
  * Barra superior y barra lateral colapsable de la aplicación interna (F-07).
@@ -178,6 +195,9 @@ export function InternalLayout() {
         </Link>
 
         <div className="ml-auto flex min-w-0 items-center gap-2">
+          <ConPermiso permiso="notificaciones.aviso:CONSULTAR">
+            <CampanaAvisos />
+          </ConPermiso>
           <div className="flex min-w-0 flex-col text-right">
             <span className="max-w-[7rem] truncate text-label-md text-text-main sm:max-w-[12rem]">
               {yo.perfil.nombreMostrado}
@@ -224,25 +244,24 @@ export function InternalLayout() {
           )}
           {secciones.map((seccion) => {
             const Icono = seccion.icono
+            const isActive = seccionActiva(pathname, seccion.ruta)
 
             return (
-              <NavLink
+              <Link
                 key={seccion.ruta}
                 to={seccion.ruta}
-                end={seccion.ruta === '/app'}
+                aria-current={isActive ? 'page' : undefined}
                 title={colapsada ? seccion.nombre : undefined}
-                className={({ isActive }) =>
-                  [
-                    clasesSeccion({ isActive }),
-                    colapsada ? 'justify-center' : '',
-                  ].join(' ')
-                }
+                className={[
+                  clasesSeccion({ isActive }),
+                  colapsada ? 'justify-center' : '',
+                ].join(' ')}
               >
                 <Icono aria-hidden="true" className="size-5 shrink-0" />
                 <span className={colapsada ? 'sr-only' : undefined}>
                   {seccion.nombre}
                 </span>
-              </NavLink>
+              </Link>
             )
           })}
         </nav>
@@ -283,17 +302,18 @@ export function InternalLayout() {
             >
               {secciones.map((seccion) => {
                 const Icono = seccion.icono
+                const isActive = seccionActiva(pathname, seccion.ruta)
 
                 return (
-                  <NavLink
+                  <Link
                     key={seccion.ruta}
                     to={seccion.ruta}
-                    end={seccion.ruta === '/app'}
-                    className={clasesSeccion}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={clasesSeccion({ isActive })}
                   >
                     <Icono aria-hidden="true" className="size-5 shrink-0" />
                     <span>{seccion.nombre}</span>
-                  </NavLink>
+                  </Link>
                 )
               })}
             </nav>

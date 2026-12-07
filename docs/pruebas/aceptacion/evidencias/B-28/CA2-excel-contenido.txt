@@ -1,0 +1,23 @@
+B-28.3 · CA-2 · Contenido del Excel exportado (revisado dentro del navegador, sin guardar el archivo en el repo)
+Fecha: 2026-11-30 20:54 (America/Mexico_City) · develop en b874cd4 · cuenta: Administrador (LIGA)
+
+Archivo: REP-012_2026-11-30.xlsx · 5,092 bytes · application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+Filtros aplicados en pantalla: Estado = Pendiente (la vista previa mostraba 19 filas, paginada a 50)
+Hoja «REP-012»:
+  Fila 1: «REP-012 · Adeudos y pagos» (negritas)
+  Fila 2: «Generado el 30/11/2026 20:54 · 19 filas · Filtros: estado = PENDIENTE»
+  Fila 4: encabezados Club | Equipo | Tipo | Concepto | Monto | Periodo | Fecha límite | Estado | Pagado | Medio
+  Filas 5 a 23: 19 cobros, todos PENDIENTE (14 de CamiloSextos y 5 de Real Patzcuaro, igual que la base de datos)
+  Primera fila de datos: CamiloSextos | CamiloSextos Lobos | CANCHA | Cancha · Jornada 11 · CamiloSextos Lobos vs CamiloSextos Toros | 200.00 | 23/11/2026 | 02/12/2026 | PENDIENTE | | 
+Tipo de celda de «Monto» (E5): t="s" (cadena compartida «200.00») -> se guarda como TEXTO, no como número  (ver D-1)
+
+Comparación con un reporte de enteros:
+Archivo: REP-003_2026-11-30.xlsx (Temporada: todas) · fila 5: Pos., PJ, PG, PE, PP, GF, GC, DG y Pts. con t="n" -> NÚMEROS (correcto)
+
+PDF del mismo filtro: REP-012_2026-11-30.pdf · 3,776 bytes · application/pdf · 2 páginas · 19 filas · el encabezado de la tabla se repite en la página 2
+(capturas CA2-pdf-pagina1.png y CA2-pdf-pagina2.png)
+
+Exportación con ámbito de club (CA-3):
+Archivo: REP-001_2026-11-30.xlsx · cuenta: Directiva de Real Patzcuaro (CLUB) · sin filtros · 5 filas de datos:
+  H13 Halcones vs H13 Toros · B30 Lobos vs B30 Águilas · B30 Halcones vs B30 Toros · B30 Pumas vs B30 Venados · Real Patzcuaro Águilas vs Real Patzcuaro Libre
+  (los 3 partidos solo entre equipos de CamiloSextos no aparecen; el Administrador ve 8)

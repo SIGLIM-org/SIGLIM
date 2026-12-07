@@ -1,0 +1,54 @@
+== Estado de las cédulas y de los partidos
+               partido                |       juego       |        cedula        | partido_estado | marcador | plazo_vencido |    aprobada_por    | aprobada_por_comision |           devuelta_observaciones           
+--------------------------------------+-------------------+----------------------+----------------+----------+---------------+--------------------+-----------------------+--------------------------------------------
+ d174b001-0000-4000-8000-000000000001 | Halcones vs Toros | APROBADA             | FINALIZADO     | 2-1      | f             | Árbitra de prueba  | f                     | 
+ d174b002-0000-4000-8000-000000000001 | Pumas vs Lobos    | EN_CAPTURA           | EN_CURSO       | 0-0      | f             |                    | f                     | Falta el gol del visitante en el minuto 80
+ d174b003-0000-4000-8000-000000000001 | Halcones vs Pumas | PENDIENTE_VALIDACION | EN_CURSO       | 1-3      | t             |                    | f                     | 
+ d174b004-0000-4000-8000-000000000001 | Toros vs Lobos    | APROBADA             | FINALIZADO     | 2-2      | t             | Comisión de prueba | t                     | 
+(4 rows)
+
+
+== Resultados oficiales (solo los de cédula aprobada; uno vigente por partido)
+              partido_id              | version | marcador | origen | vigente | de_cedula_aprobada |   registrado_por   
+--------------------------------------+---------+----------+--------+---------+--------------------+--------------------
+ d174b001-0000-4000-8000-000000000001 |       1 | 2-1      | CEDULA | t       | t                  | Árbitra de prueba
+ d174b004-0000-4000-8000-000000000001 |       1 | 2-2      | CEDULA | t       | t                  | Comisión de prueba
+(2 rows)
+
+
+== Historial de estados de la cédula
+              partido_id              |   estado_anterior    |     estado_nuevo     |     cambiado_por     |                            motivo                            
+--------------------------------------+----------------------+----------------------+----------------------+--------------------------------------------------------------
+ d174b001-0000-4000-8000-000000000001 |                      | EN_CAPTURA           | Capturista de prueba | 
+ d174b001-0000-4000-8000-000000000001 | EN_CAPTURA           | PENDIENTE_VALIDACION | Capturista de prueba | 
+ d174b001-0000-4000-8000-000000000001 | PENDIENTE_VALIDACION | APROBADA             | Árbitra de prueba    | Cédula aprobada por el árbitro central
+ d174b002-0000-4000-8000-000000000001 |                      | EN_CAPTURA           | Capturista de prueba | 
+ d174b002-0000-4000-8000-000000000001 | EN_CAPTURA           | PENDIENTE_VALIDACION | Capturista de prueba | 
+ d174b002-0000-4000-8000-000000000001 | PENDIENTE_VALIDACION | DEVUELTA             | Árbitra de prueba    | Falta el gol del visitante en el minuto 80
+ d174b002-0000-4000-8000-000000000001 | DEVUELTA             | EN_CAPTURA           | Capturista de prueba | Cédula reabierta para corregir lo que pidió el árbitro
+ d174b003-0000-4000-8000-000000000001 |                      | EN_CAPTURA           | Capturista de prueba | 
+ d174b003-0000-4000-8000-000000000001 | EN_CAPTURA           | PENDIENTE_VALIDACION | Capturista de prueba | 
+ d174b004-0000-4000-8000-000000000001 |                      | EN_CAPTURA           | Capturista de prueba | 
+ d174b004-0000-4000-8000-000000000001 | EN_CAPTURA           | PENDIENTE_VALIDACION | Capturista de prueba | 
+ d174b004-0000-4000-8000-000000000001 | PENDIENTE_VALIDACION | APROBADA             | Comisión de prueba   | Cédula aprobada por la Comisión de Arbitraje (plazo vencido)
+(12 rows)
+
+
+== Historial de estados del partido (motivo obligatorio, RF-045)
+              partido_id              | estado_anterior | estado_nuevo |                            motivo                            
+--------------------------------------+-----------------+--------------+--------------------------------------------------------------
+ d174b001-0000-4000-8000-000000000001 | EN_CURSO        | FINALIZADO   | Cédula aprobada por el árbitro central
+ d174b004-0000-4000-8000-000000000001 | EN_CURSO        | FINALIZADO   | Cédula aprobada por la Comisión de Arbitraje (plazo vencido)
+(2 rows)
+
+
+== Auditoría M-08 de validación (acción, usuario, motivo, detalle)
+        accion        |       usuario        | entidad |                            motivo                            |                                                                                            detalle                                                                                            
+----------------------+----------------------+---------+--------------------------------------------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ DEVOLVER_CEDULA      | Árbitra de prueba    | cedulas |                                                              | {"partidoId": "d174b002-0000-4000-8000-000000000001"}
+ REABRIR_CEDULA       | Capturista de prueba | cedulas | Cédula reabierta para corregir lo que pidió el árbitro       | {"partidoId": "d174b002-0000-4000-8000-000000000001"}
+ APROBAR_CEDULA       | Árbitra de prueba    | cedulas | Cédula aprobada por el árbitro central                       | {"partidoId": "d174b001-0000-4000-8000-000000000001", "golesLocal": 2, "porDefault": false, "porComision": false, "resultadoId": "88cc553b-fc39-4837-97f2-f1243f43db99", "golesVisitante": 1}
+ APROBAR_CEDULA       | Comisión de prueba   | cedulas | Cédula aprobada por la Comisión de Arbitraje (plazo vencido) | {"partidoId": "d174b004-0000-4000-8000-000000000001", "golesLocal": 2, "porDefault": false, "porComision": true, "resultadoId": "61191a18-10f0-4080-9c6e-d7406ac14add", "golesVisitante": 2}
+ MARCAR_PLAZO_VENCIDO | Sistema              | cedulas | vencimiento automático del plazo de validación               | {"partidoId": "d174b003-0000-4000-8000-000000000001", "plazoVenceEn": "2026-11-30T23:57:42.311425Z", "plazoVencido": true}
+(5 rows)
+

@@ -1,0 +1,179 @@
+# B-17.3 · Respuestas de la API (2026-12-02, base local; develop en 2b18dfa con los commits de esta rama)
+# Cuentas por rol; sin tokens. «(recortado)» marca líneas omitidas por largas.
+
+## 0. Preparación: consentimientos (Secretario) y cédulas de P1 y P3 (Capturista y árbitra)
+
+### Aviso de privacidad vigente
+< HTTP 200
+  "id": "700a330e-5fb3-4a34-97b8-cf00d04d8563",
+  "version": "v1",
+  "finalidades": [
+    "REGISTRO_DEPORTIVO",
+    "DIFUSION"
+### Consentimiento de Ana Halcón Prueba · finalidades ["REGISTRO_DEPORTIVO","DIFUSION"]
+> {"avisoId":"700a330e-5fb3-4a34-97b8-cf00d04d8563","finalidades":["REGISTRO_DEPORTIVO","DIFUSION"]}
+< HTTP 201
+  "finalidades": [
+### Consentimiento de Ana Halcón Segunda · finalidades ["REGISTRO_DEPORTIVO","DIFUSION"]
+> {"avisoId":"700a330e-5fb3-4a34-97b8-cf00d04d8563","finalidades":["REGISTRO_DEPORTIVO","DIFUSION"]}
+< HTTP 201
+  "finalidades": [
+### Consentimiento de Beto Halcón · finalidades ["REGISTRO_DEPORTIVO"]
+> {"avisoId":"700a330e-5fb3-4a34-97b8-cf00d04d8563","finalidades":["REGISTRO_DEPORTIVO"]}
+< HTTP 201
+  "finalidades": [
+### Consentimiento de Carlos Toro · finalidades ["REGISTRO_DEPORTIVO","DIFUSION"]
+> {"avisoId":"700a330e-5fb3-4a34-97b8-cf00d04d8563","finalidades":["REGISTRO_DEPORTIVO","DIFUSION"]}
+< HTTP 201
+  "finalidades": [
+### Daniel Toro, Emilio Puma y Fabián Puma no registran consentimiento
+
+### P1 · abrir la cédula
+> POST /api/v1/partidos/d174b001-0000-4000-8000-000000000001/cedula  (cuenta: Capturista de prueba)
+### P1 · alineaciones (registros 1 2 9 | 3 4)
+> PUT /api/v1/cedulas/ec4470e7-2755-4182-9f9b-2c334a6de2f8/alineaciones  (cuenta: Capturista de prueba)
+### P1 · GOL al minuto 10 (registro 1)
+> POST /api/v1/cedulas/ec4470e7-2755-4182-9f9b-2c334a6de2f8/eventos  (cuenta: Capturista de prueba)
+### P1 · GOL al minuto 25 (registro 2)
+> POST /api/v1/cedulas/ec4470e7-2755-4182-9f9b-2c334a6de2f8/eventos  (cuenta: Capturista de prueba)
+### P1 · GOL al minuto 40 (registro 1)
+> POST /api/v1/cedulas/ec4470e7-2755-4182-9f9b-2c334a6de2f8/eventos  (cuenta: Capturista de prueba)
+### P1 · GOL al minuto 55 (registro 3)
+> POST /api/v1/cedulas/ec4470e7-2755-4182-9f9b-2c334a6de2f8/eventos  (cuenta: Capturista de prueba)
+### P1 · TARJETA_AMARILLA al minuto 60 (registro 2)
+> POST /api/v1/cedulas/ec4470e7-2755-4182-9f9b-2c334a6de2f8/eventos  (cuenta: Capturista de prueba)
+### P1 · GOL al minuto 70 (registro 9)
+> POST /api/v1/cedulas/ec4470e7-2755-4182-9f9b-2c334a6de2f8/eventos  (cuenta: Capturista de prueba)
+### P1 · TARJETA_ROJA al minuto 80 (registro 4)
+> POST /api/v1/cedulas/ec4470e7-2755-4182-9f9b-2c334a6de2f8/eventos  (cuenta: Capturista de prueba)
+### P1 · AUTOGOL al minuto 85 (registro 4)
+> POST /api/v1/cedulas/ec4470e7-2755-4182-9f9b-2c334a6de2f8/eventos  (cuenta: Capturista de prueba)
+### P1 · marcador 5-1, envío y aprobación de la árbitra
+> PUT /api/v1/cedulas/ec4470e7-2755-4182-9f9b-2c334a6de2f8/marcador  (cuenta: Capturista de prueba)
+< HTTP 200
+    "estado": "EN_CURSO"
+  "estado": "PENDIENTE_VALIDACION",
+< HTTP 200
+    "estado": "FINALIZADO"
+  "estado": "APROBADA",
+
+### P3 · abrir la cédula
+> POST /api/v1/partidos/d174b003-0000-4000-8000-000000000001/cedula  (cuenta: Capturista de prueba)
+### P3 · alineaciones (registros 1 9 | 5 6)
+> PUT /api/v1/cedulas/94d02c6d-341c-4443-b987-95c0988c48f2/alineaciones  (cuenta: Capturista de prueba)
+### P3 · GOL al minuto 30 (registro 1)
+> POST /api/v1/cedulas/94d02c6d-341c-4443-b987-95c0988c48f2/eventos  (cuenta: Capturista de prueba)
+### P3 · TARJETA_AMARILLA al minuto 50 (registro 5)
+> POST /api/v1/cedulas/94d02c6d-341c-4443-b987-95c0988c48f2/eventos  (cuenta: Capturista de prueba)
+### P3 · marcador 1-0, envío y aprobación de la árbitra
+> PUT /api/v1/cedulas/94d02c6d-341c-4443-b987-95c0988c48f2/marcador  (cuenta: Capturista de prueba)
+< HTTP 200
+    "estado": "EN_CURSO"
+  "estado": "PENDIENTE_VALIDACION",
+< HTTP 200
+    "estado": "FINALIZADO"
+  "estado": "APROBADA",
+
+
+## 1. Criterios CA-1 a CA-4
+
+### CA-1 · Presidente: estadísticas internas del grupo A (todos los jugadores con cédula aprobada)
+> GET /api/v1/grupos/d1744000-0000-4000-8000-000000000001/estadisticas-jugador  (cuenta: Presidente de prueba)
+< HTTP 200
+{"pagina":0,"tamano":20,"totalElementos":7,"totalPaginas":1}
+{"registroJugadorId":"d1747001-0000-4000-8000-000000000001","personaId":"d1740001-0000-4000-8000-000000000001","jugador":"Ana Halcón Prueba","equipo":{"id":"d1746001-0000-4000-8000-000000000001","nombre":"Halcones"},"partidos":2,"goles":3,"autogoles":0,"tarjetasAmarillas":0,"tarjetasRojas":0}
+{"registroJugadorId":"d1747009-0000-4000-8000-000000000001","personaId":"d1740009-0000-4000-8000-000000000001","jugador":"Ana Halcón Segunda","equipo":{"id":"d1746001-0000-4000-8000-000000000001","nombre":"Halcones"},"partidos":2,"goles":1,"autogoles":0,"tarjetasAmarillas":0,"tarjetasRojas":0}
+{"registroJugadorId":"d1747002-0000-4000-8000-000000000001","personaId":"d1740002-0000-4000-8000-000000000001","jugador":"Beto Halcón Prueba","equipo":{"id":"d1746001-0000-4000-8000-000000000001","nombre":"Halcones"},"partidos":1,"goles":1,"autogoles":0,"tarjetasAmarillas":1,"tarjetasRojas":0}
+{"registroJugadorId":"d1747003-0000-4000-8000-000000000001","personaId":"d1740003-0000-4000-8000-000000000001","jugador":"Carlos Toro Prueba","equipo":{"id":"d1746002-0000-4000-8000-000000000001","nombre":"Toros"},"partidos":1,"goles":1,"autogoles":0,"tarjetasAmarillas":0,"tarjetasRojas":0}
+{"registroJugadorId":"d1747004-0000-4000-8000-000000000001","personaId":"d1740004-0000-4000-8000-000000000001","jugador":"Daniel Toro Prueba","equipo":{"id":"d1746002-0000-4000-8000-000000000001","nombre":"Toros"},"partidos":1,"goles":0,"autogoles":1,"tarjetasAmarillas":0,"tarjetasRojas":1}
+{"registroJugadorId":"d1747005-0000-4000-8000-000000000001","personaId":"d1740005-0000-4000-8000-000000000001","jugador":"Emilio Puma Prueba","equipo":{"id":"d1746003-0000-4000-8000-000000000001","nombre":"Pumas"},"partidos":1,"goles":0,"autogoles":0,"tarjetasAmarillas":1,"tarjetasRojas":0}
+{"registroJugadorId":"d1747006-0000-4000-8000-000000000001","personaId":"d1740006-0000-4000-8000-000000000001","jugador":"Fabián Puma Prueba","equipo":{"id":"d1746003-0000-4000-8000-000000000001","nombre":"Pumas"},"partidos":1,"goles":0,"autogoles":0,"tarjetasAmarillas":0,"tarjetasRojas":0}
+
+### CA-1b · Presidente: segunda página de 5 en 5
+> GET /api/v1/grupos/d1744000-0000-4000-8000-000000000001/estadisticas-jugador?pagina=1&tamano=5  (cuenta: Presidente de prueba)
+< HTTP 200
+{"pagina":1,"tamano":5,"totalElementos":7,"totalPaginas":2}
+{"registroJugadorId":"d1747005-0000-4000-8000-000000000001","personaId":"d1740005-0000-4000-8000-000000000001","jugador":"Emilio Puma Prueba","equipo":{"id":"d1746003-0000-4000-8000-000000000001","nombre":"Pumas"},"partidos":1,"goles":0,"autogoles":0,"tarjetasAmarillas":1,"tarjetasRojas":0}
+{"registroJugadorId":"d1747006-0000-4000-8000-000000000001","personaId":"d1740006-0000-4000-8000-000000000001","jugador":"Fabián Puma Prueba","equipo":{"id":"d1746003-0000-4000-8000-000000000001","nombre":"Pumas"},"partidos":1,"goles":0,"autogoles":0,"tarjetasAmarillas":0,"tarjetasRojas":0}
+
+### CA-2 · Portal sin sesión: solo jugadores con consentimiento vigente de DIFUSION
+> GET /api/v1/publico/grupos/d1744000-0000-4000-8000-000000000001/estadisticas-jugador  (sin token)
+HTTP/1.1 200 
+Cache-Control: max-age=60, public
+{
+  "temporada": {
+    "id": "d1741000-0000-4000-8000-000000000001",
+    "nombre": "Temporada prueba B-17"
+  },
+  "categoria": {
+    "id": "d1742000-0000-4000-8000-000000000001",
+    "nombre": "Libre (prueba H-17)"
+  },
+  "grupo": {
+    "id": "d1744000-0000-4000-8000-000000000001",
+    "nombre": "A"
+  },
+  "jugadores": [
+    {
+      "jugador": "Ana Halcón",
+      "equipo": {
+        "id": "d1746001-0000-4000-8000-000000000001",
+        "nombre": "Halcones"
+      },
+      "partidos": 2,
+      "goles": 3,
+      "autogoles": 0,
+      "tarjetasAmarillas": 0,
+      "tarjetasRojas": 0
+    },
+    {
+      "jugador": "Ana Halcón",
+      "equipo": {
+        "id": "d1746001-0000-4000-8000-000000000001",
+        "nombre": "Halcones"
+      },
+      "partidos": 2,
+      "goles": 1,
+      "autogoles": 0,
+      "tarjetasAmarillas": 0,
+      "tarjetasRojas": 0
+    }
+  ]
+}
+
+### CA-3 · Campos del portal: ninguno identifica a la persona
+Campos por jugador: jugador, equipo, partidos, goles, autogoles, tarjetasAmarillas, tarjetasRojas
+¿CURP en la respuesta? no
+¿Segundo apellido «Prueba» o «Segunda»? no
+¿registroJugadorId o personaId? no
+
+### CA-4 · Secretario sin partidos.partido:CONSULTAR
+> GET /api/v1/grupos/d1744000-0000-4000-8000-000000000001/estadisticas-jugador  (cuenta: Secretario de prueba)
+< HTTP 403
+{
+  "codigo": "VAL-015",
+  "detail": "Tu cuenta no tiene el permiso necesario para esta operación."
+}
+
+### CA-4b · Portal: un grupo que no existe
+< HTTP 404
+
+## 2. CA-5: un jugador sin consentimiento lo otorga
+
+### CA-5a · Antes: Daniel Toro no aparece
+> GET /api/v1/publico/grupos/d1744000-0000-4000-8000-000000000001/estadisticas-jugador  (sin token)
+< HTTP 200
+{"jugador":"Ana Halcón","equipo":"Halcones","partidos":2,"goles":3,"autogoles":0,"tarjetasRojas":0}
+{"jugador":"Ana Halcón","equipo":"Halcones","partidos":2,"goles":1,"autogoles":0,"tarjetasRojas":0}
+
+### CA-5b · El Secretario registra el consentimiento de Daniel Toro con DIFUSION
+> POST /api/v1/personas/d1740004-0000-4000-8000-000000000001/consentimientos  (cuenta: Secretario de prueba)
+> {"avisoId":"700a330e-5fb3-4a34-97b8-cf00d04d8563","finalidades":["REGISTRO_DEPORTIVO","DIFUSION"]}
+< HTTP 201
+
+### CA-5c · Después: Daniel Toro aparece con su autogol y su roja; nada más cambia
+> GET /api/v1/publico/grupos/d1744000-0000-4000-8000-000000000001/estadisticas-jugador  (sin token)
+< HTTP 200
+{"jugador":"Ana Halcón","equipo":"Halcones","partidos":2,"goles":3,"autogoles":0,"tarjetasRojas":0}
+{"jugador":"Ana Halcón","equipo":"Halcones","partidos":2,"goles":1,"autogoles":0,"tarjetasRojas":0}
+{"jugador":"Daniel Toro","equipo":"Toros","partidos":1,"goles":0,"autogoles":1,"tarjetasRojas":1}

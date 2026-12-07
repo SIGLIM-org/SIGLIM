@@ -202,9 +202,14 @@ class SeguridadConfigTest {
         }
 
         @Test
-        @DisplayName("VAL-015: el portal es de solo lectura; un POST sin token se rechaza")
-        void escrituraEnPortalExigeToken() {
-            assertThat(mvc.post().uri("/api/v1/publico/prueba")).hasStatus(HttpStatus.UNAUTHORIZED);
+        @DisplayName("VAL-015, DEC-246: el portal es de solo lectura; un POST se rechaza con 405 aunque traiga token")
+        void escrituraEnPortalSeRechaza() {
+            assertThat(mvc.post().uri("/api/v1/publico/prueba"))
+                    .hasStatus(HttpStatus.METHOD_NOT_ALLOWED)
+                    .hasHeader(HttpHeaders.ALLOW, "GET");
+            assertThat(mvc.post().uri("/api/v1/publico/prueba")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + SeguridadPrueba.tokenValido()))
+                    .hasStatus(HttpStatus.METHOD_NOT_ALLOWED);
         }
 
         @Test
@@ -227,6 +232,16 @@ class SeguridadConfigTest {
                     .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "authorization"))
                     .hasStatusOk()
                     .hasHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, SeguridadPrueba.ORIGEN_FRONTEND);
+        }
+
+        @Test
+        @DisplayName("H-25.1: expone X-No-Leidas para que la campana lea el conteo de avisos")
+        void exponeConteoDeAvisos() {
+            assertThat(mvc.get().uri(PROTEGIDO)
+                    .header(HttpHeaders.ORIGIN, SeguridadPrueba.ORIGEN_FRONTEND)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + SeguridadPrueba.tokenValido()))
+                    .hasStatusOk()
+                    .hasHeader(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, "X-No-Leidas");
         }
 
         @Test

@@ -1,0 +1,123 @@
+Prueba de aceptación H-18.3 · respuestas de la API
+====================================================
+
+Base local siglim_h18 (Docker, puerto 55432) con Supabase Auth real. Llamadas con fetch desde la página,
+directas a http://localhost:8080/api/v1, con el token de la sesión correspondiente (no se transcribe).
+Sesión A: Presidente («Presidente Lio») en http://localhost:5173. Sesión B: Programador («Programador de
+pruebas») en http://[::1]:5173. Horas en UTC (Morelia = UTC−6).
+
+Identificadores: T1-A b1800005-0000-4000-8000-000000000001 · T1-B …0002 · T2-A …0003.
+Equipos (b1800007-0000-4000-8000-0000000000NN): Alfa 11, Beta 12, Zeta 13, Omega 14, Sigma 15,
+Rayos 21, Truenos 22, Centellas 23.
+Motivo de los POST: «Sorteo con moneda ante los delegados (prueba H-18.3)», salvo donde se indica.
+
+Las tablas se transcriben en forma compacta: una línea por fila con los campos de FilaTablaDto
+(posicion, equipo, pj, pg, pe, pp, gf, gc, dg, puntos, expulsiones, definidoPor, ordenSorteo,
+indicadores.efectividad), más parametros y empatesPendientes (equipos por nombre).
+
+### E-0 · GET /api/v1/temporadas (sesión A, Presidente)
+2026-12-02T20:44:34.719Z
+→ 200 · Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  [{"id":"b1800002-0000-4000-8000-000000000001","nombre":"Temporada prueba H-18","estado":"ACTIVA"},{"id":"b1800002-0000-4000-8000-000000000002","nombre":"Temporada prueba H-18 sin sorteo","estado":"CERRADA"}] · totalElementos 2
+  (Solo las dos temporadas H-18: el backend usa la base local.)
+
+### CA-1 · GET /api/v1/grupos/{T1-A}/tabla (sesión A, Presidente)
+2026-12-02T20:44:34.748Z
+→ 200 · Cache-Control: no-store
+  grupo: Temporada prueba H-18 · Libre (prueba H-18) · Grupo A
+  1. Zorros · PJ 3 PG 2 PE 1 PP 0 GF 5 GC 1 DG 4 Pts 7 Exp 0 · definidoPor DIFERENCIA_GOLES · ordenSorteo null · efectividad 77.8
+  2. Coyotes · PJ 3 PG 2 PE 1 PP 0 GF 3 GC 1 DG 2 Pts 7 Exp 0 · definidoPor DIFERENCIA_GOLES · ordenSorteo null · efectividad 77.8
+  3. Halcones · PJ 2 PG 1 PE 0 PP 1 GF 3 GC 3 DG 0 Pts 3 Exp 0 · definidoPor GOLES_FAVOR · ordenSorteo null · efectividad 50
+  4. Delfines · PJ 2 PG 1 PE 0 PP 1 GF 1 GC 1 DG 0 Pts 3 Exp 0 · definidoPor ENFRENTAMIENTO_DIRECTO · ordenSorteo null · efectividad 50
+  5. Águilas · PJ 2 PG 1 PE 0 PP 1 GF 1 GC 1 DG 0 Pts 3 Exp 0 · definidoPor ENFRENTAMIENTO_DIRECTO · ordenSorteo null · efectividad 50
+  6. Búhos · PJ 4 PG 0 PE 0 PP 4 GF 1 GC 7 DG -6 Pts 0 Exp 0 · definidoPor null · ordenSorteo null · efectividad 0
+  parametros: {"version":1,"esDemo":true,"puntosVictoria":3,"puntosEmpate":1,"puntosDerrota":0,"criteriosDesempate":["PUNTOS","DIFERENCIA_GOLES","GOLES_FAVOR","ENFRENTAMIENTO_DIRECTO","MENOS_EXPULSIONES","SORTEO"],"admiteSorteo":true}
+  empatesPendientes: []
+
+### CA-2 · GET /api/v1/grupos/{T2-A}/tabla (sesión A, Presidente)
+2026-12-02T20:45:05.441Z
+→ 200 · Cache-Control: no-store
+  grupo: Temporada prueba H-18 sin sorteo · Libre (prueba H-18) · Grupo A
+  1. Centellas · PJ 2 PG 1 PE 0 PP 1 GF 1 GC 1 DG 0 Pts 3 Exp 0 · definidoPor null · ordenSorteo null · efectividad 50
+  1. Rayos · PJ 2 PG 1 PE 0 PP 1 GF 1 GC 1 DG 0 Pts 3 Exp 0 · definidoPor null · ordenSorteo null · efectividad 50
+  1. Truenos · PJ 2 PG 1 PE 0 PP 1 GF 1 GC 1 DG 0 Pts 3 Exp 0 · definidoPor null · ordenSorteo null · efectividad 50
+  parametros: {"version":1,"esDemo":false,"puntosVictoria":3,"puntosEmpate":1,"puntosDerrota":0,"criteriosDesempate":["PUNTOS","DIFERENCIA_GOLES","GOLES_FAVOR"],"admiteSorteo":false}
+  empatesPendientes: [{"posicion":1,"equipos":["Centellas","Rayos","Truenos"]}]
+
+### V-3 · POST /api/v1/grupos/{T2-A}/sorteos [Rayos, Truenos, Centellas] (sesión A, Presidente)
+2026-12-02T20:45:05.513Z
+→ 409 · Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  {"detail":"Los criterios de desempate vigentes de la temporada no incluyen el sorteo: registrarlo no cambiaría la tabla. Agrega el sorteo como último criterio en los parámetros de la temporada.","instance":"/api/v1/grupos/b1800005-0000-4000-8000-000000000003/sorteos","status":409,"title":"Conflicto con el estado actual","type":"https://siglim.mx/errores/rf-050","codigo":"RF-050"}
+
+### CA-3 · GET /api/v1/grupos/{T1-B}/tabla antes del sorteo (sesión A, Presidente)
+2026-12-02T20:45:38.614Z
+→ 200 · Cache-Control: no-store
+  grupo: Temporada prueba H-18 · Libre (prueba H-18) · Grupo B
+  1. Alfa · PJ 2 PG 1 PE 0 PP 1 GF 1 GC 1 DG 0 Pts 3 Exp 0 · definidoPor null · ordenSorteo null · efectividad 50
+  1. Beta · PJ 2 PG 1 PE 0 PP 1 GF 1 GC 1 DG 0 Pts 3 Exp 0 · definidoPor null · ordenSorteo null · efectividad 50
+  1. Zeta · PJ 2 PG 1 PE 0 PP 1 GF 1 GC 1 DG 0 Pts 3 Exp 0 · definidoPor null · ordenSorteo null · efectividad 50
+  4. Omega · PJ 0 PG 0 PE 0 PP 0 GF 0 GC 0 DG 0 Pts 0 Exp 0 · definidoPor null · ordenSorteo null · efectividad null
+  4. Sigma · PJ 0 PG 0 PE 0 PP 0 GF 0 GC 0 DG 0 Pts 0 Exp 0 · definidoPor null · ordenSorteo null · efectividad null
+  parametros: {"version":1,"esDemo":true,"puntosVictoria":3,"puntosEmpate":1,"puntosDerrota":0,"criteriosDesempate":["PUNTOS","DIFERENCIA_GOLES","GOLES_FAVOR","ENFRENTAMIENTO_DIRECTO","MENOS_EXPULSIONES","SORTEO"],"admiteSorteo":true}
+  empatesPendientes: [{"posicion":1,"equipos":["Alfa","Beta","Zeta"]}]
+
+### V-1 · GET /api/v1/grupos/{T1-B}/tabla (sesión B, Programador)
+2026-12-02T20:46:00.111Z
+→ 200 · Cache-Control: no-store
+  (Mismas 5 filas, parámetros y empatesPendientes que «CA-3 · antes del sorteo».)
+  empatesPendientes: [{"posicion":1,"equipos":["Alfa","Beta","Zeta"]}]
+
+### V-1 · POST /api/v1/grupos/{T1-B}/sorteos [Beta, Zeta, Alfa] (sesión B, Programador)
+2026-12-02T20:46:00.124Z
+→ 403 · Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  {"detail":"Tu cuenta no tiene el permiso necesario para esta operación.","instance":"/api/v1/grupos/b1800005-0000-4000-8000-000000000002/sorteos","status":403,"title":"Acción no permitida","type":"https://siglim.mx/errores/val-015","codigo":"VAL-015"}
+
+### V-1 · GET /api/v1/grupos/{T1-B}/tabla después del 403 (sesión B, Programador)
+2026-12-02T20:46:00.141Z
+→ 200 · Cache-Control: no-store
+  1. Alfa · … · ordenSorteo null · 1. Beta · … · ordenSorteo null · 1. Zeta · … · ordenSorteo null · 4. Omega · 4. Sigma
+  (Las 5 filas sin cambios respecto de la consulta anterior.)
+  empatesPendientes: [{"posicion":1,"equipos":["Alfa","Beta","Zeta"]}]
+
+### V-2a · POST /api/v1/grupos/{T1-B}/sorteos [Beta, Zeta] (sesión A, Presidente)
+2026-12-02T20:46:12.490Z
+→ 409 · Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  {"detail":"Esos equipos no forman un empate que siga después de todos los criterios de desempate. Indica todos los equipos de uno de los empates pendientes de la tabla.","instance":"/api/v1/grupos/b1800005-0000-4000-8000-000000000002/sorteos","status":409,"title":"Conflicto con el estado actual","type":"https://siglim.mx/errores/val-011","codigo":"VAL-011","empatesPendientes":[{"posicion":1,"equipos":["Alfa","Beta","Zeta"]}]}
+
+### V-2a · POST /api/v1/grupos/{T1-B}/sorteos [Omega, Sigma] (sesión A, Presidente)
+2026-12-02T20:46:12.540Z
+→ 409 · Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  {"detail":"Esos equipos no forman un empate que siga después de todos los criterios de desempate. Indica todos los equipos de uno de los empates pendientes de la tabla.","instance":"/api/v1/grupos/b1800005-0000-4000-8000-000000000002/sorteos","status":409,"title":"Conflicto con el estado actual","type":"https://siglim.mx/errores/val-011","codigo":"VAL-011","empatesPendientes":[{"posicion":1,"equipos":["Alfa","Beta","Zeta"]}]}
+
+### V-4 · POST /api/v1/grupos/{T1-B}/sorteos [Beta, Beta, Zeta] (sesión A, Presidente)
+2026-12-02T20:46:22.026Z
+→ 400 · Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  {"detail":"Cada equipo aparece una sola vez en el orden del sorteo.","instance":"/api/v1/grupos/b1800005-0000-4000-8000-000000000002/sorteos","status":400,"title":"Solicitud inválida","type":"https://siglim.mx/errores/validacion","codigo":"VALIDACION"}
+
+### V-4 · POST /api/v1/grupos/{T1-B}/sorteos [Beta, Zeta, Alfa], motivo «corto» (sesión A, Presidente)
+2026-12-02T20:46:22.039Z
+→ 400 · Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  {"detail":"Explica el motivo del sorteo con 10 a 500 caracteres: queda en la auditoría.","instance":"/api/v1/grupos/b1800005-0000-4000-8000-000000000002/sorteos","status":400,"title":"Solicitud inválida","type":"https://siglim.mx/errores/rn-021","codigo":"RN-021"}
+
+### CA-3 · POST desde la pantalla F-29 (modal «Registrar sorteo del 1.º lugar», sesión A, Presidente)
+2026-12-02, ~20:47:08Z (hora del evento de auditoría: 14:47:08 en Morelia)
+  Petición registrada por el navegador: POST http://localhost:5173/api/v1/grupos/b1800005-0000-4000-8000-000000000002/sorteos
+  (proxy de Vite hacia el backend) → 201
+  Cuerpo enviado por la pantalla: equipos [Beta, Zeta, Alfa], motivo «Sorteo con moneda ante los delegados de Alfa, Beta y Zeta (prueba H-18.3)».
+
+### CA-3 · GET /api/v1/grupos/{T1-B}/tabla después del sorteo y de recargar (sesión A, Presidente)
+2026-12-02T20:47:21.820Z
+→ 200 · Cache-Control: no-store
+  grupo: Temporada prueba H-18 · Libre (prueba H-18) · Grupo B
+  1. Beta · PJ 2 PG 1 PE 0 PP 1 GF 1 GC 1 DG 0 Pts 3 Exp 0 · definidoPor SORTEO · ordenSorteo 1 · efectividad 50
+  2. Zeta · PJ 2 PG 1 PE 0 PP 1 GF 1 GC 1 DG 0 Pts 3 Exp 0 · definidoPor SORTEO · ordenSorteo 2 · efectividad 50
+  3. Alfa · PJ 2 PG 1 PE 0 PP 1 GF 1 GC 1 DG 0 Pts 3 Exp 0 · definidoPor SORTEO · ordenSorteo 3 · efectividad 50
+  4. Omega · PJ 0 PG 0 PE 0 PP 0 GF 0 GC 0 DG 0 Pts 0 Exp 0 · definidoPor null · ordenSorteo null · efectividad null
+  4. Sigma · PJ 0 PG 0 PE 0 PP 0 GF 0 GC 0 DG 0 Pts 0 Exp 0 · definidoPor null · ordenSorteo null · efectividad null
+  parametros: {"version":1,"esDemo":true,"puntosVictoria":3,"puntosEmpate":1,"puntosDerrota":0,"criteriosDesempate":["PUNTOS","DIFERENCIA_GOLES","GOLES_FAVOR","ENFRENTAMIENTO_DIRECTO","MENOS_EXPULSIONES","SORTEO"],"admiteSorteo":true}
+  empatesPendientes: []
+
+### V-2b · POST /api/v1/grupos/{T1-B}/sorteos repetido [Beta, Zeta, Alfa] (sesión A, Presidente)
+2026-12-02T20:47:21.839Z
+→ 409 · Cache-Control: no-cache, no-store, max-age=0, must-revalidate
+  {"detail":"Esos equipos no forman un empate que siga después de todos los criterios de desempate. Indica todos los equipos de uno de los empates pendientes de la tabla.","instance":"/api/v1/grupos/b1800005-0000-4000-8000-000000000002/sorteos","status":409,"title":"Conflicto con el estado actual","type":"https://siglim.mx/errores/val-011","codigo":"VAL-011","empatesPendientes":[]}

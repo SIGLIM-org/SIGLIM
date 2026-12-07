@@ -1,0 +1,152 @@
+{
+  "fecha": "2026-12-07T05:06:30.847Z",
+  "base": "http://localhost:8080",
+  "grupoId": "5eed0005-0000-4000-8000-000000000001",
+  "resultados": [
+    {
+      "ruta": "/api/v1/publico/temporada",
+      "conexiones": 300,
+      "duracionS": 30,
+      "peticiones": 373,
+      "errores": 0,
+      "timeouts": 0,
+      "estados": {
+        "200": 373
+      },
+      "rps": 12.44,
+      "latenciaMs": {
+        "p50": 15310.8893,
+        "p90": 24439.6807,
+        "p95": 24552.5416,
+        "p99": 24749.339500000002,
+        "max": 24935.1281
+      },
+      "cumpleRNF002": false
+    },
+    {
+      "ruta": "/api/v1/publico/programacion",
+      "conexiones": 300,
+      "duracionS": 30,
+      "peticiones": 138,
+      "errores": 162,
+      "timeouts": 162,
+      "estados": {
+        "200": 138
+      },
+      "rps": 4.6,
+      "latenciaMs": {
+        "p50": 24531.4296,
+        "p90": 29036.134,
+        "p95": 29544.2405,
+        "p99": 29938.4902,
+        "max": 29946.7167
+      },
+      "cumpleRNF002": false
+    },
+    {
+      "ruta": "/api/v1/publico/resultados",
+      "conexiones": 300,
+      "duracionS": 30,
+      "peticiones": 1,
+      "errores": 299,
+      "timeouts": 299,
+      "estados": {
+        "200": 1
+      },
+      "rps": 0.04,
+      "latenciaMs": {
+        "p50": 25046.4803,
+        "p90": 25046.4803,
+        "p95": 25046.4803,
+        "p99": 25046.4803,
+        "max": 25046.4803
+      },
+      "cumpleRNF002": false
+    },
+    {
+      "ruta": "/api/v1/publico/comunicados",
+      "conexiones": 300,
+      "duracionS": 30,
+      "peticiones": 0,
+      "errores": 300,
+      "timeouts": 300,
+      "estados": {},
+      "rps": 0,
+      "latenciaMs": {
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null
+      },
+      "cumpleRNF002": false
+    },
+    {
+      "ruta": "/api/v1/publico/sanciones",
+      "conexiones": 300,
+      "duracionS": 30,
+      "peticiones": 0,
+      "errores": 300,
+      "timeouts": 300,
+      "estados": {},
+      "rps": 0,
+      "latenciaMs": {
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null
+      },
+      "cumpleRNF002": false
+    },
+    {
+      "ruta": "/api/v1/publico/equipos",
+      "conexiones": 300,
+      "duracionS": 30,
+      "peticiones": 0,
+      "errores": 300,
+      "timeouts": 300,
+      "estados": {},
+      "rps": 0,
+      "latenciaMs": {
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null
+      },
+      "cumpleRNF002": false
+    },
+    {
+      "ruta": "/api/v1/publico/grupos/5eed0005-0000-4000-8000-000000000001/tabla",
+      "conexiones": 300,
+      "duracionS": 30,
+      "peticiones": 0,
+      "errores": 300,
+      "timeouts": 300,
+      "estados": {},
+      "rps": 0,
+      "latenciaMs": {
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null
+      },
+      "cumpleRNF002": false
+    },
+    {
+      "ruta": "/api/v1/publico/grupos/5eed0005-0000-4000-8000-000000000001/estadisticas-jugador",
+      "conexiones": 300,
+      "duracionS": 30,
+      "peticiones": 0,
+      "errores": 300,
+      "timeouts": 300,
+      "estados": {},
+      "rps": 0,
+      "latenciaMs": {
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null
+      },
+      "cumpleRNF002": false
+    }
+  ]
+}

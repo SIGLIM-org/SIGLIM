@@ -15,6 +15,8 @@ import type { Equipo } from '@/features/organizacion/tipos'
 import type { Permiso } from '@/features/seguridad/tipos'
 import type { CategoriaTemporada, Temporada } from '@/features/temporadas/tipos'
 import type { PublicacionPendiente } from '@/features/publicacion/tipos'
+import type { Calendario } from '@/features/programacion/calendario/tipos'
+import { version } from '@/features/temporadas/datosPruebaEstructura'
 import { ApiError } from '@/lib/api/ApiError'
 import type { Pagina } from '@/lib/api/tipos'
 
@@ -63,6 +65,7 @@ const CATEGORIAS: CategoriaTemporada[] = [
       tipo: 'LIBRE',
       orden: 1,
     },
+    diasJuego: [7],
     grupos: [{ id: 'g1', nombre: 'Grupo A', equipos: 4 }],
   },
 ]
@@ -186,6 +189,20 @@ type Respuestas = {
   equipos?: Pagina<Equipo>
   verificacion?: VerificacionJornada
   pendientes?: PublicacionPendiente[]
+  calendario?: Calendario
+}
+
+const SIN_CALENDARIO: Calendario = {
+  temporadaId: 't1',
+  grupos: [
+    {
+      grupoId: 'g1',
+      nombre: 'Grupo A',
+      categoria: { id: 'cat1', nombre: 'Libre Primera' },
+      generado: false,
+      fechas: [],
+    },
+  ],
 }
 
 function responder({
@@ -196,6 +213,7 @@ function responder({
   equipos = pagina(EQUIPOS),
   verificacion = CONFLICTOS,
   pendientes = [],
+  calendario = SIN_CALENDARIO,
 }: Respuestas = {}) {
   get.mockImplementation(async (ruta: string) => {
     if (ruta.startsWith('temporadas?')) {
@@ -218,6 +236,16 @@ function responder({
     }
     if (ruta.startsWith('publicaciones/pendientes?')) {
       return pagina(pendientes)
+    }
+    if (ruta === 'temporadas/t1/calendario') {
+      return calendario
+    }
+    if (ruta === 'temporadas/t1/parametros') {
+      return { vigente: version(1, { temporadaId: 't1' }), historial: [] }
+    }
+    // Sin fechas del calendario, F-22 abre la programación por jornada (H-35.2).
+    if (ruta.startsWith('fechas?')) {
+      return pagina([])
     }
 
     throw new Error(`GET no simulado: ${ruta}`)
@@ -269,7 +297,11 @@ describe('PantallaProgramacion (F-22, H-12.4)', () => {
     responder()
     montarPantalla()
 
-    expect(await screen.findByRole('heading', { name: 'Jornada 1' })).toBeInTheDocument()
+    // Primera prueba del archivo: arranque en frío y, desde H-35.2, una consulta más (las fechas de la
+    // temporada decide la vista). En la corrida completa en paralelo, 1 s no siempre alcanza.
+    expect(
+      await screen.findByRole('heading', { name: 'Jornada 1' }, { timeout: 3000 }),
+    ).toBeInTheDocument()
 
     const filaUno = await screen.findByRole('group', {
       name: 'Conflictos del partido Halcones vs. Toros',
@@ -292,6 +324,33 @@ describe('PantallaProgramacion (F-22, H-12.4)', () => {
     const resumen = screen.getByRole('complementary', { name: 'Validación de la jornada' })
     expect(within(resumen).getByText('3 conflictos por resolver')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Enviar a aprobación' })).toBeDisabled()
+  })
+
+  it('H-15.3: enlaza cada partido con su detalle solo con permiso de consultar partidos', async () => {
+    otorgar(CONSULTAR, EDITAR, 'partidos.partido:CONSULTAR')
+    responder()
+    const { unmount } = montarPantalla()
+
+    const enlace = await screen.findByRole('link', { name: 'Ver el detalle del partido Halcones vs. Toros' })
+    expect(enlace.getAttribute('href')).toMatch(/^\/app\/partidos\/.+/)
+    unmount()
+
+    otorgar(CONSULTAR, EDITAR)
+    responder()
+    montarPantalla()
+
+    expect(await screen.findByRole('heading', { name: 'Jornada 1' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Ver el detalle del partido/ })).not.toBeInTheDocument()
+  })
+
+  it('H-32.4: con EDITAR muestra la tarjeta del calendario y el botón para generarlo', async () => {
+    otorgar(CONSULTAR, EDITAR)
+    responder()
+    montarPantalla()
+
+    const tarjeta = await screen.findByRole('region', { name: 'Calendario de la temporada' })
+    expect(await within(tarjeta).findByText('Sin generar · 1 grupo')).toBeInTheDocument()
+    expect(within(tarjeta).getByRole('button', { name: 'Generar calendario' })).toBeEnabled()
   })
 
   it('habilita el envío cuando la verificación no encuentra conflictos', async () => {
@@ -435,6 +494,15 @@ describe('PantallaProgramacion (F-22, H-12.4)', () => {
     ).toBeInTheDocument()
   })
 
+  it('DEC-175: una jornada de una fecha no se envía sola; remite a la vista por fecha', async () => {
+    otorgar(CONSULTAR, EDITAR, ENVIAR)
+    responder({ detalle: { ...JORNADA, numeroFecha: 3 }, verificacion: { conflictos: [], advertencias: [] } })
+    montarPantalla()
+
+    expect(await screen.findByText(/Esta jornada es parte de la fecha 3/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Enviar a aprobación' })).not.toBeInTheDocument()
+  })
+
   it('explica el rechazo del envío por conflictos nuevos', async () => {
     otorgar(CONSULTAR, EDITAR, ENVIAR)
     responder({ verificacion: { conflictos: [], advertencias: [] } })
@@ -495,10 +563,19 @@ describe('PantallaProgramacion (F-22, H-12.4)', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('a quien aprueba sin editar le muestra las jornadas por revisar', async () => {
+  it('a quien aprueba sin editar le muestra las fechas y jornadas por revisar', async () => {
     otorgar(CONSULTAR, APROBAR)
     responder({
       pendientes: [
+        {
+          tipo: 'FECHA',
+          id: 'f3',
+          titulo: 'Fecha 3',
+          contexto: 'Temporada 2026-2027 · 4 jornadas',
+          partidos: 14,
+          enviadoPor: { id: 'p9', nombre: 'Carlos Gómez' },
+          enviadoEn: '2026-11-16T18:00:00-06:00',
+        },
         {
           tipo: 'JORNADA',
           id: 'j1',
@@ -519,7 +596,14 @@ describe('PantallaProgramacion (F-22, H-12.4)', () => {
     })
     montarPantalla()
 
-    expect(await screen.findByRole('heading', { name: 'Jornadas por revisar' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Programación por revisar' }),
+    ).toBeInTheDocument()
+    const fecha = await screen.findByRole('link', { name: /Fecha 3/ })
+    expect(fecha).toHaveAttribute('href', '/app/programacion/jornadas/fechas/f3/revision')
+    expect(fecha).toHaveTextContent('Fecha completa')
+    expect(fecha).toHaveTextContent('Temporada 2026-2027 · 4 jornadas')
+    expect(fecha).toHaveTextContent('14 partidos · Enviada por Carlos Gómez')
     const enlace = await screen.findByRole('link', { name: /Jornada 8/ })
     expect(enlace).toHaveAttribute('href', '/app/programacion/jornadas/j1/revision')
     expect(enlace).toHaveTextContent('6 partidos · Enviada por Carlos Gómez')
@@ -527,12 +611,12 @@ describe('PantallaProgramacion (F-22, H-12.4)', () => {
     expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^jornadas\?/))
   })
 
-  it('la bandeja vacía explica cuándo aparecerán jornadas', async () => {
+  it('la bandeja vacía explica cuándo aparecerá la programación por revisar', async () => {
     otorgar(CONSULTAR, APROBAR)
     responder()
     montarPantalla()
 
-    expect(await screen.findByText('No hay jornadas por revisar')).toBeInTheDocument()
+    expect(await screen.findByText('No hay programación por revisar')).toBeInTheDocument()
   })
 
   it('B-15.2: muestra la advertencia de localía en la fila y la acepta con motivo', async () => {
@@ -735,5 +819,67 @@ describe('PantallaProgramacion (F-22, H-12.4)', () => {
     expect(
       await screen.findByText('Partido programado en la jornada 1.'),
     ).toBeInTheDocument()
+  })
+
+  describe('DEC-307: jornadas de la liguilla', () => {
+    /** Una regular publicada y la de la liguilla (con su propia numeración), que queda elegida por ser la última. */
+    const REGULAR: Jornada = {
+      ...JORNADA,
+      id: 'j0',
+      numero: 3,
+      estadoPublicacion: 'PUBLICADO',
+      partidos: undefined,
+    }
+    const DE_LIGUILLA: Jornada = { ...JORNADA, faseId: 'f1', numero: 7, partidos: [] }
+
+    function responderConLiguilla() {
+      responder({
+        jornadas: pagina([REGULAR, { ...DE_LIGUILLA, partidos: undefined }]),
+        detalle: DE_LIGUILLA,
+        verificacion: { conflictos: [], advertencias: [] },
+      })
+    }
+
+    it('rotula la jornada de la fase, no ofrece agregar partidos y enlaza a la liguilla', async () => {
+      otorgar(CONSULTAR, EDITAR)
+      responderConLiguilla()
+      montarPantalla()
+
+      expect(
+        await screen.findByRole('heading', { name: 'Liguilla · Jornada 7' }),
+      ).toBeInTheDocument()
+      const selector = screen.getByLabelText('Jornada')
+      expect(
+        within(selector).getByRole('option', { name: 'Liguilla · Jornada 7 · Borrador' }),
+      ).toBeInTheDocument()
+      // La regular no cambia.
+      expect(
+        within(selector).getByRole('option', { name: 'Jornada 3 · Publicado' }),
+      ).toBeInTheDocument()
+
+      expect(
+        screen.getByText(/Los partidos de la liguilla se programan desde la pantalla de la liguilla/),
+      ).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Ir a la liguilla' })).toHaveAttribute(
+        'href',
+        '/app/partidos/liguilla?temporada=t1&grupo=g1',
+      )
+      expect(screen.queryByRole('button', { name: 'Programar partido' })).not.toBeInTheDocument()
+      expect(screen.getByText('Sin partidos programados')).toBeInTheDocument()
+    })
+
+    it('el número sugerido de una jornada nueva solo cuenta las regulares', async () => {
+      const usuario = userEvent.setup()
+      otorgar(CONSULTAR, EDITAR)
+      responderConLiguilla()
+      montarPantalla()
+
+      await screen.findByRole('heading', { name: 'Liguilla · Jornada 7' })
+      await usuario.click(screen.getByRole('button', { name: 'Nueva jornada' }))
+
+      expect(
+        within(screen.getByRole('dialog')).getByLabelText(/Número de jornada/),
+      ).toHaveValue(4)
+    })
   })
 })

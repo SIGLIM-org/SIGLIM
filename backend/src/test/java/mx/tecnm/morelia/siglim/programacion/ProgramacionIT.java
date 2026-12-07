@@ -32,7 +32,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * trigger del bloque de cancha, la restricción GiST, el historial del partido y la auditoría. La
  * verificación lista los conflictos posteriores de ambos equipos sin escribir y el trigger respalda
  * al servicio. El flujo de publicación (H-13.1) deja cada paso en {@code historial_publicacion},
- * publica en {@code v_publica_programacion} y separa a quien programa de quien aprueba.
+ * publica en {@code v_publica_programacion} y separa a quien programa de quien aprueba. Los partidos de
+ * la liguilla (B-25.2) se ligan a su llave con las reglas de DEC-296 y el índice
+ * {@code ux_partidos_llave_activo} respalda al servicio.
  */
 class ProgramacionIT extends BaseDatosPrueba {
 
@@ -797,6 +799,98 @@ class ProgramacionIT extends BaseDatosPrueba {
         assertThat(traducido.detalle()).contains("Halcones", "se traslapa");
     }
 
+    // ── Partidos de la liguilla (B-25.2, RF-080, DEC-296) ───────────────────────────────────────
+
+    @Test
+    @DisplayName("DEC-296 · RF-080: el alta con llave valida fase, equipos y localía, guarda llave_id y audita la llave")
+    void altaDePartidoDeLlave() {
+        UUID programador = iniciarSesionComoProgramador();
+        UUID grupo = crearGrupo();
+        UUID halcones = crearEquipo(grupo, "Halcones");
+        UUID toros = crearEquipo(grupo, "Toros");
+        Llaves llaves = crearFaseConLlave(grupo, halcones, toros);
+        UUID regular = servicio.crear(new CrearJornadaRequest(grupo, null, 1)).id();
+        UUID jornada = servicio.crear(new CrearJornadaRequest(grupo, llaves.fase(), 1)).id();
+        UUID cancha = crearCancha();
+
+        assertThatThrownBy(() -> servicio.registrarPartido(regular, deLlave(halcones, toros, cancha, llaves.semifinal())))
+                .isInstanceOfSatisfying(ReglaNegocioException.class,
+                        error(HttpStatus.UNPROCESSABLE_CONTENT, "REFERENCIA_INVALIDA"));
+        assertThatThrownBy(() -> servicio.registrarPartido(jornada, deLlave(halcones, toros, cancha, null)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.UNPROCESSABLE_CONTENT, "RF-080"));
+        assertThatThrownBy(() -> servicio.registrarPartido(jornada,
+                deLlave(halcones, toros, cancha, UUID.randomUUID())))
+                .isInstanceOfSatisfying(ReglaNegocioException.class,
+                        error(HttpStatus.UNPROCESSABLE_CONTENT, "REFERENCIA_INVALIDA"));
+        assertThatThrownBy(() -> servicio.registrarPartido(jornada, deLlave(halcones, toros, cancha, llaves.laFinal())))
+                .as("la final todavía no tiene sus dos equipos")
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.CONFLICT, "RF-080"));
+        assertThatThrownBy(() -> servicio.registrarPartido(jornada, deLlave(toros, halcones, cancha, llaves.semifinal())))
+                .as("el local es el equipo A")
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.UNPROCESSABLE_CONTENT, "RF-080"));
+
+        PartidoDto partido = servicio.registrarPartido(jornada, deLlave(halcones, toros, cancha, llaves.semifinal()));
+
+        assertThat(partido.llaveId()).isEqualTo(llaves.semifinal());
+        assertThat(partido.motivoLocalia()).isNull();
+        assertThat(jdbc.sql("SELECT llave_id FROM siglim.partidos WHERE id = :id").param("id", partido.id())
+                .query(UUID.class).single()).isEqualTo(llaves.semifinal());
+        assertThat(jdbc.sql("""
+                        SELECT detalle->>'llaveId' FROM siglim.auditoria
+                         WHERE accion = 'REGISTRAR_PARTIDO' AND entidad_id = :id
+                        """).param("id", partido.id().toString()).query(String.class).single())
+                .isEqualTo(llaves.semifinal().toString());
+        assertThatThrownBy(() -> servicio.registrarPartido(jornada,
+                deLlave(halcones, toros, crearCancha(), llaves.semifinal())))
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.CONFLICT, "DUPLICADO"));
+
+        // Se salta al servicio a propósito: el índice ux_partidos_llave_activo es la última garantía.
+        UUID otraCancha = crearCancha();
+        Throwable error = catchThrowable(() -> new TransactionTemplate(transacciones)
+                .executeWithoutResult(estado -> repositorio.insertarPartido(jornada, halcones, toros, otraCancha,
+                        INICIO.plusDays(3), null, programador, false, llaves.semifinal())));
+        assertThat(error).as("el índice único debía rechazar el segundo partido de la llave").isNotNull();
+        assertThat(traductor.traducir(error, false).codigo()).isEqualTo("DUPLICADO");
+    }
+
+    @Test
+    @DisplayName("RF-080 · RF-040: el ajuste no cambia equipos de un partido de llave; tras cancelarlo se reprograma")
+    void ajusteYReprogramacionDeLlave() {
+        iniciarSesionComoProgramador();
+        UUID grupo = crearGrupo();
+        UUID halcones = crearEquipo(grupo, "Halcones");
+        UUID toros = crearEquipo(grupo, "Toros");
+        Llaves llaves = crearFaseConLlave(grupo, halcones, toros);
+        UUID jornada = servicio.crear(new CrearJornadaRequest(grupo, llaves.fase(), 1)).id();
+        UUID cancha = crearCancha();
+        PartidoDto partido = servicio.registrarPartido(jornada, deLlave(halcones, toros, cancha, llaves.semifinal()));
+
+        assertThatThrownBy(() -> servicio.actualizarPartido(partido.id(),
+                new ActualizarPartidoRequest(toros, halcones, null, null, MOTIVO)))
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.UNPROCESSABLE_CONTENT, "RF-080"));
+        PartidoDto ajustado = servicio.actualizarPartido(partido.id(),
+                new ActualizarPartidoRequest(null, null, crearCancha(), INICIO.plusHours(4), MOTIVO));
+        assertThat(ajustado.inicio()).isEqualTo(INICIO.plusHours(4));
+        assertThat(ajustado.llaveId()).isEqualTo(llaves.semifinal());
+
+        cancelar(partido.id());
+        PartidoDto otro = servicio.registrarPartido(jornada, deLlave(halcones, toros, cancha, llaves.semifinal()));
+
+        assertThat(otro.id()).isNotEqualTo(partido.id());
+        assertThat(jdbc.sql("""
+                        SELECT count(*) FILTER (WHERE estado <> 'CANCELADO') || '/' || count(*)
+                          FROM siglim.partidos WHERE llave_id = :llave
+                        """).param("llave", llaves.semifinal()).query(String.class).single())
+                .as("uno activo y el cancelado se conserva").isEqualTo("1/2");
+
+        cancelar(otro.id());
+        jdbc.sql("UPDATE siglim.llaves SET ganador_id = :ganador WHERE id = :id")
+                .param("ganador", halcones).param("id", llaves.semifinal()).update();
+        assertThatThrownBy(() -> servicio.registrarPartido(jornada, deLlave(halcones, toros, cancha, llaves.semifinal())))
+                .as("una llave con ganador ya no se programa")
+                .isInstanceOfSatisfying(ReglaNegocioException.class, error(HttpStatus.CONFLICT, "RF-080"));
+    }
+
     // ── Apoyo ───────────────────────────────────────────────────────────────────────────────────
 
     private UUID iniciarSesionComoProgramador() {
@@ -1122,6 +1216,45 @@ class ProgramacionIT extends BaseDatosPrueba {
                 .param("id", entidadId.toString())
                 .query(String.class)
                 .list();
+    }
+
+    private static CrearPartidoRequest deLlave(UUID local, UUID visitante, UUID cancha, UUID llave) {
+        return new CrearPartidoRequest(local, visitante, cancha, INICIO, null, null, llave);
+    }
+
+    /** Fase de liguilla del grupo con una semifinal (A contra B) que avanza a la final, todavía vacía. */
+    private Llaves crearFaseConLlave(UUID grupo, UUID equipoA, UUID equipoB) {
+        UUID fase = jdbc.sql("""
+                        INSERT INTO siglim.fases (grupo_id, parametros_id, estado)
+                        SELECT g.id, p.id, 'EN_JUEGO'
+                          FROM siglim.grupos g
+                          JOIN siglim.categorias_temporada ct ON ct.id = g.categoria_temporada_id
+                          JOIN siglim.parametros_temporada p ON p.temporada_id = ct.temporada_id
+                         WHERE g.id = :grupo
+                         LIMIT 1
+                        RETURNING id
+                        """).param("grupo", grupo).query(UUID.class).single();
+        UUID laFinal = jdbc.sql("INSERT INTO siglim.llaves (fase_id, ronda, orden) VALUES (:fase, 2, 1) RETURNING id")
+                .param("fase", fase).query(UUID.class).single();
+        UUID semifinal = jdbc.sql("""
+                        INSERT INTO siglim.llaves (fase_id, ronda, orden, equipo_a_id, equipo_b_id, siguiente_llave_id)
+                        VALUES (:fase, 1, 1, :a, :b, :final)
+                        RETURNING id
+                        """).param("fase", fase).param("a", equipoA).param("b", equipoB).param("final", laFinal)
+                .query(UUID.class).single();
+        return new Llaves(fase, semifinal, laFinal);
+    }
+
+    /** Cancela el partido como lo haría M-08, sin pasar por su servicio (el historial no importa aquí). */
+    private static void cancelar(UUID partido) {
+        psql("-c", """
+                SET session_replication_role = replica;
+                UPDATE siglim.partidos SET estado = 'CANCELADO' WHERE id = '%s';
+                SET session_replication_role = origin;
+                """.formatted(partido));
+    }
+
+    private record Llaves(UUID fase, UUID semifinal, UUID laFinal) {
     }
 
     private static Consumer<ReglaNegocioException> error(HttpStatus estado, String codigo) {

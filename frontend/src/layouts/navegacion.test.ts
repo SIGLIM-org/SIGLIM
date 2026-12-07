@@ -47,6 +47,27 @@ describe('subsecciones', () => {
     expect(seccionDeRuta('/app/programacion/arbitros')?.nombre).toBe('Programación')
   })
 
+  it('H-14.2 · DEC-209: Programación ofrece Designaciones después de Árbitros con sus tres permisos', () => {
+    const programacion = seccionesApp.find(({ nombre }) => nombre === 'Programación')
+    const nombres = programacion?.subsecciones?.map(({ nombre }) => nombre) ?? []
+
+    expect(programacion?.subsecciones).toContainEqual(
+      expect.objectContaining({
+        nombre: 'Designaciones',
+        ruta: '/app/programacion/designaciones',
+        permiso: [
+          'arbitraje.designacion:CONSULTAR',
+          'arbitraje.arbitro:CONSULTAR',
+          'partidos.partido:CONSULTAR',
+        ],
+        requiereTodos: true,
+        descripcion: 'Árbitros de cada partido de la jornada.',
+      }),
+    )
+    expect(nombres.indexOf('Designaciones')).toBe(nombres.indexOf('Árbitros') + 1)
+    expect(seccionDeRuta('/app/programacion/designaciones')?.nombre).toBe('Programación')
+  })
+
   it('H-06.2: Organización ofrece Clubes con su permiso y la ruta queda en la sección', () => {
     const organizacion = seccionesApp.find(({ nombre }) => nombre === 'Organización')
 
@@ -165,6 +186,63 @@ describe('subsecciones', () => {
     expect(administracion?.modulos).not.toContain('M-13')
     expect(seccionDeRuta('/app/tesoreria')?.nombre).toBe('Tesorería')
   })
+
+  it('H-17.3 · DEC-234: Partidos ofrece «Cédulas por validar» y /app/cedulas queda en la sección', () => {
+    const partidos = seccionesApp.find(({ nombre }) => nombre === 'Partidos')
+
+    expect(partidos?.subsecciones).toContainEqual(
+      expect.objectContaining({
+        nombre: 'Cédulas por validar',
+        ruta: '/app/cedulas',
+        permiso: ['partidos.cedula:APROBAR', 'partidos.cedula:APROBAR_VENCIDA'],
+      }),
+    )
+    expect(seccionDeRuta('/app/cedulas')?.nombre).toBe('Partidos')
+    expect(seccionDeRuta('/app/partidos/p1/validacion')?.nombre).toBe('Partidos')
+    expect(seccionDeRuta('/app/cedulasx')).toBeUndefined()
+  })
+
+  it('B-25.3 · DEC-303: Partidos ofrece «Liguilla» después de la tabla, con los dos permisos de F-29', () => {
+    const partidos = seccionesApp.find(({ nombre }) => nombre === 'Partidos')
+    const nombres = partidos?.subsecciones?.map(({ nombre }) => nombre) ?? []
+
+    expect(partidos?.subsecciones).toContainEqual(
+      expect.objectContaining({
+        nombre: 'Liguilla',
+        ruta: '/app/partidos/liguilla',
+        permiso: ['partidos.partido:CONSULTAR', 'temporadas.temporada:CONSULTAR'],
+        requiereTodos: true,
+      }),
+    )
+    expect(nombres.indexOf('Liguilla')).toBe(nombres.indexOf('Tabla de posiciones') + 1)
+    expect(seccionDeRuta('/app/partidos/liguilla')?.nombre).toBe('Partidos')
+  })
+
+  it('H-27.3: Disciplina ofrece «Expedientes» con CONSULTAR y sus pantallas quedan en la sección', () => {
+    const disciplina = seccionesApp.find(({ nombre }) => nombre === 'Disciplina')
+
+    expect(disciplina?.subsecciones).toContainEqual(
+      expect.objectContaining({
+        nombre: 'Expedientes',
+        ruta: '/app/disciplina/expedientes',
+        permiso: 'disciplina.expediente:CONSULTAR',
+      }),
+    )
+    expect(seccionDeRuta('/app/disciplina/expedientes/x1/resolucion')?.nombre).toBe('Disciplina')
+  })
+
+  it('B-20.2: «Castigados» es la primera subsección de Disciplina, con CONSULTAR', () => {
+    const disciplina = seccionesApp.find(({ nombre }) => nombre === 'Disciplina')
+
+    expect(disciplina?.subsecciones?.[0]).toEqual(
+      expect.objectContaining({
+        nombre: 'Castigados',
+        ruta: '/app/disciplina/castigados',
+        permiso: 'disciplina.expediente:CONSULTAR',
+      }),
+    )
+    expect(seccionDeRuta('/app/disciplina/castigados')?.nombre).toBe('Disciplina')
+  })
 })
 
 const permiso = (codigo: string, modulo: string, ambito: Ambito = 'LIGA') => ({
@@ -241,12 +319,55 @@ describe('seccionesPermitidas', () => {
       disciplina: 'M-09',
     }
     const secciones = seccionesPermitidas(
-      PERMISOS_CONSULTA_PROPIA.map((codigo) =>
-        permiso(codigo, modulos[codigo.split('.')[0]], 'PROPIO'),
+      PERMISOS_CONSULTA_PROPIA.filter((codigo) => !codigo.startsWith('arbitraje.')).map(
+        (codigo) => permiso(codigo, modulos[codigo.split('.')[0]], 'PROPIO'),
       ),
     )
 
     expect(secciones.map((seccion) => seccion.nombre)).toEqual(['Inicio', 'Mi información'])
+  })
+
+  it('H-14.2 · DEC-212: el Árbitro con sus permisos del seed ve Inicio, Mis designaciones y Partidos', () => {
+    const secciones = seccionesPermitidas([
+      permiso('arbitraje.designacion:CONSULTAR', 'M-05', 'PROPIO'),
+      permiso('arbitraje.disponibilidad:EDITAR', 'M-05', 'PROPIO'),
+      permiso('partidos.partido:CONSULTAR', 'M-08', 'PROPIO'),
+      permiso('partidos.cedula:CONSULTAR', 'M-08', 'PROPIO'),
+      permiso('partidos.cedula:APROBAR', 'M-08', 'PROPIO'),
+    ])
+
+    expect(secciones.map((seccion) => seccion.nombre)).toEqual([
+      'Inicio',
+      'Mis designaciones',
+      'Partidos',
+    ])
+  })
+
+  it('H-17.3 · DEC-234: el Árbitro con sus permisos PROPIO del seed sigue viendo Inicio, Mis designaciones y Partidos', () => {
+    const secciones = seccionesPermitidas([
+      permiso('arbitraje.designacion:CONSULTAR', 'M-05', 'PROPIO'),
+      permiso('arbitraje.disponibilidad:EDITAR', 'M-05', 'PROPIO'),
+      permiso('partidos.partido:CONSULTAR', 'M-08', 'PROPIO'),
+      permiso('partidos.cedula:CONSULTAR', 'M-08', 'PROPIO'),
+      permiso('partidos.cedula:APROBAR', 'M-08', 'PROPIO'),
+    ])
+
+    expect(secciones.map((seccion) => seccion.nombre)).toEqual(['Inicio', 'Mis designaciones', 'Partidos'])
+    expect(seccionDeRuta('/app/cedulas')?.modulos).toEqual(['M-08'])
+  })
+
+  it('H-14.2 · DEC-212: la Comisión de Arbitraje ve Programación y no Mis designaciones', () => {
+    const secciones = seccionesPermitidas([
+      permiso('arbitraje.designacion:CONSULTAR', 'M-05'),
+      permiso('arbitraje.designacion:EDITAR', 'M-05'),
+      permiso('arbitraje.arbitro:CONSULTAR', 'M-05'),
+    ])
+
+    expect(secciones.map((seccion) => seccion.nombre)).toEqual(['Inicio', 'Programación'])
+  })
+
+  it('H-14.2 · DEC-212: la ruta de Mis designaciones queda en su sección', () => {
+    expect(seccionDeRuta('/app/mis-designaciones')?.nombre).toBe('Mis designaciones')
   })
 
   it('H-24.2 · DEC-147: el administrador con registros.registro:CONSULTAR en LIGA no ve Mi información', () => {

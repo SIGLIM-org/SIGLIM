@@ -1,8 +1,13 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { CargandoPagina } from '@/app/CargandoPagina'
 import { PortalAvisoPrivacidad } from '@/features/portal/PortalAvisoPrivacidad'
+import { PortalCalendario } from '@/features/portal/PortalCalendario'
+import { PortalComunicado } from '@/features/portal/PortalComunicado'
+import { PortalComunicados } from '@/features/portal/PortalComunicados'
+import { PortalEquipos } from '@/features/portal/PortalEquipos'
 import { PortalProgramacion } from '@/features/portal/PortalProgramacion'
 import { PortalResultados } from '@/features/portal/PortalResultados'
+import { PortalSanciones } from '@/features/portal/PortalSanciones'
 import { PortalTabla } from '@/features/portal/PortalTabla'
 import { PublicLayout } from '@/layouts/PublicLayout'
 import { seccionesApp } from '@/layouts/navegacion'
@@ -16,13 +21,14 @@ import { PaginaNoEncontrada } from '@/pages/PaginaNoEncontrada'
 
 /**
  * Marcador de cada módulo de `/app` en un fragmento aparte. Las secciones con pantalla propia
- * (Inicio, Mi información y Tesorería) se registran más abajo; el resto sigue usando `EnConstruccion` hasta que su
+ * (Inicio, Mi información, Mis designaciones y Tesorería) se registran más abajo; el resto sigue usando `EnConstruccion` hasta que su
  * historia lo sustituya.
  */
 const RUTAS_CON_PANTALLA_PROPIA = new Set([
   '/app',
   '/app/tesoreria',
   '/app/mi-informacion',
+  '/app/mis-designaciones',
   '/app/programacion/arbitros',
 ])
 
@@ -53,6 +59,11 @@ export const rutas: RouteObject[] = [
       { path: '/', element: <PortalProgramacion /> },
       { path: '/resultados', element: <PortalResultados /> },
       { path: '/tabla', element: <PortalTabla /> },
+      { path: '/calendario', element: <PortalCalendario /> },
+      { path: '/comunicados', element: <PortalComunicados /> },
+      { path: '/comunicados/:id', element: <PortalComunicado /> },
+      { path: '/sanciones', element: <PortalSanciones /> },
+      { path: '/equipos', element: <PortalEquipos /> },
       { path: '/aviso-de-privacidad', element: <PortalAvisoPrivacidad /> },
       { path: '*', element: <PaginaNoEncontrada /> },
     ],
@@ -132,6 +143,29 @@ export const rutas: RouteObject[] = [
                   )
 
                   return { Component: PantallaMiInformacion }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                path: '/app/mis-designaciones',
+                lazy: async () => {
+                  const { PantallaMisDesignaciones } = await import(
+                    '@/features/arbitraje/mis-designaciones/PantallaMisDesignaciones'
+                  )
+
+                  return { Component: PantallaMisDesignaciones }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                // F-09 (H-25.2): M-14 no tiene sección en el menú; se entra desde la campana.
+                path: '/app/notificaciones',
+                lazy: async () => {
+                  const { PantallaNotificaciones } = await import(
+                    '@/features/notificaciones/PantallaNotificaciones'
+                  )
+
+                  return { Component: PantallaNotificaciones }
                 },
                 HydrateFallback: CargandoPagina,
               },
@@ -247,6 +281,17 @@ export const rutas: RouteObject[] = [
                 HydrateFallback: CargandoPagina,
               },
               {
+                path: '/app/programacion/designaciones',
+                lazy: async () => {
+                  const { PantallaDesignaciones } = await import(
+                    '@/features/arbitraje/designaciones/PantallaDesignaciones'
+                  )
+
+                  return { Component: PantallaDesignaciones }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
                 path: '/app/programacion/jornadas',
                 lazy: async () => {
                   const { PantallaProgramacion } = await import(
@@ -265,6 +310,128 @@ export const rutas: RouteObject[] = [
                   )
 
                   return { Component: PantallaRevisionJornada }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                path: '/app/programacion/jornadas/fechas/:fechaId/revision',
+                lazy: async () => {
+                  const { PantallaRevisionFecha } = await import(
+                    '@/features/programacion/PantallaRevisionFecha'
+                  )
+
+                  return { Component: PantallaRevisionFecha }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                path: '/app/partidos/:partidoId',
+                lazy: async () => {
+                  const { PantallaDetallePartido } = await import(
+                    '@/features/partidos/PantallaDetallePartido'
+                  )
+
+                  return { Component: PantallaDetallePartido }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                path: '/app/partidos/:partidoId/cedula',
+                lazy: async () => {
+                  const { PantallaCapturaCedula } = await import(
+                    '@/features/partidos/cedula/PantallaCapturaCedula'
+                  )
+
+                  return { Component: PantallaCapturaCedula }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                path: '/app/partidos/:partidoId/validacion',
+                lazy: async () => {
+                  const { PantallaValidacionCedula } = await import(
+                    '@/features/partidos/cedula/PantallaValidacionCedula'
+                  )
+
+                  return { Component: PantallaValidacionCedula }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                path: '/app/partidos/tabla',
+                lazy: async () => {
+                  const { PantallaTablaPosiciones } = await import(
+                    '@/features/partidos/tabla/PantallaTablaPosiciones'
+                  )
+
+                  return { Component: PantallaTablaPosiciones }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                path: '/app/partidos/liguilla',
+                lazy: async () => {
+                  const { PantallaLiguilla } = await import(
+                    '@/features/competencias/liguilla/PantallaLiguilla'
+                  )
+
+                  return { Component: PantallaLiguilla }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                path: '/app/cedulas',
+                lazy: async () => {
+                  const { PantallaBandejaCedulas } = await import(
+                    '@/features/partidos/cedula/PantallaBandejaCedulas'
+                  )
+
+                  return { Component: PantallaBandejaCedulas }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                // B-20.2 (UI-016): lista de castigados y publicación de sanciones.
+                path: '/app/disciplina/castigados',
+                lazy: async () => {
+                  const { PantallaCastigados } = await import(
+                    '@/features/disciplina/castigados/PantallaCastigados'
+                  )
+
+                  return { Component: PantallaCastigados }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                path: '/app/disciplina/expedientes',
+                lazy: async () => {
+                  const { PantallaExpedientes } = await import(
+                    '@/features/disciplina/expedientes/PantallaExpedientes'
+                  )
+
+                  return { Component: PantallaExpedientes }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                path: '/app/disciplina/expedientes/:expedienteId',
+                lazy: async () => {
+                  const { PantallaDetalleExpediente } = await import(
+                    '@/features/disciplina/expedientes/PantallaDetalleExpediente'
+                  )
+
+                  return { Component: PantallaDetalleExpediente }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                path: '/app/disciplina/expedientes/:expedienteId/resolucion',
+                lazy: async () => {
+                  const { PantallaResolverExpediente } = await import(
+                    '@/features/disciplina/expedientes/PantallaResolverExpediente'
+                  )
+
+                  return { Component: PantallaResolverExpediente }
                 },
                 HydrateFallback: CargandoPagina,
               },
@@ -331,6 +498,15 @@ export const rutas: RouteObject[] = [
                   )
 
                   return { Component: PantallaComunicados }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
+                path: '/app/administracion/reportes',
+                lazy: async () => {
+                  const { PantallaReportes } = await import('@/features/reportes/PantallaReportes')
+
+                  return { Component: PantallaReportes }
                 },
                 HydrateFallback: CargandoPagina,
               },

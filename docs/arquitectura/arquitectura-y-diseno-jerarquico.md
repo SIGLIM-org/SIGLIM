@@ -214,6 +214,12 @@ flowchart TB
 La Tabla 1 vincula cada submódulo con sus requisitos funcionales y su entrega. Cubre los 139 RF
 de entrega N o B del ERS; los seis RF de programación automática (F) no se asignan.
 
+> [!NOTE]
+> DEC-173 (24-nov-2026) reabre la programación automática: RF-034, RF-035, RF-037, RF-041 y RF-042
+> pasan a M-07 como un generador de calendario y un asignador de cancha, horario y árbitro que
+> reutilizan la validación de M-07.2 ([ADR-0015](adr/0015-algoritmo-programacion-automatica.md),
+> [diseño](../planning/programacion-automatica.md)). La tabla se actualiza con la Rev. 0.5 del ERS.
+
 *Tabla 1. Submódulos, requisitos funcionales y entrega.*
 
 | Submódulo | Descripción | RF | Entrega | Proceso |
@@ -502,6 +508,7 @@ flowchart BT
     ARB -. "implementa ConsultaDesignaciones" .-> PRO
     PAR -. "implementa<br/>ConsultaPartidosPropios" .-> REG
     DIS -. "implementa<br/>ConsultaSancionesPropias" .-> REG
+    DIS -. "implementa<br/>ConsultaResoluciones" .-> PAR
 ```
 
 *Figura 12. Niveles de dependencia entre módulos (se muestran las relaciones principales).*
@@ -513,6 +520,7 @@ flowchart BT
 | Sanción de multa → cobro (RF-133) | `disciplina` llama a `TesoreriaService` | Misma transacción |
 | Cobro vencido → baja por falta de pago (RF-130, RF-141) | Evento `CobroVencido`, oyente en `disciplina` | Misma transacción |
 | Resolución con efecto retroactivo → resultados (RF-052, RF-131) | `disciplina` llama a `PartidosService` | Misma transacción |
+| Corrección del resultado por resolución → validar la resolución (RF-052, VAL-010, H-28.1) | Interfaz `ConsultaResoluciones` de `partidos`, implementada por `disciplina` (DEC-290); `ResultadosService` es público para que `disciplina` lo llame | Solo lectura |
 | Sanción vigente → conflicto de programación o alineación (RF-020, RF-039) | Interfaces de `programacion` y `partidos` implementadas por `disciplina` | Solo lectura |
 | Consulta propia → partidos y sanciones del jugador (RF-144, H-24.1) | Interfaces `ConsultaPartidosPropios` y `ConsultaSancionesPropias` de `registros`, implementadas por `partidos` y `disciplina` (DEC-143) | Solo lectura |
 | Cualquier evento → avisos y correo (RF-142, RF-143) | Oyentes de `notificaciones`; correo por bandeja de salida | Aviso en la misma transacción; correo después |
@@ -749,7 +757,7 @@ CI/CD y contenedores están fuera del alcance (ERS §2.6); el despliegue de demo
 | Autorización | Permiso y ámbito en servicios; RLS como defensa | DD-009, DP-008, RN-053, RN-054. | 0007 |
 | Documentos | AWS S3 privado por el backend; URL en Supabase; lectura con URL prefirmada | RNF-018, DEC-10, DEC-45. | 0013 |
 | Procesos por tiempo | `@Scheduled` idempotente por estado | DP-007; RF-124, RF-127, RF-141. | 0009 |
-| Avisos y correo | Avisos en la base; correo SMTP con bandeja de salida; proveedor pendiente | RF-142, RF-143, PEN-034, DEC-46. | 0010 |
+| Avisos y correo | Avisos en la base; correo SMTP con bandeja de salida; Amazon SES en *sandbox* para los avisos y Brevo para Supabase Auth | RF-142, RF-143, PEN-034, DEC-46, DEC-68, DEC-267. | 0010 |
 | Varias ligas | Una liga con `liga_id` en entidades raíz | DD-011, DEC-07. | 0011 |
 | Pagos | Pasarela simulada detrás de una interfaz | DEC-37. | 0012 |
 | Integraciones fuera | Sin WhatsApp/SMS, mapas, API pública ni proveedores externos de identidad | ERS §2.6. | — |

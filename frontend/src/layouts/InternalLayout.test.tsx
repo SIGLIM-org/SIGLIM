@@ -77,8 +77,13 @@ const yoPresidente: Yo = {
   ],
 }
 
-async function montar(yo: Yo = yoPresidente) {
-  obtenerYo.mockResolvedValue(yo)
+/** La campana (H-25.2) consulta sus avisos con el mismo `api.get` que `GET /yo`. */
+const sinAvisos = { contenido: [], pagina: 0, tamano: 5, totalElementos: 0, totalPaginas: 0 }
+
+async function montar(yo: Yo = yoPresidente, ruta = '/app') {
+  obtenerYo.mockImplementation((ruta: string) =>
+    Promise.resolve(ruta.startsWith('notificaciones') ? sinAvisos : yo),
+  )
 
   const clienteConsultas = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -95,6 +100,7 @@ async function montar(yo: Yo = yoPresidente) {
         ),
         children: [
           { path: '/app', element: <p>Panel de inicio</p> },
+          { path: '/app/cedulas', element: <p>Cédulas por validar</p> },
           {
             path: '/app/organizacion',
             lazy: () =>
@@ -106,7 +112,7 @@ async function montar(yo: Yo = yoPresidente) {
         ],
       },
     ],
-    { initialEntries: ['/app'] },
+    { initialEntries: [ruta] },
   )
 
   render(
@@ -210,6 +216,25 @@ describe('InternalLayout', () => {
     expect(cerrarSesion).toHaveBeenCalledTimes(1)
   })
 
+  it('H-17.3 · DEC-234: en /app/cedulas resalta «Partidos», que es su sección', async () => {
+    await montar(yoPresidente, '/app/cedulas')
+
+    const menu = screen.getByRole('navigation', { name: 'Menú Ejecutivo' })
+
+    expect(within(menu).getByRole('link', { name: 'Partidos' })).toHaveAttribute('aria-current', 'page')
+    expect(within(menu).getByRole('link', { name: 'Partidos' })).toHaveClass('bg-primary')
+    expect(within(menu).getByRole('link', { name: 'Inicio' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('H-17.3: Inicio solo está activo en /app y no en las demás rutas', async () => {
+    await montar()
+
+    const menu = screen.getByRole('navigation', { name: 'Menú Ejecutivo' })
+
+    expect(within(menu).getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page')
+    expect(within(menu).getByRole('link', { name: 'Partidos' })).not.toHaveAttribute('aria-current')
+  })
+
   it('colapsa y expande la barra lateral', async () => {
     const usuario = userEvent.setup()
     await montar()
@@ -304,5 +329,24 @@ describe('InternalLayout', () => {
     resolverOrganizacion?.()
 
     expect(await screen.findByText('Organización')).toBeInTheDocument()
+  })
+  it('H-25.2: muestra la campana de avisos con notificaciones.aviso:CONSULTAR', async () => {
+    await montar(yoCapturista)
+
+    expect(
+      await screen.findByRole('button', { name: 'Avisos, ninguno sin leer' }),
+    ).toBeInTheDocument()
+  })
+
+  it('H-25.2: sin el permiso de avisos no muestra la campana', async () => {
+    await montar({
+      ...yoCapturista,
+      permisos: yoCapturista.permisos.filter(
+        ({ codigo }) => codigo !== 'notificaciones.aviso:CONSULTAR',
+      ),
+    })
+
+    expect(screen.queryByRole('button', { name: /^Avisos/ })).not.toBeInTheDocument()
+    expect(obtenerYo).not.toHaveBeenCalledWith(expect.stringMatching(/^notificaciones/))
   })
 })

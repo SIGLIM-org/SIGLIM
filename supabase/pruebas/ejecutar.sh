@@ -24,4 +24,8 @@ psql -q -d $BD -v ON_ERROR_STOP=1 -f prueba_tabla.sql
 psql -q -d $BD -v ON_ERROR_STOP=1 -f prueba_funciones.sql 2>&1 | sed 's/^psql:[^ ]* //'
 psql -q -d $BD -v ON_ERROR_STOP=1 -f prueba_documentos.sql 2>&1 | sed 's/^psql:[^ ]* //'
 psql -q -d $BD -v ON_ERROR_STOP=1 -f prueba_validacion_registro.sql 2>&1 | sed 's/^psql:[^ ]* //'
+psql -q -d $BD -v ON_ERROR_STOP=1 -f prueba_programacion_automatica.sql 2>&1 | sed 's/^psql:[^ ]* //'
+psql -q -d $BD -v ON_ERROR_STOP=1 -f prueba_portal.sql 2>&1 | sed 's/^psql:[^ ]* //'
+# Semilla de demostración (../seed.sql) en su propia base: necesita una liga sin temporada activa.
+./probar_semilla.sh
 echo "Pruebas del esquema completadas sin errores."

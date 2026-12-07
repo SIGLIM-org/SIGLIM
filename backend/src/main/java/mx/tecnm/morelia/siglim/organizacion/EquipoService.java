@@ -22,6 +22,7 @@ import mx.tecnm.morelia.siglim.seguridad.Autorizacion.AlcanceAutorizacion;
 import mx.tecnm.morelia.siglim.seguridad.ObjetivoAutorizacion;
 import mx.tecnm.morelia.siglim.temporadas.EstadoTemporada;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -49,7 +50,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       cambio de nombre (B-04).</li>
  * </ul>
  *
- * <p>Refs: H-06.1, RF-003, RF-009, RN-005, RN-007, RN-021, RN-041, VAL-024, ADR-0007
+ * <p>Refs: H-06.1, B-22.1, RF-003, RF-130, RF-009, RN-005, RN-007, RN-021, RN-041, VAL-024, ADR-0007
  */
 @Service
 public class EquipoService {
@@ -203,6 +204,38 @@ public class EquipoService {
         detalle.put("bajaEn", bajaEn.toString());
         auditar("DAR_BAJA_EQUIPO", id, motivo, detalle);
         return buscar(id);
+    }
+
+    /**
+     * Baja del equipo que ordena una resolución disciplinaria con sanción de baja (B-22.1, RF-130, DEC-31,
+     * DEC-302). La llama la resolución del expediente (M-09) dentro de su transacción, que ya exigió
+     * {@code disciplina.expediente:RESOLVER}; por eso no revisa el permiso de clubes. Un equipo que ya está de baja
+     * no cambia. Con la temporada cerrada responde {@code 409 RF-003} y la resolución se revierte. Audita
+     * {@code DAR_BAJA_EQUIPO} con el folio y la resolución.
+     *
+     * @return {@code true} si el equipo pasó a {@code BAJA}; {@code false} si ya lo estaba
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean darDeBajaPorResolucion(UUID id, UUID resolucionId, String folio) {
+        EquipoDto actual = buscarConCandado(id);
+        if (actual.estado() == EstadoEquipo.BAJA) {
+            return false;
+        }
+        exigirTemporadaAbierta(actual.temporada().nombre(), actual.temporada().estado());
+        String motivo = "Baja por la resolución del expediente " + folio;
+        motivoOperacion.fijar(motivo);
+        LocalDate bajaEn = LocalDate.now(reloj.withZone(ZONA_DE_NEGOCIO));
+        equipos.darDeBaja(id, motivo, bajaEn);
+
+        Map<String, Object> detalle = new LinkedHashMap<>();
+        detalle.put("estadoAnterior", EstadoEquipo.ACTIVO.name());
+        detalle.put("estado", EstadoEquipo.BAJA.name());
+        detalle.put("bajaEn", bajaEn.toString());
+        detalle.put("origen", "RESOLUCION");
+        detalle.put("resolucionId", resolucionId.toString());
+        detalle.put("folio", folio);
+        auditar("DAR_BAJA_EQUIPO", id, motivo, detalle);
+        return true;
     }
 
     // ── Reglas ─────────────────────────────────────────────────────────────────────────────────

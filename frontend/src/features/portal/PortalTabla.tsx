@@ -1,139 +1,190 @@
-import { Link } from 'react-router'
-import {
-  ArrowRight,
-  CalendarDays,
-  ClipboardCheck,
-  Goal,
-  ShieldCheck,
-  Trophy,
-} from 'lucide-react'
+import { useState } from 'react'
+import { Trophy, Users } from 'lucide-react'
+import { ErrorConsulta } from '@/components/ui/ErrorConsulta'
+import { EstadoCarga } from '@/components/ui/EstadoCarga'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
-import { Insignia } from '@/components/ui/Insignia'
 import { InsigniaNoOficial } from '@/components/ui/InsigniaNoOficial'
-import { clasesBoton } from '@/components/ui/estilosBoton'
+import { Pestanas } from '@/components/ui/Pestanas'
 import { AvisoPublicacion } from '@/features/portal/AvisoPublicacion'
 import { EncabezadoPortal } from '@/features/portal/EncabezadoPortal'
+import { EstadisticasJugadores } from '@/features/portal/EstadisticasJugadores'
+import { EnlaceGrupo } from '@/features/portal/EnlaceGrupo'
+import { SelectorGrupo } from '@/features/portal/SelectorGrupo'
+import { SinTemporada } from '@/features/portal/SinTemporada'
+import { TablaPosiciones } from '@/features/portal/TablaPosiciones'
+import { useTablaPublica, useTemporadaPublica } from '@/features/portal/api'
+import { etiquetaCategoriaGrupo, nombreTemporada } from '@/features/portal/formato'
+import { useGrupoPublico } from '@/features/portal/useGrupoPublico'
+import { esNoEncontrado } from '@/lib/api/errores'
+
+type Vista = 'equipos' | 'jugadores'
+
+/** Las dos vistas de la pantalla de estadísticas B-01: la tabla del grupo y el goleo de sus jugadores. */
+const VISTAS = [
+  { valor: 'equipos', etiqueta: 'Equipos', icono: Trophy },
+  { valor: 'jugadores', etiqueta: 'Jugadores', icono: Users },
+] as const
 
 /**
- * Tabla de posiciones del portal (ruta `/tabla`, F-04).
+ * Tabla de posiciones del portal (ruta `/tabla`, F-04). Se elige categoría y grupo de la temporada
+ * publicada; por omisión, la primera categoría por orden y su primer grupo, con `?grupo=<id>` en la
+ * URL (DEC-252, DEC-256). Un grupo que ya no es público (404 o enlace viejo) vuelve al primero de la
+ * categoría con un aviso (`useGrupoPublico`). Con parámetros de demostración la tabla se rotula
+ * «No oficial» (DEC-72). Es un indicador calculado a partir de los resultados oficiales (RN-022).
+ * La pestaña «Jugadores» muestra el goleo y la disciplina del mismo grupo (B-17.2, DEC-273).
  *
- * Reserva la sección `#tabla`, que H-19.2 sustituirá por la respuesta de
- * `GET /api/v1/publico/grupos/{id}/tabla`. La tabla es un indicador calculado
- * (RN-022) y se marca como no oficial mientras use parámetros [DEMO].
+ * Refs: H-19.2, B-26.2, F-04, UI-012, UI-020, RF-084, RF-089, RN-022, DEC-72, DEC-252, DEC-256,
+ * DEC-257, DEC-281, B-17.2, RF-145, DEC-273
  */
 export function PortalTabla() {
+  const temporada = useTemporadaPublica()
+  const sinTemporada = temporada.isError && esNoEncontrado(temporada.error)
+  const {
+    categorias,
+    categoria,
+    grupoId,
+    consulta: tabla,
+    cargando,
+    avisoGrupo,
+    alCambiarCategoria,
+    alCambiarGrupo,
+  } = useGrupoPublico(temporada.data, useTablaPublica)
+  /* La tabla se sigue pidiendo en «Jugadores»: su 404 es lo que descarta un grupo que dejó de ser público. */
+  const [vista, setVista] = useState<Vista>('equipos')
+
+  let contenido
+  if (temporada.isPending) {
+    contenido = <EstadoCarga etiqueta="Cargando la tabla de posiciones…" columnas={5} />
+  } else if (sinTemporada) {
+    contenido = <SinTemporada />
+  } else if (temporada.isError) {
+    contenido = (
+      <ErrorConsulta error={temporada.error} onReintentar={() => void temporada.refetch()} />
+    )
+  } else if (!categoria) {
+    contenido = (
+      <EstadoVacio
+        titulo="La temporada aún no tiene categorías publicadas"
+        descripcion="Las tablas aparecen cuando la Liga registra categorías y grupos en la temporada."
+        icono={Trophy}
+      />
+    )
+  } else if (!grupoId) {
+    contenido = (
+      <EstadoVacio
+        titulo="Esta categoría aún no tiene grupos"
+        descripcion="Elige otra categoría para consultar su tabla de posiciones."
+        icono={Trophy}
+      />
+    )
+  }
+
+  let contenidoTabla
+  if (cargando || !grupoId) {
+    contenidoTabla = <EstadoCarga etiqueta="Cargando la tabla de posiciones…" columnas={5} />
+  } else if (tabla.isError || !tabla.data) {
+    contenidoTabla = (
+      <ErrorConsulta error={tabla.error} onReintentar={() => void tabla.refetch()} />
+    )
+  } else {
+    contenidoTabla = (
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="titulo-tabla" className="text-headline-lg text-balance text-text-main">
+            {etiquetaCategoriaGrupo(tabla.data.categoria, tabla.data.grupo)}
+          </h2>
+          {tabla.data.parametrosDemo && (
+            <p className="flex flex-wrap items-center gap-2 text-body-md text-text-muted">
+              <InsigniaNoOficial />
+              Valores de demostración hasta que la Liga confirme su reglamento.
+            </p>
+          )}
+        </div>
+        <p className="-mt-2">
+          <EnlaceGrupo ruta="/calendario" grupoId={grupoId}>
+            Ver calendario
+          </EnlaceGrupo>
+        </p>
+
+        {tabla.data.filas.length === 0 ? (
+          <EstadoVacio
+            titulo="Este grupo aún no tiene resultados oficiales"
+            descripcion="La tabla se calcula a partir de los resultados con cédula arbitral aprobada."
+            icono={Trophy}
+          />
+        ) : (
+          <TablaPosiciones tabla={tabla.data} />
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <EncabezadoPortal
         seccion="Tabla de posiciones"
         titulo="Tabla de posiciones"
-        descripcion="Consulta las posiciones por categoría y grupo, calculadas a partir de los resultados oficiales. La tabla no se captura a mano."
-        acciones={
-          <>
-            <Link to="/resultados" className={clasesBoton('primario')}>
-              <Goal aria-hidden="true" className="size-4" />
-              Ver resultados
-            </Link>
-            <Link to="/" className={clasesBoton('secundario')}>
-              <CalendarDays aria-hidden="true" className="size-4" />
-              Ver programación
-            </Link>
-          </>
-        }
+        temporada={temporada.data ? nombreTemporada(temporada.data.nombre) : undefined}
+        descripcion="Posiciones por categoría y grupo y goleo de sus jugadores, calculados a partir de los resultados oficiales."
       />
+
+      {temporada.isSuccess && categorias.length > 0 && (
+        <SelectorGrupo
+          categorias={categorias}
+          categoria={categoria}
+          grupoId={grupoId}
+          avisoGrupo={avisoGrupo}
+          onCategoria={alCambiarCategoria}
+          onGrupo={alCambiarGrupo}
+        />
+      )}
 
       <section
         id="tabla"
-        aria-labelledby="titulo-tabla"
+        aria-label={contenido ? 'Tabla publicada' : 'Estadísticas publicadas'}
         className="mt-8 scroll-mt-20"
       >
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-label-sm uppercase text-primary">Posiciones</p>
-            <h2 id="titulo-tabla" className="text-headline-lg text-text-main">
-              Tabla publicada
-            </h2>
-            <p className="mt-1 max-w-2xl text-body-md text-text-muted">
-              Aquí aparecerá la tabla de cada grupo con los puntos y criterios de
-              desempate configurados para la temporada.
-            </p>
-          </div>
-          <Insignia variante="neutra" icono={Trophy}>
-            Sin posiciones publicadas
-          </Insignia>
-        </div>
+        {contenido}
 
-        <EstadoVacio
-          titulo="Aún no hay tabla de posiciones"
-          descripcion="La tabla se calcula cuando el grupo tiene resultados oficiales. No se captura a mano: se deriva de los resultados publicados."
-          icono={Trophy}
-          accion={
-            <Link to="/resultados" className={clasesBoton('secundario')}>
-              Consultar resultados
-              <ArrowRight aria-hidden="true" className="size-4" />
-            </Link>
-          }
-        />
+        {!contenido && grupoId && (
+          <>
+            <Pestanas
+              etiqueta="Vista de las estadísticas"
+              pestanas={VISTAS}
+              activa={vista}
+              onCambiar={(valor) => setVista(valor as Vista)}
+            />
+
+            <div
+              role="tabpanel"
+              id="panel-equipos"
+              aria-labelledby="pestana-equipos"
+              className={vista === 'equipos' ? 'mt-6 flex flex-col gap-4' : 'hidden'}
+            >
+              {contenidoTabla}
+            </div>
+
+            <div
+              role="tabpanel"
+              id="panel-jugadores"
+              aria-labelledby="pestana-jugadores"
+              className={vista === 'jugadores' ? 'mt-6 flex flex-col gap-4' : 'hidden'}
+            >
+              <EstadisticasJugadores
+                key={grupoId}
+                grupoId={grupoId}
+                activa={vista === 'jugadores'}
+              />
+            </div>
+          </>
+        )}
       </section>
 
       <AvisoPublicacion>
-        <span className="font-medium">La tabla es un indicador calculado.</span>{' '}
-        El resultado del partido es el dato oficial; las posiciones se derivan de
-        los resultados publicados.
+        <span className="font-medium">La tabla y las estadísticas son indicadores calculados.</span>{' '}
+        El resultado del partido es el dato oficial; las posiciones y las cifras de los jugadores
+        se derivan de los resultados publicados.
       </AvisoPublicacion>
-
-      <section aria-labelledby="titulo-contenido-tabla" className="mt-8">
-        <h2
-          id="titulo-contenido-tabla"
-          className="text-headline-lg text-text-main"
-        >
-          Qué incluye la tabla
-        </h2>
-        <p className="mt-1 max-w-3xl text-body-md text-text-muted">
-          La consulta muestra el rendimiento de cada equipo y distingue los
-          parámetros que la Liga aún no ha aprobado.
-        </p>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <article className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-5">
-            <span className="grid size-10 place-items-center rounded-md bg-primary/10 text-primary">
-              <ClipboardCheck aria-hidden="true" className="size-5" />
-            </span>
-            <h3 className="text-headline-sm text-text-main">Columnas de juego</h3>
-            <p className="text-body-md text-text-muted">
-              Partidos jugados, ganados, empatados y perdidos; goles a favor y en
-              contra, diferencia y puntos.
-            </p>
-          </article>
-
-          <article className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-5">
-            <span className="grid size-10 place-items-center rounded-md bg-primary/10 text-primary">
-              <ShieldCheck aria-hidden="true" className="size-5" />
-            </span>
-            <h3 className="text-headline-sm text-text-main">
-              Criterios de desempate
-            </h3>
-            <p className="text-body-md text-text-muted">
-              El orden sigue los criterios configurados para la temporada, nunca
-              el nombre del equipo.
-            </p>
-          </article>
-
-          <article className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-5">
-            <span className="grid size-10 place-items-center rounded-md bg-primary/10 text-primary">
-              <Trophy aria-hidden="true" className="size-5" />
-            </span>
-            <h3 className="text-headline-sm text-text-main">
-              Parámetros no oficiales
-            </h3>
-            <p className="text-body-md text-text-muted">
-              Si los puntos o desempates son valores de demostración, la tabla se
-              identifica como no oficial.
-            </p>
-            <InsigniaNoOficial />
-          </article>
-        </div>
-      </section>
     </div>
   )
 }

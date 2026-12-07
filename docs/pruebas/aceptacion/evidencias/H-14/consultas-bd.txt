@@ -1,0 +1,39 @@
+Prueba de aceptación H-14.3 · comprobaciones en la base de datos
+Consultas psql sobre la base local efímera de la corrida del 28-nov-2026 (develop en 341ac5a), después de los pasos de
+respuestas-api.txt. No se consultó el proyecto compartido de Supabase.
+
+### Árbitros del catálogo (solo VALIDADO se designa)
+     arbitro     |     club      |  estado   
+-----------------+---------------+-----------
+ Luis Soto       | Club Halcones | VALIDADO
+ Marta López     | Club Águilas  | VALIDADO
+ Pedro Propuesto | Club Águilas  | PROPUESTO
+ Raúl Mora       | Club Águilas  | VALIDADO
+(4 rows)
+
+### Designaciones después de la corrida (nada se borra: la retirada queda con vigente = false y su motivo)
+      partido      |   arbitro   | funcion | vigente | automatica |   designado_por    |             motivo_cambio             
+-------------------+-------------+---------+---------+------------+--------------------+---------------------------------------
+ Pumas vs Lobos    | Raúl Mora   | CENTRAL | f       | f          | Comisión de prueba | El árbitro avisó que no podrá asistir
+ Halcones vs Toros | Marta López | CENTRAL | t       | f          | Comisión de prueba | 
+ Pumas vs Lobos    | Raúl Mora   | CENTRAL | t       | f          | Comisión de prueba | 
+(3 rows)
+
+### CA-1 y CA-2: ningún intento rechazado dejó designación (Luis Soto y Pedro Propuesto: 0; Raúl en Halcones vs Toros: 0)
+     arbitro     | designaciones_en_halcones_vs_toros 
+-----------------+------------------------------------
+ Luis Soto       |                                  0
+ Marta López     |                                  1
+ Pedro Propuesto |                                  0
+ Raúl Mora       |                                  0
+(4 rows)
+
+### Auditoría de M-05 (RF-093): sin nombres ni CURP en el detalle
+       accion        |      usuario       |    entidad    |                motivo                 |                                                                                       detalle                                                                                       
+---------------------+--------------------+---------------+---------------------------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ DESIGNAR_ARBITRO    | Comisión de prueba | designaciones |                                       | {"funcion": "CENTRAL", "arbitroId": "d1480003-0000-4000-8000-000000000001", "partidoId": "d14b0002-0000-4000-8000-000000000001"}
+ DESIGNAR_ARBITRO    | Comisión de prueba | designaciones |                                       | {"funcion": "CENTRAL", "arbitroId": "d1480001-0000-4000-8000-000000000001", "partidoId": "d14b0001-0000-4000-8000-000000000001"}
+ RETIRAR_DESIGNACION | Comisión de prueba | designaciones | El árbitro avisó que no podrá asistir | {"motivo": "El árbitro avisó que no podrá asistir", "funcion": "CENTRAL", "arbitroId": "d1480003-0000-4000-8000-000000000001", "partidoId": "d14b0002-0000-4000-8000-000000000001"}
+ DESIGNAR_ARBITRO    | Comisión de prueba | designaciones |                                       | {"funcion": "CENTRAL", "arbitroId": "d1480003-0000-4000-8000-000000000001", "partidoId": "d14b0002-0000-4000-8000-000000000001"}
+(4 rows)
+

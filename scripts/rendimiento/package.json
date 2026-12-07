@@ -1,0 +1,8 @@
+{
+  "name": "siglim-rendimiento",
+  "private": true,
+  "type": "module",
+  "description": "Medición de carga del portal público (T-05.3, RNF-002)",
+  "scripts": { "portal": "node portal-carga.mjs" },
+  "devDependencies": { "autocannon": "^8.0.0" }
+}

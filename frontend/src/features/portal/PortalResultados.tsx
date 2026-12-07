@@ -1,83 +1,135 @@
-import { Link } from 'react-router'
-import {
-  ArrowRight,
-  CalendarDays,
-  ClipboardCheck,
-  EyeOff,
-  Goal,
-  ShieldCheck,
-  Trophy,
-} from 'lucide-react'
+import { ClipboardCheck, EyeOff, Goal, RotateCcw, ShieldCheck } from 'lucide-react'
+import { Button } from '@/components/ui/Button'
+import { ErrorConsulta } from '@/components/ui/ErrorConsulta'
+import { EstadoCarga } from '@/components/ui/EstadoCarga'
 import { EstadoVacio } from '@/components/ui/EstadoVacio'
-import { Insignia } from '@/components/ui/Insignia'
-import { clasesBoton } from '@/components/ui/estilosBoton'
+import { sumarDias } from '@/features/canchas/fechas'
 import { AvisoPublicacion } from '@/features/portal/AvisoPublicacion'
 import { EncabezadoPortal } from '@/features/portal/EncabezadoPortal'
+import { FiltrosPortal } from '@/features/portal/FiltrosPortal'
+import { ListaResultados } from '@/features/portal/ListaResultados'
+import { NavegadorSemana } from '@/features/portal/NavegadorSemana'
+import { SinTemporada } from '@/features/portal/SinTemporada'
+import { useResultadosPublicos, useTemporadaPublica } from '@/features/portal/api'
+import {
+  ajustarATemporada,
+  cambiosDeFiltro,
+  contarFiltros,
+  useFiltrosPortal,
+} from '@/features/portal/filtros'
+import { conCantidad, nombreTemporada } from '@/features/portal/formato'
+import { useOpcionesEquipo } from '@/features/portal/useOpcionesEquipo'
+import { esNoEncontrado } from '@/lib/api/errores'
+
+/** Días que avanzan o retroceden las flechas del rango de resultados (DEC-253). */
+const PASO_DIAS = 7
 
 /**
- * Resultados oficiales del portal (ruta `/resultados`, F-03).
+ * Resultados oficiales del portal (ruta `/resultados`, F-03). Sin parámetros pide el rango por
+ * omisión del backend (los últimos 7 días, DEC-249) y toma `desde` y `hasta` de la respuesta; las
+ * flechas mueven ese rango 7 días (`?desde&hasta`) y «Esta semana» vuelve al rango por omisión
+ * (DEC-253). Filtros como la programación, con las opciones de equipo de los propios resultados
+ * (DEC-254). Muestra el total del rango, sin paginación (DEC-255). Solo resultados con cédula
+ * aprobada y sin datos personales (VAL-014, RNF-012).
  *
- * Reserva la sección `#resultados`, que H-19.2 sustituirá por los datos de
- * `GET /api/v1/publico/resultados`. Sin datos de ejemplo: solo se publican
- * resultados de cédulas aprobadas (RF-056, VAL-014).
+ * Refs: H-19.2, F-03, UI-020, RF-056, RF-083, RF-089, VAL-014, RNF-012, DEC-252 a DEC-255, DEC-257,
+ * DEC-284 (B-26.2)
  */
 export function PortalResultados() {
+  const temporada = useTemporadaPublica()
+  const { filtros, actualizar } = useFiltrosPortal()
+  const sinTemporada = temporada.isError && esNoEncontrado(temporada.error)
+
+  const rangoUrl = { desde: filtros.desde, hasta: filtros.hasta }
+  const seleccion = ajustarATemporada(filtros, temporada.data)
+  const resultados = useResultadosPublicos(
+    { ...rangoUrl, ...seleccion },
+    { enabled: temporada.isSuccess },
+  )
+  const { equipos } = useOpcionesEquipo(seleccion.categoriaId, seleccion.grupoId, {
+    enabled: temporada.isSuccess,
+  })
+
+  /* El rango que se muestra es el de la URL o, sin ella, el que aplicó el backend. */
+  const desde = filtros.desde ?? resultados.data?.desde
+  const hasta = filtros.hasta ?? resultados.data?.hasta
+  const moverRango = (dias: number) => {
+    if (desde && hasta) {
+      actualizar({ desde: sumarDias(desde, dias), hasta: sumarDias(hasta, dias) })
+    }
+  }
+  const limpiarFiltros = () =>
+    actualizar({ categoria: undefined, grupo: undefined, equipo: undefined })
+  const conFiltros = contarFiltros(seleccion) > 0
+
+  let contenido
+  if (temporada.isPending) {
+    contenido = <EstadoCarga etiqueta="Cargando los resultados…" />
+  } else if (sinTemporada) {
+    contenido = <SinTemporada />
+  } else if (temporada.isError) {
+    contenido = (
+      <ErrorConsulta error={temporada.error} onReintentar={() => void temporada.refetch()} />
+    )
+  } else if (resultados.isPending) {
+    contenido = <EstadoCarga etiqueta="Cargando los resultados…" />
+  } else if (resultados.isError) {
+    contenido = (
+      <ErrorConsulta error={resultados.error} onReintentar={() => void resultados.refetch()} />
+    )
+  } else if (resultados.data.resultados.length === 0) {
+    contenido = (
+      <EstadoVacio
+        titulo={
+          conFiltros
+            ? 'No hay resultados oficiales en estas fechas con estos filtros'
+            : 'No hay resultados oficiales en estas fechas'
+        }
+        descripcion="Un marcador aparece cuando se aprueba la cédula arbitral del partido. Consulta otras fechas o la programación."
+        icono={Goal}
+        accion={
+          conFiltros && (
+            <Button variante="secundario" icono={RotateCcw} onClick={limpiarFiltros}>
+              Limpiar filtros
+            </Button>
+          )
+        }
+      />
+    )
+  } else {
+    contenido = <ListaResultados resultados={resultados.data.resultados} />
+  }
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <EncabezadoPortal
         seccion="Resultados"
         titulo="Resultados oficiales"
-        descripcion="Consulta los marcadores de los partidos con cédula arbitral aprobada. Los resultados se publican al validarse la cédula y no incluyen datos personales."
-        acciones={
-          <>
-            <Link to="/" className={clasesBoton('secundario')}>
-              <CalendarDays aria-hidden="true" className="size-4" />
-              Ver programación
-            </Link>
-            <Link to="/tabla" className={clasesBoton('primario')}>
-              <Trophy aria-hidden="true" className="size-4" />
-              Consultar tabla
-            </Link>
-          </>
+        temporada={temporada.data ? nombreTemporada(temporada.data.nombre) : undefined}
+        descripcion="Marcadores de los partidos con cédula arbitral aprobada, sin datos personales."
+        complemento={
+          temporada.isSuccess && (
+            <NavegadorSemana
+              desde={desde}
+              hasta={hasta}
+              onAnterior={() => moverRango(-PASO_DIAS)}
+              onSiguiente={() => moverRango(PASO_DIAS)}
+              onActual={() => actualizar({ desde: undefined, hasta: undefined })}
+              esActual={!filtros.desde}
+            />
+          )
         }
       />
 
-      <section
-        id="resultados"
-        aria-labelledby="titulo-resultados"
-        className="mt-8 scroll-mt-20"
-      >
-        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-label-sm uppercase text-primary">Marcadores</p>
-            <h2
-              id="titulo-resultados"
-              className="text-headline-lg text-text-main"
-            >
-              Resultados publicados
-            </h2>
-            <p className="mt-1 max-w-2xl text-body-md text-text-muted">
-              Aquí aparecerán los partidos con su marcador oficial, agrupados
-              por día y cancha, con filtros por categoría, grupo y equipo.
-            </p>
-          </div>
-          <Insignia variante="neutra" icono={Goal}>
-            Sin resultados publicados
-          </Insignia>
-        </div>
-
-        <EstadoVacio
-          titulo="Aún no hay resultados publicados"
-          descripcion="Los marcadores se muestran cuando la cédula arbitral del partido está aprobada. Mientras tanto, consulta la programación o la tabla de posiciones."
-          icono={Goal}
-          accion={
-            <Link to="/tabla" className={clasesBoton('secundario')}>
-              Ver tabla de posiciones
-              <ArrowRight aria-hidden="true" className="size-4" />
-            </Link>
-          }
+      {temporada.isSuccess && (
+        <FiltrosPortal
+          categorias={temporada.data.categorias}
+          equipos={equipos}
+          filtros={seleccion}
+          onCambiar={(filtro, valor) => actualizar(cambiosDeFiltro(filtro, valor))}
+          onLimpiar={limpiarFiltros}
         />
-      </section>
+      )}
 
       <AvisoPublicacion>
         <span className="font-medium">
@@ -86,6 +138,27 @@ export function PortalResultados() {
         Un marcador aparece cuando la cédula arbitral está aprobada; el portal no
         expone datos personales.
       </AvisoPublicacion>
+
+      <section
+        id="resultados"
+        aria-labelledby="titulo-resultados"
+        className="mt-8 scroll-mt-20"
+      >
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="titulo-resultados" className="text-headline-lg text-text-main">
+            Resultados publicados
+          </h2>
+          <p aria-live="polite" className="font-mono text-mono-data text-text-muted">
+            {resultados.isSuccess &&
+              conCantidad(
+                resultados.data.resultados.length,
+                'resultado oficial',
+                'resultados oficiales',
+              )}
+          </p>
+        </div>
+        {contenido}
+      </section>
 
       <section aria-labelledby="titulo-lectura" className="mt-8">
         <h2 id="titulo-lectura" className="text-headline-lg text-text-main">
@@ -127,7 +200,7 @@ export function PortalResultados() {
             </span>
             <h3 className="text-headline-sm text-text-main">Sin datos personales</h3>
             <p className="text-body-md text-text-muted">
-              Se muestran equipos, cancha y marcador; no se exponen datos de
+              Se muestran equipos y marcadores; no se exponen datos de
               jugadores.
             </p>
           </article>

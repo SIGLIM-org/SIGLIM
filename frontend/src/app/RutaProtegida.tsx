@@ -14,6 +14,12 @@ type EstadoSesion = 'comprobando' | 'autenticada' | 'anonima'
  * el foco, de modo que la redirección ocurre a más tardar en la siguiente
  * interacción. Al volver con «Atrás», esta misma comprobación impide reabrir
  * `/app` sin sesión.
+ *
+ * La ruta de regreso (`state.desde`) solo se registra cuando se abrió una ruta
+ * protegida sin sesión. Si la sesión terminó estando dentro (cierre de sesión,
+ * `SIGNED_OUT` de otra pestaña o sesión vencida), se va a `/login` sin ella:
+ * la siguiente cuenta entra a `/app` y no a la última ruta de la anterior
+ * (DEF-11, DEC-275).
  */
 export function RutaProtegida() {
   const [estado, setEstado] = useState<EstadoSesion>('comprobando')
@@ -95,7 +101,17 @@ export function RutaProtegida() {
   }
 
   if (estado === 'anonima') {
-    return <Navigate to="/login" replace state={{ desde: ubicacion.pathname }} />
+    if (sesionTerminada.current) {
+      return <Navigate to="/login" replace />
+    }
+
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ desde: `${ubicacion.pathname}${ubicacion.search}` }}
+      />
+    )
   }
 
   return <Outlet />

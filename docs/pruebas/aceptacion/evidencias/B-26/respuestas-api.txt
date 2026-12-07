@@ -1,0 +1,433 @@
+# Prueba B-26.3 (portal sin sesión: curl sin encabezado Authorization) · respuestas de la API (base local, 2026-12-03)
+# Formato: '> MÉTODO ruta (cuenta)', cuerpo enviado, '< HTTP código' y respuesta. Sin tokens ni contraseñas.
+
+## E-0 portal antes
+> GET /api/v1/publico/calendario (sin sesión)
+{"detail":"Indica el grupo del calendario.","instance":"/api/v1/publico/calendario","status":400,"title":"Solicitud inválida","type":"https://siglim.mx/errores/validacion","codigo":"VALIDACION","errores":[{"mensaje":"Indica el grupo del calendario.","campo":"grupoId"}]}
+< HTTP 400
+
+> GET /api/v1/publico/comunicados (sin sesión)
+{"contenido":[],"pagina":0,"tamano":10,"totalElementos":0,"totalPaginas":0}
+< HTTP 200
+
+> GET /api/v1/publico/sanciones (sin sesión)
+[]
+< HTTP 200
+
+> GET /api/v1/publico/equipos (sin sesión)
+[{"id":"d1746001-0000-4000-8000-000000000001","nombre":"Halcones","club":{"id":"d1745001-0000-4000-8000-000000000001","nombre":"Club Halcones"},"categoria":{"id":"d1742000-0000-4000-8000-000000000001","nombre":"Libre (prueba B-17)"},"grupo":{"id":"d1744000-0000-4000-8000-000000000001","nombre":"A"}},{"id":"d1746004-0000-4000-8000-000000000001","nombre":"Lobos","club":{"id":"d1745004-0000-4000-8000-000000000001","nombre":"Club Lobos"},"categoria":{"id":"d1742000-0000-4000-8000-000000000001","nombre":"Libre (prueba B-17)"},"grupo":{"id":"d1744000-0000-4000-8000-000000000001","nombre":"A"}},{"id":"d1746003-0000-4000-8000-000000000001","nombre":"Pumas","club":{"id":"d1745003-0000-4000-8000-000000000001","nombre":"Club Pumas"},"categoria":{"id":"d1742000-0000-4000-8000-000000000001","nombre":"Libre (prueba B-17)"},"grupo":{"id":"d1744000-0000-4000-8000-000000000001","nombre":"A"}},{"id":"d1746002-0000-4000-8000-000000000001","nombre":"Toros","club":{"id":"d1745002-0000-4000-8000-000000000001","nombre":"Club Toros"},"categoria":{"id":"d1742000-0000-4000-8000-000000000001","nombre":"Libre (prueba B-17)"},"grupo":{"id":"d1744000-0000-4000-8000-000000000001","nombre":"A"}}]
+< HTTP 200
+
+## preparar
+> POST /api/v1/comunicados  (cuenta: Secretario de prueba)
+> {"titulo":"Cambio de horario de la jornada 3 (borrador)","cuerpo":"Borrador interno de la prueba B-26.3: no debe aparecer en el portal."}
+< HTTP 201
+{
+  "id": "af976a10-7e00-45bd-8321-ba624b4f57bb",
+  "titulo": "Cambio de horario de la jornada 3 (borrador)",
+  "cuerpo": "Borrador interno de la prueba B-26.3: no debe aparecer en el portal.",
+  "estadoPublicacion": "BORRADOR",
+  "redactadoPor": "d17400ff-0000-4000-8000-000000000006",
+  "creadoEn": "2026-12-03T01:53:13.309935-06:00",
+  "actualizadoEn": "2026-12-03T01:53:13.309935-06:00"
+}
+
+> POST /api/v1/comunicados  (cuenta: Secretario de prueba)
+> {"titulo":"Comunicado en revisión (prueba B-26.3)","cuerpo":"Enviado a revisión sin aprobar: no debe aparecer en el portal."}
+< HTTP 201
+{
+  "id": "92182096-d95c-414d-a04c-54cc69696fb8",
+  "titulo": "Comunicado en revisión (prueba B-26.3)",
+  "cuerpo": "Enviado a revisión sin aprobar: no debe aparecer en el portal.",
+  "estadoPublicacion": "BORRADOR",
+  "redactadoPor": "d17400ff-0000-4000-8000-000000000006",
+  "creadoEn": "2026-12-03T01:53:13.757679-06:00",
+  "actualizadoEn": "2026-12-03T01:53:13.757679-06:00"
+}
+
+> POST /api/v1/comunicados  (cuenta: Secretario de prueba)
+> {"titulo":"Inicio de la jornada 3 de la Temporada prueba B-17","cuerpo":"La jornada 3 se jugará el sábado 12 de diciembre. Los delegados deben entregar la cédula media hora antes (prueba B-26.3)."}
+< HTTP 201
+{
+  "id": "1a5bc410-4396-4821-afcc-e7a4ddee7c8d",
+  "titulo": "Inicio de la jornada 3 de la Temporada prueba B-17",
+  "cuerpo": "La jornada 3 se jugará el sábado 12 de diciembre. Los delegados deben entregar la cédula media hora antes (prueba B-26.3).",
+  "estadoPublicacion": "BORRADOR",
+  "redactadoPor": "d17400ff-0000-4000-8000-000000000006",
+  "creadoEn": "2026-12-03T01:53:14.290703-06:00",
+  "actualizadoEn": "2026-12-03T01:53:14.290703-06:00"
+}
+
+> POST /api/v1/jornadas  (cuenta: Programador de prueba)
+> {"grupoId":"d1744000-0000-4000-8000-000000000001","numero":3}
+< HTTP 201
+{
+  "id": "6d612596-1360-4150-9722-a8b2a2e9aa53",
+  "grupoId": "d1744000-0000-4000-8000-000000000001",
+  "numero": 3,
+  "estadoPublicacion": "BORRADOR",
+  "partidos": [],
+  "creadoEn": "2026-12-03T01:53:14.83807-06:00",
+  "actualizadoEn": "2026-12-03T01:53:14.83807-06:00"
+}
+
+## calendario antes (sin sesión)
+{"grupo":{"id":"d1744000-0000-4000-8000-000000000001","nombre":"A","categoria":{"id":"d1742000-0000-4000-8000-000000000001","nombre":"Libre (prueba B-17)"}},"jornadas":[{"id":"d174a000-0000-4000-8000-000000000001","numero":1,"faseFinal":false,"fechaInicio":"2026-12-02","fechaFin":"2026-12-02","partidos":[{"id":"d174b001-0000-4000-8000-000000000001","descanso":false,"inicio":"2026-12-02T08:00:00-06:00","cancha":{"nombre":"Unidad Deportiva · Cancha 1 (B-17)"},"sede":null,"equipoLocal":{"id":"d1746001-0000-4000-8000-000000000001","nombre":"Halcones"},"equipoVisitante":{"id":"d1746002-0000-4000-8000-000000000001","nombre":"Toros"},"estado":"FINALIZADO","resultado":{"golesLocal":0,"golesVisitante":3,"penalesLocal":null,"penalesVisitante":null,"porDefault":true}},{"id":"d174b002-0000-4000-8000-000000000001","descanso":false,"inicio":"2026-12-02T10:00:00-06:00","cancha":{"nombre":"Unidad Deportiva · Cancha 1 (B-17)"},"sede":null,"equipoLocal":{"id":"d1746003-0000-4000-8000-000000000001","nombre":"Pumas"},"equipoVisitante":{"id":"d1746004-0000-4000-8000-000000000001","nombre":"Lobos"},"estado":"FINALIZADO","resultado":{"golesLocal":2,"golesVisitante":0,"penalesLocal":null,"penalesVisitante":null,"porDefault":false}}]},{"id":"d174a000-0000-4000-8000-000000000002","numero":2,"faseFinal":false,"fechaInicio":"2026-12-02","fechaFin":"2026-12-02","partidos":[{"id":"d174b003-0000-4000-8000-000000000001","descanso":false,"inicio":"2026-12-02T12:00:00-06:00","cancha":{"nombre":"Unidad Deportiva · Cancha 1 (B-17)"},"sede":null,"equipoLocal":{"id":"d1746001-0000-4000-8000-000000000001","nombre":"Halcones"},"equipoVisitante":{"id":"d1746003-0000-4000-8000-000000000001","nombre":"Pumas"},"estado":"FINALIZADO","resultado":{"golesLocal":0,"golesVisitante":3,"penalesLocal":null,"penalesVisitante":null,"porDefault":true}},{"id":"d174b004-0000-4000-8000-000000000001","descanso":false,"inicio":"2026-12-02T14:00:00-06:00","cancha":{"nombre":"Unidad Deportiva · Cancha 1 (B-17)"},"sede":null,"equipoLocal":{"id":"d1746002-0000-4000-8000-000000000001","nombre":"Toros"},"equipoVisitante":{"id":"d1746004-0000-4000-8000-000000000001","nombre":"Lobos"},"estado":"FINALIZADO","resultado":{"golesLocal":0,"golesVisitante":1,"penalesLocal":null,"penalesVisitante":null,"porDefault":false}}]}]}
+< HTTP 200
+
+## preparar envio y aprobacion
+> POST /api/v1/comunicados/92182096-d95c-414d-a04c-54cc69696fb8/envio  (cuenta: Secretario de prueba)
+< HTTP 200
+{
+  "id": "92182096-d95c-414d-a04c-54cc69696fb8",
+  "titulo": "Comunicado en revisión (prueba B-26.3)",
+  "cuerpo": "Enviado a revisión sin aprobar: no debe aparecer en el portal.",
+  "estadoPublicacion": "REVISION",
+  "redactadoPor": "d17400ff-0000-4000-8000-000000000006",
+  "creadoEn": "2026-12-03T01:53:13.757679-06:00",
+  "actualizadoEn": "2026-12-03T01:53:23.075228-06:00"
+}
+
+> POST /api/v1/comunicados/1a5bc410-4396-4821-afcc-e7a4ddee7c8d/envio  (cuenta: Secretario de prueba)
+< HTTP 200
+{
+  "id": "1a5bc410-4396-4821-afcc-e7a4ddee7c8d",
+  "titulo": "Inicio de la jornada 3 de la Temporada prueba B-17",
+  "cuerpo": "La jornada 3 se jugará el sábado 12 de diciembre. Los delegados deben entregar la cédula media hora antes (prueba B-26.3).",
+  "estadoPublicacion": "REVISION",
+  "redactadoPor": "d17400ff-0000-4000-8000-000000000006",
+  "creadoEn": "2026-12-03T01:53:14.290703-06:00",
+  "actualizadoEn": "2026-12-03T01:53:23.527811-06:00"
+}
+
+> POST /api/v1/comunicados/1a5bc410-4396-4821-afcc-e7a4ddee7c8d/resolucion  (cuenta: Presidente de prueba)
+> {"decision":"PUBLICADO","observaciones":"Aprobado para el portal (prueba B-26.3)"}
+< HTTP 200
+{
+  "id": "1a5bc410-4396-4821-afcc-e7a4ddee7c8d",
+  "titulo": "Inicio de la jornada 3 de la Temporada prueba B-17",
+  "cuerpo": "La jornada 3 se jugará el sábado 12 de diciembre. Los delegados deben entregar la cédula media hora antes (prueba B-26.3).",
+  "estadoPublicacion": "PUBLICADO",
+  "redactadoPor": "d17400ff-0000-4000-8000-000000000006",
+  "aprobadoPor": "d17400ff-0000-4000-8000-000000000005",
+  "aprobadoEn": "2026-12-03T01:53:24.014457-06:00",
+  "publicadoEn": "2026-12-03T01:53:24.009135-06:00",
+  "observaciones": "Aprobado para el portal (prueba B-26.3)",
+  "creadoEn": "2026-12-03T01:53:14.290703-06:00",
+  "actualizadoEn": "2026-12-03T01:53:24.009135-06:00"
+}
+
+## sancion sin permiso (Programador)
+> POST /api/v1/sanciones/530d8e46-8699-449a-a9e1-77508e1693b4/publicacion  (cuenta: Programador de prueba)
+< HTTP 403
+{
+  "detail": "Tu cuenta no tiene el permiso necesario para esta operación.",
+  "instance": "/api/v1/sanciones/530d8e46-8699-449a-a9e1-77508e1693b4/publicacion",
+  "status": 403,
+  "title": "Acción no permitida",
+  "type": "https://siglim.mx/errores/val-015",
+  "codigo": "VAL-015"
+}
+
+## publicar sancion
+> POST /api/v1/sanciones/530d8e46-8699-449a-a9e1-77508e1693b4/publicacion  (cuenta: Comisión de prueba)
+< HTTP 200
+{
+  "id": "530d8e46-8699-449a-a9e1-77508e1693b4",
+  "tipo": "PERDIDA_PARTIDO",
+  "sujeto": "EQUIPO",
+  "efecto": "RETROACTIVO",
+  "persona": null,
+  "equipo": {
+    "id": "d1746001-0000-4000-8000-000000000001",
+    "nombre": "Halcones"
+  },
+  "club": null,
+  "partidos": null,
+  "partidosCumplidos": 0,
+  "puntos": null,
+  "monto": null,
+  "vigenteDesde": "2026-12-03",
+  "vigenteHasta": null,
+  "estado": "VIGENTE",
+  "expediente": {
+    "id": "d2821000-0000-4000-8000-000000000001",
+    "folio": "EXP-2026-0101"
+  },
+  "articulo": {
+    "id": "d2820000-0000-4000-8000-000000000001",
+    "numero": "DEMO-4",
+    "descripcion": "Alineación indebida: el equipo pierde el partido por default."
+  },
+  "publicadaEn": "2026-12-03T07:53:24.945171Z",
+  "contexto": {
+    "equipo": {
+      "id": "d1746001-0000-4000-8000-000000000001",
+      "nombre": "Halcones"
+    },
+    "club": {
+      "id": "d1745001-0000-4000-8000-000000000001",
+      "nombre": "Club Halcones"
+    },
+    "categoria": {
+      "id": "d1742000-0000-4000-8000-000000000001",
+      "nombre": "Libre (prueba B-17)"
+    }
+  },
+  "acciones": []
+}
+
+## despues calendario?grupoId=d1744000-0000-4000-8000-000000000001
+> GET /api/v1/publico/calendario?grupoId=d1744000-0000-4000-8000-000000000001 (sin sesión)
+HTTP/1.1 200 
+Cache-Control: max-age=60, public
+{
+  "grupo": {
+    "id": "d1744000-0000-4000-8000-000000000001",
+    "nombre": "A",
+    "categoria": {
+      "id": "d1742000-0000-4000-8000-000000000001",
+      "nombre": "Libre (prueba B-17)"
+    }
+  },
+  "jornadas": [
+    {
+      "id": "d174a000-0000-4000-8000-000000000001",
+      "numero": 1,
+      "faseFinal": false,
+      "fechaInicio": "2026-12-02",
+      "fechaFin": "2026-12-02",
+      "partidos": [
+        {
+          "id": "d174b001-0000-4000-8000-000000000001",
+          "descanso": false,
+          "inicio": "2026-12-02T08:00:00-06:00",
+          "cancha": {
+            "nombre": "Unidad Deportiva · Cancha 1 (B-17)"
+          },
+          "sede": null,
+          "equipoLocal": {
+            "id": "d1746001-0000-4000-8000-000000000001",
+            "nombre": "Halcones"
+          },
+          "equipoVisitante": {
+            "id": "d1746002-0000-4000-8000-000000000001",
+            "nombre": "Toros"
+          },
+          "estado": "FINALIZADO",
+          "resultado": {
+            "golesLocal": 0,
+            "golesVisitante": 3,
+            "penalesLocal": null,
+            "penalesVisitante": null,
+            "porDefault": true
+          }
+        },
+        {
+          "id": "d174b002-0000-4000-8000-000000000001",
+          "descanso": false,
+          "inicio": "2026-12-02T10:00:00-06:00",
+          "cancha": {
+            "nombre": "Unidad Deportiva · Cancha 1 (B-17)"
+          },
+          "sede": null,
+          "equipoLocal": {
+            "id": "d1746003-0000-4000-8000-000000000001",
+            "nombre": "Pumas"
+          },
+          "equipoVisitante": {
+            "id": "d1746004-0000-4000-8000-000000000001",
+            "nombre": "Lobos"
+          },
+          "estado": "FINALIZADO",
+          "resultado": {
+            "golesLocal": 2,
+            "golesVisitante": 0,
+            "penalesLocal": null,
+            "penalesVisitante": null,
+            "porDefault": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "d174a000-0000-4000-8000-000000000002",
+      "numero": 2,
+      "faseFinal": false,
+      "fechaInicio": "2026-12-02",
+      "fechaFin": "2026-12-02",
+      "partidos": [
+        {
+          "id": "d174b003-0000-4000-8000-000000000001",
+          "descanso": false,
+          "inicio": "2026-12-02T12:00:00-06:00",
+          "cancha": {
+            "nombre": "Unidad Deportiva · Cancha 1 (B-17)"
+          },
+          "sede": null,
+          "equipoLocal": {
+            "id": "d1746001-0000-4000-8000-000000000001",
+            "nombre": "Halcones"
+          },
+          "equipoVisitante": {
+            "id": "d1746003-0000-4000-8000-000000000001",
+            "nombre": "Pumas"
+          },
+          "estado": "FINALIZADO",
+          "resultado": {
+            "golesLocal": 0,
+            "golesVisitante": 3,
+            "penalesLocal": null,
+            "penalesVisitante": null,
+            "porDefault": true
+          }
+        },
+        {
+          "id": "d174b004-0000-4000-8000-000000000001",
+          "descanso": false,
+          "inicio": "2026-12-02T14:00:00-06:00",
+          "cancha": {
+            "nombre": "Unidad Deportiva · Cancha 1 (B-17)"
+          },
+          "sede": null,
+          "equipoLocal": {
+            "id": "d1746002-0000-4000-8000-000000000001",
+            "nombre": "Toros"
+          },
+          "equipoVisitante": {
+            "id": "d1746004-0000-4000-8000-000000000001",
+            "nombre": "Lobos"
+          },
+          "estado": "FINALIZADO",
+          "resultado": {
+            "golesLocal": 0,
+            "golesVisitante": 1,
+            "penalesLocal": null,
+            "penalesVisitante": null,
+            "porDefault": false
+          }
+        }
+      ]
+    }
+  ]
+}
+
+## despues comunicados
+> GET /api/v1/publico/comunicados (sin sesión)
+HTTP/1.1 200 
+Cache-Control: max-age=60, public
+{
+  "contenido": [
+    {
+      "id": "1a5bc410-4396-4821-afcc-e7a4ddee7c8d",
+      "titulo": "Inicio de la jornada 3 de la Temporada prueba B-17",
+      "resumen": "La jornada 3 se jugará el sábado 12 de diciembre. Los delegados deben entregar la cédula media hora antes (prueba B-26.3).",
+      "publicadoEn": "2026-12-03T01:53:24.009135-06:00"
+    }
+  ],
+  "pagina": 0,
+  "tamano": 10,
+  "totalElementos": 1,
+  "totalPaginas": 1
+}
+
+## despues sanciones
+> GET /api/v1/publico/sanciones (sin sesión)
+HTTP/1.1 200 
+Cache-Control: max-age=60, public
+[
+  {
+    "id": "530d8e46-8699-449a-a9e1-77508e1693b4",
+    "tipo": "PERDIDA_PARTIDO",
+    "sujeto": "EQUIPO",
+    "sancionado": "Halcones",
+    "equipo": {
+      "id": "d1746001-0000-4000-8000-000000000001",
+      "nombre": "Halcones"
+    },
+    "categoria": {
+      "id": "d1742000-0000-4000-8000-000000000001",
+      "nombre": "Libre (prueba B-17)"
+    },
+    "partidos": null,
+    "partidosCumplidos": null,
+    "vigenteDesde": "2026-12-03",
+    "vigenteHasta": null,
+    "articulo": {
+      "numero": "DEMO-4",
+      "descripcion": "Alineación indebida: el equipo pierde el partido por default."
+    }
+  }
+]
+
+## despues equipos
+> GET /api/v1/publico/equipos (sin sesión)
+HTTP/1.1 200 
+Cache-Control: max-age=60, public
+[
+  {
+    "id": "d1746001-0000-4000-8000-000000000001",
+    "nombre": "Halcones",
+    "club": {
+      "id": "d1745001-0000-4000-8000-000000000001",
+      "nombre": "Club Halcones"
+    },
+    "categoria": {
+      "id": "d1742000-0000-4000-8000-000000000001",
+      "nombre": "Libre (prueba B-17)"
+    },
+    "grupo": {
+      "id": "d1744000-0000-4000-8000-000000000001",
+      "nombre": "A"
+    }
+  },
+  {
+    "id": "d1746004-0000-4000-8000-000000000001",
+    "nombre": "Lobos",
+    "club": {
+      "id": "d1745004-0000-4000-8000-000000000001",
+      "nombre": "Club Lobos"
+    },
+    "categoria": {
+      "id": "d1742000-0000-4000-8000-000000000001",
+      "nombre": "Libre (prueba B-17)"
+    },
+    "grupo": {
+      "id": "d1744000-0000-4000-8000-000000000001",
+      "nombre": "A"
+    }
+  },
+  {
+    "id": "d1746003-0000-4000-8000-000000000001",
+    "nombre": "Pumas",
+    "club": {
+      "id": "d1745003-0000-4000-8000-000000000001",
+      "nombre": "Club Pumas"
+    },
+    "categoria": {
+      "id": "d1742000-0000-4000-8000-000000000001",
+      "nombre": "Libre (prueba B-17)"
+    },
+    "grupo": {
+      "id": "d1744000-0000-4000-8000-000000000001",
+      "nombre": "A"
+    }
+  },
+  {
+    "id": "d1746002-0000-4000-8000-000000000001",
+    "nombre": "Toros",
+    "club": {
+      "id": "d1745002-0000-4000-8000-000000000001",
+      "nombre": "Club Toros"
+    },
+    "categoria": {
+      "id": "d1742000-0000-4000-8000-000000000001",
+      "nombre": "Libre (prueba B-17)"
+    },
+    "grupo": {
+      "id": "d1744000-0000-4000-8000-000000000001",
+      "nombre": "A"
+    }
+  }
+]
+

@@ -138,6 +138,8 @@ repositorio + prueba del servicio).
 
 - **Unitarias** (obligatorias): reglas del servicio con Mockito, sin Spring ni BD. Nombre del
   método en español; `@DisplayName` con el ID del requisito.
+- **Propiedades de algoritmos de dominio:** `@ParameterizedTest` exhaustivo con `@MethodSource`
+  sobre el dominio real; no se usa jqwik (DEC-183). Ejemplo: `GeneradorCalendarioTest`.
 - **De controlador** (`@WebMvcTest` + `@MockitoBean`): códigos HTTP, validación y formato de error.
   Las pruebas de seguridad de **cada endpoint** (convenciones de API §10) se generan con el arnés
   `seguridad.ArnesAutorizacionEndpoint` (H-02.3): `401` sin token y con token inválido (sin tocar el
@@ -167,3 +169,9 @@ repositorio + prueba del servicio).
   usa `compartido.contexto.ContextoTransaccionIT` como plantilla. Requieren **Docker** encendido; sin
   Docker se omiten (`@Testcontainers(disabledWithoutDocker = true)`), así que antes de dar por
   terminada una tarea con BD verifica que se ejecutaron (`Tests run` de failsafe).
+  Las `*IT` **no dependen de `backend/.env`**: toda variable que cambie el comportamiento (como
+  `siglim.correo.habilitado`) se fija en las `properties` de `BaseDatosPrueba`, que ganan a `.env` y
+  a las variables de entorno; la prueba que necesite otro valor construye su propio bean (DEC-280).
+- **Ids fijos cuando decide un desempate:** si el desempate por id (DEC-185) decide lo que la prueba
+  afirma (quién recibe un partido, cómo se reparte la carga), inserta las filas con ids fijos; no
+  uses UUID aleatorios, porque la prueba falla de forma intermitente (DEF-14, DEC-287).

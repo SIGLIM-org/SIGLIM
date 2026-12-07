@@ -1,0 +1,75 @@
+Prueba de aceptación H-18.3 · lecturas de la base local siglim_h18
+====================================================================
+
+Contenedor siglim-h18 (postgres:17-alpine, puerto 55432). Ningún dato del Supabase compartido.
+
+§E-0 · Estado inicial (salida de levantar_base_h18.sh, 2026-12-02, antes de la ejecución en Chrome)
+-----------------------------------------------------------------------------------------------------
+== 4. Entorno simulado de Supabase y migraciones
+   ok  20261020090000_esquema_inicial.sql … ok  20261201170000_vistas_publicas_portal.sql
+   22 migraciones aplicadas sin errores
+== 5. Semilla H-18
+   ok  semilla_h18.sql
+== 6. Verificación H-18
+ Temporada prueba H-18            | ACTIVA  | b1800002-0000-4000-8000-000000000001 | A | b1800005-0000-4000-8000-000000000001
+ Temporada prueba H-18            | ACTIVA  | b1800002-0000-4000-8000-000000000001 | B | b1800005-0000-4000-8000-000000000002
+ Temporada prueba H-18 sin sorteo | CERRADA | b1800002-0000-4000-8000-000000000002 | A | b1800005-0000-4000-8000-000000000003
+ Equipos: Águilas …001 · Búhos …002 · Coyotes …003 · Delfines …004 · Halcones …005 · Zorros …006
+          Alfa …011 · Beta …012 · Zeta …013 · Omega …014 · Sigma …015 · Rayos …021 · Truenos …022 · Centellas …023
+          (todos con el prefijo b1800007-0000-4000-8000-000000000…)
+== calcular_tabla() · T1 Grupo A
+ 1 Zorros 3 2 1 0 5 1 4 7 · 2 Coyotes 3 2 1 0 3 1 2 7 · 3 Halcones 2 1 0 1 3 3 0 3
+ 4 Delfines 2 1 0 1 1 1 0 3 · 5 Águilas 2 1 0 1 1 1 0 3 · 6 Búhos 4 0 0 4 1 7 -6 0
+== T1 Grupo B:  1 Alfa · 1 Beta · 1 Zeta (2, 1-0-1, 1-1, 0, 3) · 4 Omega · 4 Sigma (PJ 0)
+== T2 Grupo A:  1 Centellas · 1 Rayos · 1 Truenos (2, 1-0-1, 1-1, 0, 3)
+NOTICE:  OK · T1 Grupo A coincide con la tabla calculada a mano
+NOTICE:  OK · T1 Grupo B coincide con la tabla calculada a mano
+NOTICE:  OK · T2 Grupo A coincide con la tabla calculada a mano
+NOTICE:  OK · PRESIDENTE tiene sorteo:REGISTRAR, partido:CONSULTAR, temporada:CONSULTAR y auditoria:CONSULTAR; PROGRAMADOR consulta y no sortea
+NOTICE:  OK · Presidente Lio → PRESIDENTE · LIGA; Programador de pruebas → PROGRAMADOR · LIGA
+NOTICE:  OK · 14 partidos FINALIZADO con resultado vigente v1 y todas sus referencias válidas
+NOTICE:  OK · T1 ACTIVA y T2 CERRADA
+NOTICE:  OK · sorteos_desempate y auditoria vacías
+== sorteos_desempate (debe tener 0 filas)   (0 rows)
+Verificación H-18 completada sin diferencias.
+
+§CA-3 / estado final · después de toda la ejecución (V-1, V-3, V-2a, V-4, CA-3 y V-2b)
+-----------------------------------------------------------------------------------------
+== sorteos_desempate (esperado: 3 filas, Beta 1, Zeta 2, Alfa 3, del Presidente)
+ equipo | orden | registrado_por |        registrado_en         
+--------+-------+----------------+------------------------------
+ Beta   |     1 | Presidente Lio | 2026-12-02 20:47:08.67924+00
+ Zeta   |     2 | Presidente Lio | 2026-12-02 20:47:08.67924+00
+ Alfa   |     3 | Presidente Lio | 2026-12-02 20:47:08.67924+00
+(3 rows)
+
+== auditoria REGISTRAR_SORTEO (esperado: 1 evento; los rechazos de V-1, V-2a, V-2b, V-3 y V-4 no auditan)
+         ocurrido_en          | modulo |      accion      |      entidad      |              entidad_id              |    usuario     |                                  motivo                                   |                                                                                   detalle                                                                                    
+------------------------------+--------+------------------+-------------------+--------------------------------------+----------------+---------------------------------------------------------------------------+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ 2026-12-02 20:47:08.67924+00 | M-08   | REGISTRAR_SORTEO | sorteos_desempate | b1800005-0000-4000-8000-000000000002 | Presidente Lio | Sorteo con moneda ante los delegados de Alfa, Beta y Zeta (prueba H-18.3) | {"equipos": ["b1800007-0000-4000-8000-000000000012", "b1800007-0000-4000-8000-000000000013", "b1800007-0000-4000-8000-000000000011"], "posicion": 1, "versionParametros": 1}
+(1 row)
+
+== total de filas en auditoria (esperado: 1)
+ eventos 
+---------
+       1
+(1 row)
+
+== calcular_tabla() · T1 Grupo B tras el sorteo (esperado: Beta 1, Zeta 2, Alfa 3, Omega 4, Sigma 4)
+ posicion | equipo | pj | puntos | dg | gf 
+----------+--------+----+--------+----+----
+        1 | Beta   |  2 |      3 |  0 |  1
+        2 | Zeta   |  2 |      3 |  0 |  1
+        3 | Alfa   |  2 |      3 |  0 |  1
+        4 | Omega  |  0 |      0 |  0 |  0
+        4 | Sigma  |  0 |      0 |  0 |  0
+(5 rows)
+
+== calcular_tabla() · T2 Grupo A (esperado: sin cambios, los tres en 1)
+ posicion |  equipo   | pj | puntos 
+----------+-----------+----+--------
+        1 | Centellas |  2 |      3
+        1 | Rayos     |  2 |      3
+        1 | Truenos   |  2 |      3
+(3 rows)
+

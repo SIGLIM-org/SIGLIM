@@ -66,7 +66,7 @@ class ProgramacionControllerTest {
     private static final PartidoDto PARTIDO_DTO = new PartidoDto(PARTIDO, JORNADA,
             new ReferenciaDto(LOCAL, "Halcones"), new ReferenciaDto(VISITANTE, "Toros"),
             new ReferenciaDto(CANCHA, "Morelos 2"), INICIO, INICIO.plusHours(2),
-            EstadoPartido.PROGRAMADO, null, INICIO.minusDays(1), INICIO.minusDays(1));
+            EstadoPartido.PROGRAMADO, null, INICIO.minusDays(1), INICIO.minusDays(1), null);
     private static final JornadaDto JORNADA_DTO = new JornadaDto(JORNADA, GRUPO, null, 3,
             EstadoJornada.BORRADOR, List.of(PARTIDO_DTO), null, null, null, null, null, null,
             INICIO.minusDays(1), INICIO.minusDays(1));
@@ -174,6 +174,22 @@ class ProgramacionControllerTest {
         ArgumentCaptor<CrearPartidoRequest> peticion = ArgumentCaptor.forClass(CrearPartidoRequest.class);
         Mockito.verify(servicio).registrarPartido(eq(JORNADA), peticion.capture());
         assertThat(peticion.getValue().canchaId()).isEqualTo(CANCHA);
+        assertThat(peticion.getValue().emparejamientoId()).as("partido manual").isNull();
+    }
+
+    @Test
+    @DisplayName("DEC-180: POST /jornadas/{id}/partidos pasa el emparejamientoId que se asigna a mano")
+    void registrarPartidoDeEmparejamiento() {
+        UUID emparejamiento = UUID.fromString("99999999-9999-4999-8999-999999999999");
+        given(servicio.registrarPartido(eq(JORNADA), any(CrearPartidoRequest.class))).willReturn(PARTIDO_DTO);
+
+        MvcTestResult resultado = post(BASE + "/" + JORNADA + "/partidos",
+                CUERPO_PARTIDO.replace("}", ",\"emparejamientoId\":\"" + emparejamiento + "\"}"));
+
+        assertThat(resultado).hasStatus(HttpStatus.CREATED);
+        ArgumentCaptor<CrearPartidoRequest> peticion = ArgumentCaptor.forClass(CrearPartidoRequest.class);
+        Mockito.verify(servicio).registrarPartido(eq(JORNADA), peticion.capture());
+        assertThat(peticion.getValue().emparejamientoId()).isEqualTo(emparejamiento);
     }
 
     @Test

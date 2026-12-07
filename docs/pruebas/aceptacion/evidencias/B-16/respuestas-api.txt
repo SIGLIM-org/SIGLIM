@@ -1,0 +1,725 @@
+# Prueba B-16.3 · respuestas de la API (base local, 2026-12-03)
+# Formato: '> MÉTODO ruta (cuenta)', cuerpo enviado, '< HTTP código' y respuesta. Sin tokens ni contraseñas.
+
+## E-1 · Cierre de las jornadas con la cédula (P2 cierra la jornada 1; P4 cierra la jornada 2)
+### P2 · abrir la cédula
+> POST /api/v1/partidos/d174b002-0000-4000-8000-000000000001/cedula  (cuenta: Capturista de prueba)
+### P2 · alineaciones (registros 5 6 | 7 8)
+> PUT /api/v1/cedulas/fe5e4b96-57a6-48f3-87ff-9e8cb550d7c5/alineaciones  (cuenta: Capturista de prueba)
+### P2 · GOL al minuto 15 (registro 5)
+> POST /api/v1/cedulas/fe5e4b96-57a6-48f3-87ff-9e8cb550d7c5/eventos  (cuenta: Capturista de prueba)
+### P2 · GOL al minuto 62 (registro 5)
+> POST /api/v1/cedulas/fe5e4b96-57a6-48f3-87ff-9e8cb550d7c5/eventos  (cuenta: Capturista de prueba)
+### P2 · marcador 2-0, envío y aprobación de la árbitra
+> PUT /api/v1/cedulas/fe5e4b96-57a6-48f3-87ff-9e8cb550d7c5/marcador  (cuenta: Capturista de prueba)
+< HTTP 200
+    "estado": "EN_CURSO"
+  "estado": "PENDIENTE_VALIDACION",
+< HTTP 200
+    "estado": "FINALIZADO"
+  "estado": "APROBADA",
+
+### P4 · abrir la cédula
+> POST /api/v1/partidos/d174b004-0000-4000-8000-000000000001/cedula  (cuenta: Capturista de prueba)
+### P4 · alineaciones (registros 3 4 | 7 8)
+> PUT /api/v1/cedulas/483ea2f6-2e7d-46a4-88cb-b9dc25c9919e/alineaciones  (cuenta: Capturista de prueba)
+### P4 · GOL al minuto 33 (registro 7)
+> POST /api/v1/cedulas/483ea2f6-2e7d-46a4-88cb-b9dc25c9919e/eventos  (cuenta: Capturista de prueba)
+### P4 · marcador 0-1, envío y aprobación de la árbitra
+> PUT /api/v1/cedulas/483ea2f6-2e7d-46a4-88cb-b9dc25c9919e/marcador  (cuenta: Capturista de prueba)
+< HTTP 422
+  "detail": "La cédula está incompleta y no se puede enviar: Captura el marcador o marca al equipo que no se presentó.",
+  "codigo": "VAL-020",
+< HTTP 409
+  "detail": "Solo se aprueba una cédula pendiente de validación; esta está en captura.",
+  "codigo": "RF-123"
+
+> (P4) se repitió el marcador 0-1 tras un primer intento que respondió VAL-020; luego envío y aprobación:
+< HTTP 200 (envío, PENDIENTE_VALIDACION) · < HTTP 200 (aprobación, APROBADA; partido FINALIZADO)
+
+## CA historial
+> GET /api/v1/grupos/d1744000-0000-4000-8000-000000000001/tabla/historial  (cuenta: Presidente de prueba)
+< HTTP 200
+[
+  {
+    "jornada": {
+      "id": "d174a000-0000-4000-8000-000000000001",
+      "numero": 1
+    },
+    "generadaEn": "2026-12-03T01:49:58.415504-06:00"
+  },
+  {
+    "jornada": {
+      "id": "d174a000-0000-4000-8000-000000000002",
+      "numero": 2
+    },
+    "generadaEn": "2026-12-03T01:50:14.662191-06:00"
+  }
+]
+
+## J1
+> GET /api/v1/jornadas/d174a000-0000-4000-8000-000000000001/tabla  (cuenta: Presidente de prueba)
+< HTTP 200
+{
+  "jornada": {
+    "id": "d174a000-0000-4000-8000-000000000001",
+    "numero": 1
+  },
+  "generadaEn": "2026-12-03T01:49:58.415504-06:00",
+  "tabla": {
+    "grupo": {
+      "id": "d1744000-0000-4000-8000-000000000001",
+      "nombre": "A"
+    },
+    "temporada": {
+      "id": "d1741000-0000-4000-8000-000000000001",
+      "nombre": "Temporada prueba B-17"
+    },
+    "categoria": {
+      "id": "d1742000-0000-4000-8000-000000000001",
+      "nombre": "Libre (prueba B-17)"
+    },
+    "parametros": {
+      "version": 1,
+      "esDemo": true,
+      "puntosVictoria": 3,
+      "puntosEmpate": 1,
+      "puntosDerrota": 0,
+      "criteriosDesempate": [
+        "PUNTOS",
+        "DIFERENCIA_GOLES",
+        "GOLES_FAVOR",
+        "ENFRENTAMIENTO_DIRECTO",
+        "MENOS_EXPULSIONES",
+        "SORTEO"
+      ],
+      "admiteSorteo": true
+    },
+    "filas": [
+      {
+        "posicion": 1,
+        "equipo": {
+          "id": "d1746002-0000-4000-8000-000000000001",
+          "nombre": "Toros"
+        },
+        "pj": 1,
+        "pg": 1,
+        "pe": 0,
+        "pp": 0,
+        "gf": 3,
+        "gc": 0,
+        "dg": 3,
+        "puntos": 3,
+        "expulsiones": 1,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 100
+        }
+      },
+      {
+        "posicion": 2,
+        "equipo": {
+          "id": "d1746003-0000-4000-8000-000000000001",
+          "nombre": "Pumas"
+        },
+        "pj": 2,
+        "pg": 1,
+        "pe": 0,
+        "pp": 1,
+        "gf": 2,
+        "gc": 1,
+        "dg": 1,
+        "puntos": 3,
+        "expulsiones": 0,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 50
+        }
+      },
+      {
+        "posicion": 3,
+        "equipo": {
+          "id": "d1746001-0000-4000-8000-000000000001",
+          "nombre": "Halcones"
+        },
+        "pj": 2,
+        "pg": 1,
+        "pe": 0,
+        "pp": 1,
+        "gf": 1,
+        "gc": 3,
+        "dg": -2,
+        "puntos": 3,
+        "expulsiones": 0,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 50
+        }
+      },
+      {
+        "posicion": 4,
+        "equipo": {
+          "id": "d1746004-0000-4000-8000-000000000001",
+          "nombre": "Lobos"
+        },
+        "pj": 1,
+        "pg": 0,
+        "pe": 0,
+        "pp": 1,
+        "gf": 0,
+        "gc": 2,
+        "dg": -2,
+        "puntos": 0,
+        "expulsiones": 0,
+        "definidoPor": null,
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 0
+        }
+      }
+    ],
+    "empatesPendientes": []
+  }
+}
+
+## J2
+> GET /api/v1/jornadas/d174a000-0000-4000-8000-000000000002/tabla  (cuenta: Presidente de prueba)
+< HTTP 200
+{
+  "jornada": {
+    "id": "d174a000-0000-4000-8000-000000000002",
+    "numero": 2
+  },
+  "generadaEn": "2026-12-03T01:50:14.662191-06:00",
+  "tabla": {
+    "grupo": {
+      "id": "d1744000-0000-4000-8000-000000000001",
+      "nombre": "A"
+    },
+    "temporada": {
+      "id": "d1741000-0000-4000-8000-000000000001",
+      "nombre": "Temporada prueba B-17"
+    },
+    "categoria": {
+      "id": "d1742000-0000-4000-8000-000000000001",
+      "nombre": "Libre (prueba B-17)"
+    },
+    "parametros": {
+      "version": 1,
+      "esDemo": true,
+      "puntosVictoria": 3,
+      "puntosEmpate": 1,
+      "puntosDerrota": 0,
+      "criteriosDesempate": [
+        "PUNTOS",
+        "DIFERENCIA_GOLES",
+        "GOLES_FAVOR",
+        "ENFRENTAMIENTO_DIRECTO",
+        "MENOS_EXPULSIONES",
+        "SORTEO"
+      ],
+      "admiteSorteo": true
+    },
+    "filas": [
+      {
+        "posicion": 1,
+        "equipo": {
+          "id": "d1746002-0000-4000-8000-000000000001",
+          "nombre": "Toros"
+        },
+        "pj": 2,
+        "pg": 1,
+        "pe": 0,
+        "pp": 1,
+        "gf": 3,
+        "gc": 1,
+        "dg": 2,
+        "puntos": 3,
+        "expulsiones": 1,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 50
+        }
+      },
+      {
+        "posicion": 2,
+        "equipo": {
+          "id": "d1746003-0000-4000-8000-000000000001",
+          "nombre": "Pumas"
+        },
+        "pj": 2,
+        "pg": 1,
+        "pe": 0,
+        "pp": 1,
+        "gf": 2,
+        "gc": 1,
+        "dg": 1,
+        "puntos": 3,
+        "expulsiones": 0,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 50
+        }
+      },
+      {
+        "posicion": 3,
+        "equipo": {
+          "id": "d1746004-0000-4000-8000-000000000001",
+          "nombre": "Lobos"
+        },
+        "pj": 2,
+        "pg": 1,
+        "pe": 0,
+        "pp": 1,
+        "gf": 1,
+        "gc": 2,
+        "dg": -1,
+        "puntos": 3,
+        "expulsiones": 0,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 50
+        }
+      },
+      {
+        "posicion": 4,
+        "equipo": {
+          "id": "d1746001-0000-4000-8000-000000000001",
+          "nombre": "Halcones"
+        },
+        "pj": 2,
+        "pg": 1,
+        "pe": 0,
+        "pp": 1,
+        "gf": 1,
+        "gc": 3,
+        "dg": -2,
+        "puntos": 3,
+        "expulsiones": 0,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 50
+        }
+      }
+    ],
+    "empatesPendientes": []
+  }
+}
+
+## vigente
+> GET /api/v1/grupos/d1744000-0000-4000-8000-000000000001/tabla  (cuenta: Presidente de prueba)
+< HTTP 200
+{
+  "grupo": {
+    "id": "d1744000-0000-4000-8000-000000000001",
+    "nombre": "A"
+  },
+  "temporada": {
+    "id": "d1741000-0000-4000-8000-000000000001",
+    "nombre": "Temporada prueba B-17"
+  },
+  "categoria": {
+    "id": "d1742000-0000-4000-8000-000000000001",
+    "nombre": "Libre (prueba B-17)"
+  },
+  "parametros": {
+    "version": 1,
+    "esDemo": true,
+    "puntosVictoria": 3,
+    "puntosEmpate": 1,
+    "puntosDerrota": 0,
+    "criteriosDesempate": [
+      "PUNTOS",
+      "DIFERENCIA_GOLES",
+      "GOLES_FAVOR",
+      "ENFRENTAMIENTO_DIRECTO",
+      "MENOS_EXPULSIONES",
+      "SORTEO"
+    ],
+    "admiteSorteo": true
+  },
+  "filas": [
+    {
+      "posicion": 1,
+      "equipo": {
+        "id": "d1746002-0000-4000-8000-000000000001",
+        "nombre": "Toros"
+      },
+      "pj": 2,
+      "pg": 1,
+      "pe": 0,
+      "pp": 1,
+      "gf": 3,
+      "gc": 1,
+      "dg": 2,
+      "puntos": 3,
+      "expulsiones": 1,
+      "definidoPor": "DIFERENCIA_GOLES",
+      "ordenSorteo": null,
+      "indicadores": {
+        "efectividad": 50
+      }
+    },
+    {
+      "posicion": 2,
+      "equipo": {
+        "id": "d1746003-0000-4000-8000-000000000001",
+        "nombre": "Pumas"
+      },
+      "pj": 2,
+      "pg": 1,
+      "pe": 0,
+      "pp": 1,
+      "gf": 2,
+      "gc": 1,
+      "dg": 1,
+      "puntos": 3,
+      "expulsiones": 0,
+      "definidoPor": "DIFERENCIA_GOLES",
+      "ordenSorteo": null,
+      "indicadores": {
+        "efectividad": 50
+      }
+    },
+    {
+      "posicion": 3,
+      "equipo": {
+        "id": "d1746004-0000-4000-8000-000000000001",
+        "nombre": "Lobos"
+      },
+      "pj": 2,
+      "pg": 1,
+      "pe": 0,
+      "pp": 1,
+      "gf": 1,
+      "gc": 2,
+      "dg": -1,
+      "puntos": 3,
+      "expulsiones": 0,
+      "definidoPor": "DIFERENCIA_GOLES",
+      "ordenSorteo": null,
+      "indicadores": {
+        "efectividad": 50
+      }
+    },
+    {
+      "posicion": 4,
+      "equipo": {
+        "id": "d1746001-0000-4000-8000-000000000001",
+        "nombre": "Halcones"
+      },
+      "pj": 2,
+      "pg": 1,
+      "pe": 0,
+      "pp": 1,
+      "gf": 1,
+      "gc": 3,
+      "dg": -2,
+      "puntos": 3,
+      "expulsiones": 0,
+      "definidoPor": "DIFERENCIA_GOLES",
+      "ordenSorteo": null,
+      "indicadores": {
+        "efectividad": 50
+      }
+    }
+  ],
+  "empatesPendientes": []
+}
+
+## Programador (consulta)
+> GET /api/v1/jornadas/d174a000-0000-4000-8000-000000000001/tabla  (cuenta: Programador de prueba)
+< HTTP 200
+{
+  "jornada": {
+    "id": "d174a000-0000-4000-8000-000000000001",
+    "numero": 1
+  },
+  "generadaEn": "2026-12-03T01:49:58.415504-06:00",
+  "tabla": {
+    "grupo": {
+      "id": "d1744000-0000-4000-8000-000000000001",
+      "nombre": "A"
+    },
+    "temporada": {
+      "id": "d1741000-0000-4000-8000-000000000001",
+      "nombre": "Temporada prueba B-17"
+    },
+    "categoria": {
+      "id": "d1742000-0000-4000-8000-000000000001",
+      "nombre": "Libre (prueba B-17)"
+    },
+    "parametros": {
+      "version": 1,
+      "esDemo": true,
+      "puntosVictoria": 3,
+      "puntosEmpate": 1,
+      "puntosDerrota": 0,
+      "criteriosDesempate": [
+        "PUNTOS",
+        "DIFERENCIA_GOLES",
+        "GOLES_FAVOR",
+        "ENFRENTAMIENTO_DIRECTO",
+        "MENOS_EXPULSIONES",
+        "SORTEO"
+      ],
+      "admiteSorteo": true
+    },
+    "filas": [
+      {
+        "posicion": 1,
+        "equipo": {
+          "id": "d1746002-0000-4000-8000-000000000001",
+          "nombre": "Toros"
+        },
+        "pj": 1,
+        "pg": 1,
+        "pe": 0,
+        "pp": 0,
+        "gf": 3,
+        "gc": 0,
+        "dg": 3,
+        "puntos": 3,
+        "expulsiones": 1,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 100
+        }
+      },
+      {
+        "posicion": 2,
+        "equipo": {
+          "id": "d1746003-0000-4000-8000-000000000001",
+          "nombre": "Pumas"
+        },
+        "pj": 2,
+        "pg": 1,
+        "pe": 0,
+        "pp": 1,
+        "gf": 2,
+        "gc": 1,
+        "dg": 1,
+        "puntos": 3,
+        "expulsiones": 0,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 50
+        }
+      },
+      {
+        "posicion": 3,
+        "equipo": {
+          "id": "d1746001-0000-4000-8000-000000000001",
+          "nombre": "Halcones"
+        },
+        "pj": 2,
+        "pg": 1,
+        "pe": 0,
+        "pp": 1,
+        "gf": 1,
+        "gc": 3,
+        "dg": -2,
+        "puntos": 3,
+        "expulsiones": 0,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 50
+        }
+      },
+      {
+        "posicion": 4,
+        "equipo": {
+          "id": "d1746004-0000-4000-8000-000000000001",
+          "nombre": "Lobos"
+        },
+        "pj": 1,
+        "pg": 0,
+        "pe": 0,
+        "pp": 1,
+        "gf": 0,
+        "gc": 2,
+        "dg": -2,
+        "puntos": 0,
+        "expulsiones": 0,
+        "definidoPor": null,
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 0
+        }
+      }
+    ],
+    "empatesPendientes": []
+  }
+}
+
+## jornada inexistente
+> GET /api/v1/jornadas/d174a000-0000-4000-8000-000000000999/tabla  (cuenta: Presidente de prueba)
+< HTTP 404
+{
+  "detail": "El recurso no existe o no tienes acceso a él.",
+  "instance": "/api/v1/jornadas/d174a000-0000-4000-8000-000000000999/tabla",
+  "status": 404,
+  "title": "Recurso no encontrado",
+  "type": "https://siglim.mx/errores/no-encontrado",
+  "codigo": "NO_ENCONTRADO"
+}
+
+## sin sesion
+{"type":"https://siglim.mx/errores/no-autenticado","title":"No autenticado","status":401,"detail":"Inicia sesión para continuar.","instance":"/api/v1/jornadas/d174a000-0000-4000-8000-000000000001/tabla","codigo":"NO_AUTENTICADO"}
+< HTTP 401
+
+## V-2 · La foto de la jornada 2 tras la corrección de H-28.3 (el resultado de P3 pasó de 1-0 a 0-3)
+## H28 CA-3 foto J2 sin cambios
+> GET /api/v1/jornadas/d174a000-0000-4000-8000-000000000002/tabla  (cuenta: Presidente de prueba)
+< HTTP 200
+{
+  "jornada": {
+    "id": "d174a000-0000-4000-8000-000000000002",
+    "numero": 2
+  },
+  "generadaEn": "2026-12-03T01:50:14.662191-06:00",
+  "tabla": {
+    "grupo": {
+      "id": "d1744000-0000-4000-8000-000000000001",
+      "nombre": "A"
+    },
+    "temporada": {
+      "id": "d1741000-0000-4000-8000-000000000001",
+      "nombre": "Temporada prueba B-17"
+    },
+    "categoria": {
+      "id": "d1742000-0000-4000-8000-000000000001",
+      "nombre": "Libre (prueba B-17)"
+    },
+    "parametros": {
+      "version": 1,
+      "esDemo": true,
+      "puntosVictoria": 3,
+      "puntosEmpate": 1,
+      "puntosDerrota": 0,
+      "criteriosDesempate": [
+        "PUNTOS",
+        "DIFERENCIA_GOLES",
+        "GOLES_FAVOR",
+        "ENFRENTAMIENTO_DIRECTO",
+        "MENOS_EXPULSIONES",
+        "SORTEO"
+      ],
+      "admiteSorteo": true
+    },
+    "filas": [
+      {
+        "posicion": 1,
+        "equipo": {
+          "id": "d1746002-0000-4000-8000-000000000001",
+          "nombre": "Toros"
+        },
+        "pj": 2,
+        "pg": 1,
+        "pe": 0,
+        "pp": 1,
+        "gf": 3,
+        "gc": 1,
+        "dg": 2,
+        "puntos": 3,
+        "expulsiones": 1,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 50
+        }
+      },
+      {
+        "posicion": 2,
+        "equipo": {
+          "id": "d1746003-0000-4000-8000-000000000001",
+          "nombre": "Pumas"
+        },
+        "pj": 2,
+        "pg": 1,
+        "pe": 0,
+        "pp": 1,
+        "gf": 2,
+        "gc": 1,
+        "dg": 1,
+        "puntos": 3,
+        "expulsiones": 0,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 50
+        }
+      },
+      {
+        "posicion": 3,
+        "equipo": {
+          "id": "d1746004-0000-4000-8000-000000000001",
+          "nombre": "Lobos"
+        },
+        "pj": 2,
+        "pg": 1,
+        "pe": 0,
+        "pp": 1,
+        "gf": 1,
+        "gc": 2,
+        "dg": -1,
+        "puntos": 3,
+        "expulsiones": 0,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 50
+        }
+      },
+      {
+        "posicion": 4,
+        "equipo": {
+          "id": "d1746001-0000-4000-8000-000000000001",
+          "nombre": "Halcones"
+        },
+        "pj": 2,
+        "pg": 1,
+        "pe": 0,
+        "pp": 1,
+        "gf": 1,
+        "gc": 3,
+        "dg": -2,
+        "puntos": 3,
+        "expulsiones": 0,
+        "definidoPor": "DIFERENCIA_GOLES",
+        "ordenSorteo": null,
+        "indicadores": {
+          "efectividad": 50
+        }
+      }
+    ],
+    "empatesPendientes": []
+  }
+}
+
+
+## Observación · primer intento: cancelar P2 y P4 (EN_CURSO) responde 409 RF-046
+## B16 cerrar J1
+> POST /api/v1/partidos/d174b002-0000-4000-8000-000000000001/transiciones  (cuenta: Programador de prueba)
+> {"estadoNuevo":"CANCELADO","motivo":"Cancelado por lluvia: el campo quedó inundado (prueba B-16.3)"}
+< HTTP 409
+{
+  "detail": "Un partido EN_CURSO no puede pasar a CANCELADO.",
+  "instance": "/api/v1/partidos/d174b002-0000-4000-8000-000000000001/transiciones",
+  "status": 409,
+  "title": "Conflicto con el estado actual",
+  "type": "https://siglim.mx/errores/rf-046",
+  "codigo": "RF-046",
+  "estadoActual": "EN_CURSO",
+  "accionesPermitidas": [
+    "SUSPENDER"
