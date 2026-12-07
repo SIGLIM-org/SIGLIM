@@ -335,6 +335,23 @@ SELECT prueba.espera_error($$UPDATE siglim.cedulas SET estado = 'APROBADA', apro
   WHERE id = 'b1000000-0000-4000-8000-000000000001'$$, 'RF-124');
 COMMIT;
 
+-- DEF-17 · DEC-222, RNF-012: el árbitro designado ve el nombre del capturista (sin abrirle la fila del perfil);
+-- un árbitro no designado no (se revierte para no alterar el resto del flujo)
+BEGIN;
+SET LOCAL ROLE siglim_app;
+SELECT prueba.como('30000000-0000-4000-8000-000000000004');   -- Árbitro central designado
+SELECT prueba.verifica(siglim.nombre_capturista('b1000000-0000-4000-8000-000000000001') = 'Capturista', 'DEF-17: el central ve el nombre del capturista');
+SELECT prueba.verifica((SELECT count(*) FROM siglim.perfiles WHERE id = '30000000-0000-4000-8000-000000000003') = 0, 'RNF-012: el perfil del capturista sigue oculto al árbitro');
+SELECT prueba.como('30000000-0000-4000-8000-000000000003');   -- El propio capturista
+SELECT prueba.verifica(siglim.nombre_capturista('b1000000-0000-4000-8000-000000000001') = 'Capturista', 'DEF-17: el capturista ve su nombre');
+SELECT prueba.como(:'admin');
+INSERT INTO siglim.perfiles (id, nombre_mostrado) VALUES ('30000000-0000-4000-8000-000000000019', 'Árbitro sin designar');
+INSERT INTO siglim.asignaciones_rol (perfil_id, rol_id, liga_id, ambito, creado_por)
+SELECT '30000000-0000-4000-8000-000000000019', r.id, r.liga_id, 'PROPIO', :'admin' FROM siglim.roles r WHERE r.codigo = 'ARBITRO';
+SELECT prueba.como('30000000-0000-4000-8000-000000000019');
+SELECT prueba.verifica(siglim.nombre_capturista('b1000000-0000-4000-8000-000000000001') IS NULL, 'DEF-17: un árbitro no designado no ve el nombre del capturista');
+ROLLBACK;
+
 BEGIN;
 SET LOCAL ROLE siglim_app;
 SELECT prueba.como('30000000-0000-4000-8000-000000000004', 'Cédula correcta');   -- Árbitro designado aprueba

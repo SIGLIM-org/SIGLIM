@@ -38,7 +38,7 @@ import org.springframework.stereotype.Repository;
  * y {@code tg_cedula_en_captura} repiten las reglas como última garantía.
  *
  * <p>Refs: H-16.1, H-17.1, H-17.2, RF-019, RF-020, RF-025, RF-047, RF-048, RF-110, RF-123, RF-124, RF-126, VAL-009,
- * DEC-222, DEC-224, DEC-226, DEC-227, DEC-228, ADR-0014
+ * DEC-222, DEC-224, DEC-226, DEC-227, DEC-228, DEF-17, ADR-0014
  */
 @Repository
 class CedulaRepository {
@@ -217,7 +217,7 @@ class CedulaRepository {
                                c.observaciones, c.enviada_en, c.plazo_vence_en, c.creado_en, c.actualizado_en,
                                c.devuelta_observaciones, c.aprobada_en, c.aprobada_por_comision,
                         """ + PLAZO_VENCIDO + " AS plazo_vencido_efectivo," + """
-                               c.capturista_id, cap.nombre_mostrado AS capturista_nombre,
+                               c.capturista_id, siglim.nombre_capturista(c.id) AS capturista_nombre,
                                c.aprobada_por, apr.nombre_mostrado AS aprobada_por_nombre,
                                p.id AS partido_id, p.inicio, p.estado AS partido_estado,
                                el.id AS local_id, el.nombre AS local_nombre,
@@ -232,7 +232,6 @@ class CedulaRepository {
                           JOIN equipos el ON el.id = p.equipo_local_id
                           JOIN equipos ev ON ev.id = p.equipo_visitante_id
                           LEFT JOIN equipos np ON np.id = c.no_presentado_equipo_id
-                          LEFT JOIN perfiles cap ON cap.id = c.capturista_id
                           LEFT JOIN perfiles apr ON apr.id = c.aprobada_por
                          WHERE c.id = :cedula
                         """)
@@ -883,7 +882,6 @@ class CedulaRepository {
               JOIN equipos el ON el.id = p.equipo_local_id
               JOIN equipos ev ON ev.id = p.equipo_visitante_id
               JOIN canchas ca ON ca.id = p.cancha_id
-              LEFT JOIN perfiles cap ON cap.id = c.capturista_id
             """;
 
     /**
@@ -907,7 +905,7 @@ class CedulaRepository {
      */
     List<FilaBandeja> listarBandeja(UUID ligaId, FiltroCedulas filtro, AlcanceAutorizacion alcance, UUID perfilId) {
         return conFiltrosBandeja(jdbc.sql("""
-                        SELECT c.id, c.estado, c.capturista_id, cap.nombre_mostrado AS capturista_nombre,
+                        SELECT c.id, c.estado, c.capturista_id, siglim.nombre_capturista(c.id) AS capturista_nombre,
                                c.goles_local, c.goles_visitante, c.penales_local, c.penales_visitante,
                                c.no_presentado_equipo_id IS NOT NULL AS por_default, c.enviada_en, c.plazo_vence_en,
                         """ + PLAZO_VENCIDO + " AS plazo_vencido_efectivo, " + ES_CENTRAL + " AS es_central," + """
