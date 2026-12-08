@@ -33,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       permiso y cuenta con la misma condición.</li>
  *   <li><b>Solo cobros manuales (RF-137).</b> {@code POST /cobros} crea {@code tipo = MANUAL} con
  *       estado {@code PENDIENTE}. Los cobros de arbitraje, cancha y multa los generan sus flujos
- *       (RF-136 y RF-133, backlog) y no se aceptan por este endpoint.</li>
+ *       (RF-136, B-30; RF-133, B-23.1) y no se aceptan por este endpoint.</li>
  *   <li><b>Destino.</b> El club es obligatorio y debe existir en la liga. El equipo es opcional; si
  *       se indica, debe existir y pertenecer a ese club ({@code 422 REFERENCIA_INVALIDA}).</li>
  *   <li><b>Monto y periodo.</b> El monto es {@link BigDecimal} mayor que cero; la fecha límite no

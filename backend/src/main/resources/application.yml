@@ -87,12 +87,17 @@ siglim:
       usuario: ${SIGLIM_SMTP_USUARIO:}
       contrasena: ${SIGLIM_SMTP_CONTRASENA:}
       tiempo-espera: 10s     # [PROPUESTA] conexión, lectura y escritura
-  # Cobros automáticos al publicar la jornada (B-30, RF-136).
+  # Cobros automáticos al publicar la jornada (B-30, RF-136) y de multas (B-23.1, RF-133).
   tesoreria:
     cobros-automaticos:
       # [PROPUESTA] El ERS no fija el periodo de pago: la fecha límite es el día del partido (o hoy,
       # si ya pasó) más estos días, en America/Mexico_City. Después lo vence la tarea (RF-141).
       dias-para-pagar: 7
+    # Cobro de una multa al resolver un expediente (B-23.1, RF-133).
+    multas:
+      # [PROPUESTA] El ERS no fija el plazo: la fecha límite es el día de la resolución más estos días,
+      # en America/Mexico_City. Después lo vence la tarea (RF-141).
+      dias-para-pagar: 15
 
 # Monitoreo (RNF-001, RNF-011): solo /actuator/health, sin detalles internos hacia afuera.
 management:
