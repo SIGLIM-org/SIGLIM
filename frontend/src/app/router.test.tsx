@@ -486,8 +486,9 @@ describe('router', () => {
 
     montar('/app')
 
+    // UI-002: Inicio saluda a la persona de la sesión (F-07).
     expect(
-      await screen.findByRole('heading', { name: 'Inicio' }),
+      await screen.findByRole('heading', { level: 1, name: /Ana Pérez/ }),
     ).toBeInTheDocument()
     expect(
       screen.getByRole('navigation', { name: 'Menú Ejecutivo' }),
