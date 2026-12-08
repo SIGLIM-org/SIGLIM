@@ -20,6 +20,9 @@ import java.util.UUID;
  *
  * @param equiposPorArbitro equipos activos por cada árbitro validado (RF-114); si se omite,
  *                          conserva el de la versión vigente y la primera versión usa 4 [DEMO]
+ * @param plazoRecursoDiasHabiles días hábiles para interponer un recurso de inconformidad
+ *                          (RF-067); si se omite, conserva el de la versión vigente y la primera
+ *                          versión usa 3 [DEMO] [PROPUESTA] (PEN-041)
  * @param fechasFaseRegular total de fechas de la fase regular (RN-049); si se omite, conserva el de
  *                          la versión vigente y la primera versión lo deja sin definir
  * @param fechasFinalesUnidadDeportiva últimas fechas en que se advierte una cancha externa
@@ -55,6 +58,7 @@ public record RegistrarParametrosRequest(
         Integer equiposDescienden,
         Boolean permiteCambioClub,
         Integer equiposPorArbitro,
+        Integer plazoRecursoDiasHabiles,
         Integer fechasFaseRegular,
         Integer fechasFinalesUnidadDeportiva,
         Integer vueltas,

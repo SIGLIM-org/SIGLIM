@@ -1,5 +1,5 @@
 -- Propuesta de ascensos y descensos (B-24.1, RF-073 a RF-075, DEC-313, DEC-314): la migración
--- 20261208100000_propuestas_movimiento_validacion.sql. Una sola propuesta pendiente o validada por
+-- 20261208110000_propuestas_movimiento_validacion.sql. Una sola propuesta pendiente o validada por
 -- temporada, la transición PROPUESTA → VALIDADA | OBSERVADA por alguien distinto de quien la generó y con
 -- motivo, el detalle inmutable y el permiso nuevo del Programador.
 -- Usa los datos de prueba_flujo.sql: la temporada 50...01 con sus parámetros, la categoría «Segunda»

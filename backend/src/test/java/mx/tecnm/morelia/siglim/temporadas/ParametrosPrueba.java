@@ -50,6 +50,7 @@ final class ParametrosPrueba {
         Integer equiposDescienden = 2;
         Boolean permiteCambioClub = true;
         Integer equiposPorArbitro = 4;
+        Integer plazoRecursoDiasHabiles;
         Integer fechasFaseRegular;
         Integer fechasFinalesUnidadDeportiva;
         Integer vueltas;
@@ -99,6 +100,12 @@ final class ParametrosPrueba {
             return this;
         }
 
+        /** Plazo del recurso (RF-067); {@code null} lo hereda de la vigente. */
+        Juego plazoRecurso(Integer dias) {
+            plazoRecursoDiasHabiles = dias;
+            return this;
+        }
+
         Juego categoria(UUID categoriaId, Integer duracion, Integer bloque) {
             if (categorias == null) {
                 categorias = new ArrayList<>();
@@ -137,7 +144,7 @@ final class ParametrosPrueba {
                     criteriosDesempate == null ? null : List.copyOf(criteriosDesempate), golesDefaultGanador,
                     golesDefaultPerdedor, plazoValidacionCedulaHoras, duracionJuegoMin, bloqueCanchaMin,
                     clasificadosLiguilla, formatoLiguilla, empateLiguillaPorPenales, equiposAscienden,
-                    equiposDescienden, permiteCambioClub, equiposPorArbitro, fechasFaseRegular,
+                    equiposDescienden, permiteCambioClub, equiposPorArbitro, plazoRecursoDiasHabiles, fechasFaseRegular,
                     fechasFinalesUnidadDeportiva, vueltas, horaInicioJuego, horaFinJuego, esDemo,
                     categorias == null ? null : List.copyOf(categorias), motivo);
         }

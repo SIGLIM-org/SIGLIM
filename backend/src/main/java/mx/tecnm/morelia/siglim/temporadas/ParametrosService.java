@@ -117,6 +117,9 @@ public class ParametrosService {
     private static final int MAXIMO_MOVIMIENTOS = 32;
     /** [PROPUESTA] Tope de equipos por árbitro de la cuota de RF-114. */
     private static final int MAXIMO_EQUIPOS_POR_ARBITRO = 100;
+
+    /** Tope razonable del plazo del recurso, en días hábiles (cabe en {@code smallint}). */
+    private static final int MAXIMO_PLAZO_RECURSO = 60;
     /** [PROPUESTA] Tope de fechas de la fase regular y de las últimas fechas de VAL-027. */
     private static final int MAXIMO_FECHAS = 99;
     /** {@code ck_parametros_vueltas}: de 1 a 4 vueltas del calendario (DEC-174). */
@@ -132,8 +135,8 @@ public class ParametrosService {
      * Campos [DEMO] que la interfaz rotula «No oficial» mientras {@code esDemo} sea {@code true}
      * (D2): puntos (DEC-26), desempates (DEC-27), marcador por default (DEC-24), plazo de la cédula
      * (DEC-20), bloque de cancha (DEC-25), liguilla (DEC-28), ascensos y descensos (DEC-29), la
-     * cuota de árbitros (RF-114), las últimas fechas sin canchas externas (VAL-027) y el horario de
-     * juego (DEC-176). El total de fechas de la fase regular no es [DEMO]: es el calendario de la
+     * cuota de árbitros (RF-114), el plazo del recurso (RF-067, PEN-041), las últimas fechas sin
+     * canchas externas (VAL-027) y el horario de juego (DEC-176). El total de fechas de la fase regular no es [DEMO]: es el calendario de la
      * temporada. No incluye {@code duracionJuegoMin}, que DEC-25 adopta como estándar, ni
      * {@code permiteCambioClub}, que decide DEC-13, ni {@code vueltas}, que no es [DEMO]: la fija
      * quien configura los parámetros de la temporada (DEC-174, DEC-194).
@@ -142,7 +145,8 @@ public class ParametrosService {
             "puntosVictoria", "puntosEmpate", "puntosDerrota", "criteriosDesempate",
             "golesDefaultGanador", "golesDefaultPerdedor", "plazoValidacionCedulaHoras", "bloqueCanchaMin",
             "clasificadosLiguilla", "formatoLiguilla", "empateLiguillaPorPenales",
-            "equiposAscienden", "equiposDescienden", "equiposPorArbitro", "fechasFinalesUnidadDeportiva",
+            "equiposAscienden", "equiposDescienden", "equiposPorArbitro", "plazoRecursoDiasHabiles",
+            "fechasFinalesUnidadDeportiva",
             "horaInicioJuego", "horaFinJuego");
 
     /** Campos de una versión en el orden del contrato, para {@code camposCambiados}. */
@@ -241,6 +245,7 @@ public class ParametrosService {
 
         FilaVersion vigente = parametros.buscarVigente(temporada.id()).orElse(null);
         valores = heredarEquiposPorArbitro(valores, peticion, vigente);
+        valores = heredarPlazoRecurso(valores, peticion, vigente);
         valores = heredarLocalia(valores, peticion, vigente);
         valores = heredarCalendario(valores, peticion, vigente);
         validarHorarioAlcanzaBloque(valores);
@@ -275,6 +280,21 @@ public class ParametrosService {
                 ? ParametrosPredeterminadosDto.DE_LA_TABLA.equiposPorArbitro()
                 : vigente.valores().equiposPorArbitro();
         return valores.conEquiposPorArbitro(heredado);
+    }
+
+    /**
+     * RF-067: una petición sin {@code plazoRecursoDiasHabiles} conserva el plazo de la versión
+     * vigente; solo la primera versión usa los 3 días hábiles [DEMO] [PROPUESTA] de la tabla.
+     */
+    private static ValoresParametros heredarPlazoRecurso(ValoresParametros valores,
+            RegistrarParametrosRequest peticion, FilaVersion vigente) {
+        if (peticion.plazoRecursoDiasHabiles() != null) {
+            return valores;
+        }
+        int heredado = vigente == null
+                ? ParametrosPredeterminadosDto.DE_LA_TABLA.plazoRecursoDiasHabiles()
+                : vigente.valores().plazoRecursoDiasHabiles();
+        return valores.conPlazoRecursoDiasHabiles(heredado);
     }
 
     /**
@@ -402,6 +422,11 @@ public class ParametrosService {
                 ? ParametrosPredeterminadosDto.DE_LA_TABLA.equiposPorArbitro()
                 : errores.entero("equiposPorArbitro", p.equiposPorArbitro(), 1, MAXIMO_EQUIPOS_POR_ARBITRO,
                         "los equipos por árbitro de la cuota (RF-114)");
+        // RF-067: si se omite, registrar() lo reemplaza por el de la versión vigente tras el candado.
+        int plazoRecurso = p.plazoRecursoDiasHabiles() == null
+                ? ParametrosPredeterminadosDto.DE_LA_TABLA.plazoRecursoDiasHabiles()
+                : errores.entero("plazoRecursoDiasHabiles", p.plazoRecursoDiasHabiles(), 1, MAXIMO_PLAZO_RECURSO,
+                        "los días hábiles para interponer un recurso (RF-067)");
 
         // RF-120, RN-049: si se omiten, registrar() los reemplaza por los de la versión vigente.
         Integer fechasFaseRegular = p.fechasFaseRegular() == null ? null
@@ -423,7 +448,7 @@ public class ParametrosService {
         errores.lanzarSiHay();
         return new ValoresParametros(victoria, empate, derrota, criterios, ganador, perdedor, plazo, duracion, bloque,
                 clasificados, p.formatoLiguilla(), p.empateLiguillaPorPenales(), ascienden, descienden,
-                p.permiteCambioClub(), equiposPorArbitro, fechasFaseRegular, fechasFinales, vueltas, horario.inicio(),
+                p.permiteCambioClub(), equiposPorArbitro, plazoRecurso, fechasFaseRegular, fechasFinales, vueltas, horario.inicio(),
                 horario.fin(), p.esDemo() == null || p.esDemo(), categorias);
     }
 
@@ -572,7 +597,7 @@ public class ParametrosService {
                 v.puntosDerrota(), v.criteriosDesempate(), v.golesDefaultGanador(), v.golesDefaultPerdedor(),
                 v.plazoValidacionCedulaHoras(), v.duracionJuegoMin(), v.bloqueCanchaMin(), v.clasificadosLiguilla(),
                 v.formatoLiguilla(), v.empateLiguillaPorPenales(), v.equiposAscienden(), v.equiposDescienden(),
-                v.permiteCambioClub(), v.equiposPorArbitro(), v.fechasFaseRegular(),
+                v.permiteCambioClub(), v.equiposPorArbitro(), v.plazoRecursoDiasHabiles(), v.fechasFaseRegular(),
                 v.fechasFinalesUnidadDeportiva(), v.vueltas(), v.horaInicioJuego(), v.horaFinJuego(),
                 categorias.stream()
                         .map(c -> new ParametrosCategoriaDto(c.categoria(), c.duracionJuegoMin(), c.bloqueCanchaMin()))
@@ -621,6 +646,7 @@ public class ParametrosService {
         campos.put("equiposDescienden", ValoresParametros::equiposDescienden);
         campos.put("permiteCambioClub", ValoresParametros::permiteCambioClub);
         campos.put("equiposPorArbitro", ValoresParametros::equiposPorArbitro);
+        campos.put("plazoRecursoDiasHabiles", ValoresParametros::plazoRecursoDiasHabiles);
         campos.put("fechasFaseRegular", ValoresParametros::fechasFaseRegular);
         campos.put("fechasFinalesUnidadDeportiva", ValoresParametros::fechasFinalesUnidadDeportiva);
         campos.put("vueltas", ValoresParametros::vueltas);

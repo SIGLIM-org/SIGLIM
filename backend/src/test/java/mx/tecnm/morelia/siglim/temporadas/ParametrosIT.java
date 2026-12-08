@@ -114,7 +114,7 @@ class ParametrosIT extends BaseDatosPrueba {
                 tabla.plazoValidacionCedulaHoras(), tabla.duracionJuegoMin(), tabla.bloqueCanchaMin(),
                 tabla.clasificadosLiguilla(), tabla.formatoLiguilla(), tabla.empateLiguillaPorPenales(),
                 tabla.equiposAscienden(), tabla.equiposDescienden(), tabla.permiteCambioClub(),
-                tabla.equiposPorArbitro(), tabla.fechasFaseRegular(), tabla.fechasFinalesUnidadDeportiva(),
+                tabla.equiposPorArbitro(), tabla.plazoRecursoDiasHabiles(), tabla.fechasFaseRegular(), tabla.fechasFinalesUnidadDeportiva(),
                 tabla.vueltas(), tabla.horaInicioJuego(), tabla.horaFinJuego(), tabla.esDemo()))
                 .isEqualTo(ParametrosPredeterminadosDto.DE_LA_TABLA);
     }

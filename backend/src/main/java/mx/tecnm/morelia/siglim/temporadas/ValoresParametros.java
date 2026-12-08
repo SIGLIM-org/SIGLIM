@@ -11,6 +11,8 @@ import java.util.UUID;
  *
  * <p>Refs: H-05.2, H-32.3, RF-006, RF-100, DEC-174, DEC-176
  *
+ * @param plazoRecursoDiasHabiles     días hábiles para interponer un recurso, 3 [DEMO] [PROPUESTA]
+ *                                     (RF-067, PEN-041)
  * @param fechasFaseRegular            total de fechas de la fase regular; {@code null} si no se
  *                                     definió (RN-049)
  * @param fechasFinalesUnidadDeportiva últimas fechas sin canchas externas, 10 [DEMO] (VAL-027)
@@ -36,6 +38,7 @@ record ValoresParametros(
         int equiposDescienden,
         boolean permiteCambioClub,
         int equiposPorArbitro,
+        int plazoRecursoDiasHabiles,
         Integer fechasFaseRegular,
         int fechasFinalesUnidadDeportiva,
         int vueltas,
@@ -54,7 +57,7 @@ record ValoresParametros(
         return new ValoresParametros(puntosVictoria, puntosEmpate, puntosDerrota, criteriosDesempate,
                 golesDefaultGanador, golesDefaultPerdedor, plazoValidacionCedulaHoras, duracionJuegoMin,
                 bloqueCanchaMin, clasificadosLiguilla, formatoLiguilla, empateLiguillaPorPenales, equiposAscienden,
-                equiposDescienden, permiteCambioClub, equiposPorArbitro, fechasFaseRegular,
+                equiposDescienden, permiteCambioClub, equiposPorArbitro, plazoRecursoDiasHabiles, fechasFaseRegular,
                 fechasFinalesUnidadDeportiva, vueltas, horaInicioJuego, horaFinJuego, esDemo, otras);
     }
 
@@ -63,8 +66,17 @@ record ValoresParametros(
         return new ValoresParametros(puntosVictoria, puntosEmpate, puntosDerrota, criteriosDesempate,
                 golesDefaultGanador, golesDefaultPerdedor, plazoValidacionCedulaHoras, duracionJuegoMin,
                 bloqueCanchaMin, clasificadosLiguilla, formatoLiguilla, empateLiguillaPorPenales, equiposAscienden,
-                equiposDescienden, permiteCambioClub, otro, fechasFaseRegular, fechasFinalesUnidadDeportiva, vueltas,
+                equiposDescienden, permiteCambioClub, otro, plazoRecursoDiasHabiles, fechasFaseRegular, fechasFinalesUnidadDeportiva, vueltas,
                 horaInicioJuego, horaFinJuego, esDemo, categorias);
+    }
+
+    /** Los mismos valores con otro plazo para interponer un recurso (RF-067). */
+    ValoresParametros conPlazoRecursoDiasHabiles(int otro) {
+        return new ValoresParametros(puntosVictoria, puntosEmpate, puntosDerrota, criteriosDesempate,
+                golesDefaultGanador, golesDefaultPerdedor, plazoValidacionCedulaHoras, duracionJuegoMin,
+                bloqueCanchaMin, clasificadosLiguilla, formatoLiguilla, empateLiguillaPorPenales, equiposAscienden,
+                equiposDescienden, permiteCambioClub, equiposPorArbitro, otro, fechasFaseRegular,
+                fechasFinalesUnidadDeportiva, vueltas, horaInicioJuego, horaFinJuego, esDemo, categorias);
     }
 
     /** Los mismos valores con otros parámetros de localía (RF-120, RN-049). */
@@ -72,7 +84,7 @@ record ValoresParametros(
         return new ValoresParametros(puntosVictoria, puntosEmpate, puntosDerrota, criteriosDesempate,
                 golesDefaultGanador, golesDefaultPerdedor, plazoValidacionCedulaHoras, duracionJuegoMin,
                 bloqueCanchaMin, clasificadosLiguilla, formatoLiguilla, empateLiguillaPorPenales, equiposAscienden,
-                equiposDescienden, permiteCambioClub, equiposPorArbitro, otrasFechasFaseRegular, otrasFechasFinales,
+                equiposDescienden, permiteCambioClub, equiposPorArbitro, plazoRecursoDiasHabiles, otrasFechasFaseRegular, otrasFechasFinales,
                 vueltas, horaInicioJuego, horaFinJuego, esDemo, categorias);
     }
 
@@ -81,7 +93,7 @@ record ValoresParametros(
         return new ValoresParametros(puntosVictoria, puntosEmpate, puntosDerrota, criteriosDesempate,
                 golesDefaultGanador, golesDefaultPerdedor, plazoValidacionCedulaHoras, duracionJuegoMin,
                 bloqueCanchaMin, clasificadosLiguilla, formatoLiguilla, empateLiguillaPorPenales, equiposAscienden,
-                equiposDescienden, permiteCambioClub, equiposPorArbitro, fechasFaseRegular,
+                equiposDescienden, permiteCambioClub, equiposPorArbitro, plazoRecursoDiasHabiles, fechasFaseRegular,
                 fechasFinalesUnidadDeportiva, otrasVueltas, inicio, fin, esDemo, categorias);
     }
 
