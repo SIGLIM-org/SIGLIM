@@ -1,6 +1,7 @@
 # Diccionario de datos
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
+Versión 2.28 · 8 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 Versión 2.27 · 8 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 Versión 2.26 · 6 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 Versión 2.25 · 6 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
@@ -46,6 +47,7 @@ Versión 2.25 · 6 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alinead
 | 2.26 | 6 de diciembre de 2026 | Migración `20261206110000_nombre_capturista_cedula.sql` (DEF-17, DEC-221, DEC-222, RNF-012): función nueva `nombre_capturista(uuid)` (SECURITY DEFINER, lectura mínima). Devuelve solo `perfiles.nombre_mostrado` del capturista de la cédula, para la liga, el propio capturista o un árbitro con designación vigente en el partido; `NULL` para los demás. La bandeja y la consulta de la cédula la usan en lugar del `LEFT JOIN perfiles`, que `perfiles_leer` dejaba vacío para el árbitro. No cambia `perfiles_leer`: la fila del perfil (correo, persona) sigue oculta. Sin cambios en tablas ni datos. |
 | 2.25 | 6 de diciembre de 2026 | Migración `20261206100000_cedula_visible_arbitro_designado.sql` (DEF-15, RF-123, VAL-021, DEC-221): funciones nuevas `es_arbitro_de_cedula_de_registro(uuid)` y `es_arbitro_de_cedula_de_persona(uuid)` (SECURITY DEFINER), verdaderas si la sesión tiene una designación vigente en un partido cuya cédula alinea ese registro o esa persona, o la involucra en una incidencia. Las políticas `registros_leer` y `personas_leer` agregan esa cláusula: el árbitro designado (ámbito propio, sin club) ve la alineación, los eventos y los involucrados de la cédula de su partido; un árbitro no designado, no. Incluye a los asistentes [PROPUESTA], porque DEC-221 ya les deja consultar la cédula. Sin cambios en tablas ni datos. |
 | 2.27 | 8 de diciembre de 2026 | Migración `20261208100000_recursos_inconformidad.sql` (B-21.1, RF-067, PEN-041, DEC-71): `parametros_temporada` agrega `plazo_recurso_dias_habiles` (`smallint`, no nulo, default 3 **[DEMO] [PROPUESTA]**) con `ck_parametros_plazo_recurso` (`> 0`); las versiones existentes reciben el default. Trigger nuevo `tg_recursos_expediente` (after insert or update, SECURITY DEFINER) sobre `recursos`: interponer exige el expediente `RESUELTO` y una resolución `PRIMERA` del mismo expediente y lo pasa a `EN_RECURSO`; resolver solo admite `INTERPUESTO → RESUELTO` con una resolución `RECURSO` del mismo expediente y lo pasa a `CERRADO`; los datos del recurso no cambian (`RF-067`). Va como `SECURITY DEFINER` porque la Directiva, que interpone, no puede actualizar expedientes (`expedientes_editar`). Índice único `ux_recursos_resolucion`: un recurso por resolución impugnada. Pruebas en `supabase/pruebas/prueba_flujo.sql`. |
+| 2.28 | 8 de diciembre de 2026 | Migración `20261208110000_propuestas_movimiento_validacion.sql` (B-24.1, RF-073 a RF-075, RN-035, DEC-312 a DEC-314): columnas nuevas `propuestas_movimiento.generada_por` (NOT NULL, FK → perfiles; la tabla no tenía filas) y `categorias_omitidas` (jsonb, arreglo de las categorías que no se calcularon con su causa, DEC-316; `CHECK` `ck_propuestas_omitidas`), `CHECK` `ck_propuestas_validador_distinto` (quien valida u observa no es quien generó) y `ck_propuestas_resolucion` (`validada_por` y `validada_en` solo fuera de `PROPUESTA`; `observaciones` obligatorias al resolver), índice único parcial `ux_propuestas_movimiento_vigente` (una propuesta `PROPUESTA` o `VALIDADA` por temporada; comentario `RF-073`), trigger `tg_propuestas_movimiento_transicion` (solo `PROPUESTA → VALIDADA \| OBSERVADA`, por alguien distinto de quien la generó, con motivo de 10 caracteres o más; no se borra; `RF-074`, `RN-021`, `RNF-015`) y protección contra `TRUNCATE`; `propuesta_movimiento_detalle` es inmutable (`tg_inmutable()`). Permiso nuevo `competencias.propuesta:GENERAR` para el `PROGRAMADOR` [PROPUESTA] y par incompatible `competencias.propuesta:GENERAR` / `competencias.propuesta:APROBAR`. Pruebas en `supabase/pruebas/prueba_propuestas_movimiento.sql`. |
 
 ## 1. Propósito y alcance
 
@@ -1729,6 +1731,8 @@ Restricciones, índices y triggers:
 
 - `ck_detalle_exclusion`: `CHECK (((NOT excluido) OR (motivo_exclusion IS NOT NULL)))`
 - `propuesta_movimiento_detalle_propuesta_id_equipo_id_key`: `UNIQUE (propuesta_id, equipo_id)`
+- Trigger `tg_propuesta_detalle_inmutable` (before delete or update) → `tg_inmutable()` (versión 2.28)
+- Trigger `tg_propuesta_detalle_sin_truncate` (before truncate, por sentencia) → `tg_inmutable()` (versión 2.28)
 
 #### `propuestas_movimiento`
 
@@ -1744,6 +1748,17 @@ Propuesta de ascensos y descensos con la versión de reglas usada; la valida el 
 | `validada_por` | uuid | Sí |  | FK → perfiles.id | Perfil que validó. |
 | `validada_en` | timestamptz | Sí |  |  | Fecha y hora de validación. |
 | `observaciones` | text | Sí |  |  | Observaciones del usuario que resolvió o capturó. |
+| `generada_por` | uuid | No |  | FK → perfiles.id | Perfil que generó la propuesta; nunca la valida ni la observa (RF-074, DEC-314). Versión 2.28. |
+| `categorias_omitidas` | jsonb | No | '[]'::jsonb |  | Categorías que mueven equipos pero no se calcularon: `[ { categoria { id, nombre }, codigo, motivo } ]` (DEC-316). Versión 2.28. |
+
+Restricciones, índices y triggers (versión 2.28):
+
+- `ck_propuestas_validador_distinto`: `CHECK (((validada_por IS NULL) OR (validada_por <> generada_por)))`
+- `ck_propuestas_omitidas`: `CHECK ((jsonb_typeof(categorias_omitidas) = 'array'))`
+- `ck_propuestas_resolucion`: `CHECK ((((estado = 'PROPUESTA') = ((validada_por IS NULL) AND (validada_en IS NULL))) AND ((estado = 'PROPUESTA') OR (observaciones IS NOT NULL))))`
+- Índice único `ux_propuestas_movimiento_vigente`: `USING btree (temporada_id) WHERE (estado = ANY (ARRAY['PROPUESTA', 'VALIDADA']))`; una observada no cuenta (DEC-313)
+- Trigger `tg_propuestas_movimiento_transicion` (before update or delete) → `tg_propuestas_movimiento_transicion()`: solo `PROPUESTA → VALIDADA | OBSERVADA` (`RF-074`), por un perfil distinto de `generada_por` (`RF-074`), con `observaciones` de al menos 10 caracteres (`RN-021`); temporada, parámetros, `generada_en`, `generada_por` y `categorias_omitidas` no cambian y la fila no se borra (`RNF-015`)
+- Trigger `tg_propuestas_movimiento_sin_truncate` (before truncate, por sentencia) → `tg_inmutable()`
 
 ### 5.11 M-11 Portal público y publicación
 
@@ -2134,7 +2149,7 @@ matriz inicial del Apéndice E del ERS (configurable, DEC-04), los pares incompa
 | `DIRECTIVA_CLUB` | Directiva de club | CLUB | Sí | arbitraje.arbitro:CONSULTAR, arbitraje.arbitro:PROPONER, canchas.solicitud:CREAR, disciplina.expediente:CONSULTAR, disciplina.recurso:INTERPONER, notificaciones.aviso:CONSULTAR, organizacion.afiliacion:CAPTURAR, organizacion.club:CONSULTAR, organizacion.directiva:EDITAR, organizacion.equipo:CONSULTAR, organizacion.equipo:EDITAR, organizacion.persona:CONSULTAR, organizacion.persona:EDITAR, organizacion.venta:SOLICITAR, partidos.partido:CONSULTAR, programacion.jornada:CONSULTAR, registros.documento:CONSULTAR, registros.documento:CREAR, registros.registro:CONSULTAR, registros.registro:EDITAR, reportes.reporte:CONSULTAR, reportes.reporte:EXPORTAR, seguridad.consentimiento:REGISTRAR, tesoreria.cobro:CONSULTAR, tesoreria.pago:PAGAR |
 | `JUGADOR_TUTOR` | Jugador o tutor | PROPIO | Sí | disciplina.expediente:CONSULTAR, notificaciones.aviso:CONSULTAR, partidos.partido:CONSULTAR, registros.documento:CONSULTAR, registros.registro:CONSULTAR |
 | `PRESIDENTE` | Presidente del Comité Ejecutivo | LIGA | Sí | auditoria.registro:CONSULTAR, canchas.cancha:CONSULTAR, canchas.solicitud:APROBAR, competencias.propuesta:APROBAR, disciplina.expediente:CONSULTAR, disciplina.recurso:RESOLVER, notificaciones.aviso:CONSULTAR, organizacion.afiliacion:APROBAR, organizacion.club:CONSULTAR, organizacion.directiva:APROBAR, organizacion.equipo:CONSULTAR, organizacion.venta:APROBAR, partidos.partido:CONSULTAR, partidos.sorteo:REGISTRAR, programacion.jornada:APROBAR, programacion.jornada:CONSULTAR, publicacion.comunicado:APROBAR, reportes.reporte:CONSULTAR, reportes.reporte:EXPORTAR, seguridad.permisos:APROBAR_INCOMPATIBLE, seguridad.rol:CONSULTAR, temporadas.interpretacion:APROBAR, temporadas.temporada:CONSULTAR |
-| `PROGRAMADOR` | Programador de partidos | LIGA | Sí | arbitraje.arbitro:CONSULTAR, arbitraje.designacion:AUTOMATICA, arbitraje.designacion:CONSULTAR, canchas.cancha:CONSULTAR, competencias.fase:EDITAR, notificaciones.aviso:CONSULTAR, organizacion.equipo:CONSULTAR, partidos.partido:CAMBIAR_ESTADO, partidos.partido:CONSULTAR, programacion.jornada:CONSULTAR, programacion.jornada:EDITAR, programacion.jornada:ENVIAR, temporadas.temporada:CONSULTAR |
+| `PROGRAMADOR` | Programador de partidos | LIGA | Sí | arbitraje.arbitro:CONSULTAR, arbitraje.designacion:AUTOMATICA, arbitraje.designacion:CONSULTAR, canchas.cancha:CONSULTAR, competencias.fase:EDITAR, competencias.propuesta:GENERAR, notificaciones.aviso:CONSULTAR, organizacion.equipo:CONSULTAR, partidos.partido:CAMBIAR_ESTADO, partidos.partido:CONSULTAR, programacion.jornada:CONSULTAR, programacion.jornada:EDITAR, programacion.jornada:ENVIAR, temporadas.temporada:CONSULTAR |
 | `SECRETARIO` | Secretario (liga) | LIGA | Sí | canchas.cancha:CONSULTAR, canchas.oficio:GENERAR, canchas.solicitud:CREAR, notificaciones.aviso:CONSULTAR, organizacion.afiliacion:CAPTURAR, organizacion.club:CONSULTAR, organizacion.club:EDITAR, organizacion.directiva:EDITAR, organizacion.equipo:CONSULTAR, organizacion.equipo:EDITAR, organizacion.persona:CONSULTAR, organizacion.persona:EDITAR, publicacion.comunicado:REDACTAR, registros.documento:CONSULTAR, registros.documento:VALIDAR, registros.registro:CONSULTAR, registros.registro:VALIDAR, reportes.reporte:CONSULTAR, reportes.reporte:EXPORTAR, seguridad.consentimiento:REGISTRAR, temporadas.convocatoria:EDITAR, temporadas.temporada:CONSULTAR |
 | `SISTEMA` | Sistema | LIGA | No | — |
 | `TESORERO` | Tesorero (liga) | LIGA | Sí | canchas.cancha:CONSULTAR, notificaciones.aviso:CONSULTAR, organizacion.club:CONSULTAR, organizacion.equipo:CONSULTAR, reportes.reporte:CONSULTAR, reportes.reporte:EXPORTAR, tesoreria.cobro:CONSULTAR, tesoreria.cobro:CREAR, tesoreria.pago:REGISTRAR, tesoreria.tarifa:EDITAR |
@@ -2208,6 +2223,7 @@ matriz inicial del Apéndice E del ERS (configurable, DEC-04), los pares incompa
 | M-09 | `disciplina.sancion:PUBLICAR` | Autorizar la difusión de sanciones (RF-068) |
 | M-10 | `competencias.fase:EDITAR` | Configurar fases finales y llaves (RF-076, RF-078) |
 | M-10 | `competencias.propuesta:APROBAR` | Validar ascensos y descensos (RF-074) |
+| M-10 | `competencias.propuesta:GENERAR` | Generar la propuesta de ascensos y descensos (RF-073); versión 2.28 |
 | M-11 | `publicacion.comunicado:APROBAR` | Aprobar o devolver comunicados (RF-090) |
 | M-11 | `publicacion.comunicado:REDACTAR` | Redactar comunicados y enviarlos a revisión |
 | M-12 | `reportes.reporte:CONSULTAR` | Consultar reportes de su ámbito (RF-091) |
@@ -2229,6 +2245,7 @@ matriz inicial del Apéndice E del ERS (configurable, DEC-04), los pares incompa
 | `partidos.cedula:CAPTURAR` | `partidos.cedula:APROBAR_VENCIDA` | Capturar y validar la cédula con plazo vencido (RN-044) |
 | `disciplina.expediente:RESOLVER` | `disciplina.recurso:RESOLVER` | Resolver un expediente y su recurso |
 | `publicacion.comunicado:REDACTAR` | `publicacion.comunicado:APROBAR` | Redactar y aprobar comunicados |
+| `competencias.propuesta:GENERAR` | `competencias.propuesta:APROBAR` | Generar y validar la propuesta de ascensos y descensos (RF-074); versión 2.28 |
 
 Ningún rol de la matriz inicial contiene un par incompatible.
 
