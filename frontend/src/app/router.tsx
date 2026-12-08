@@ -281,6 +281,18 @@ export const rutas: RouteObject[] = [
                 HydrateFallback: CargandoPagina,
               },
               {
+                // B-24.2 (B-04, UI-018): propuesta de ascensos y descensos de la temporada.
+                path: '/app/programacion/ascensos-descensos',
+                lazy: async () => {
+                  const { PantallaAscensos } = await import(
+                    '@/features/competencias/ascensos/PantallaAscensos'
+                  )
+
+                  return { Component: PantallaAscensos }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
                 path: '/app/programacion/designaciones',
                 lazy: async () => {
                   const { PantallaDesignaciones } = await import(
