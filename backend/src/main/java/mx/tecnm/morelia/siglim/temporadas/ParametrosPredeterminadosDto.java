@@ -29,6 +29,7 @@ public record ParametrosPredeterminadosDto(
         int equiposDescienden,
         boolean permiteCambioClub,
         int equiposPorArbitro,
+        int plazoRecursoDiasHabiles,
         Integer fechasFaseRegular,
         int fechasFinalesUnidadDeportiva,
         int vueltas,
@@ -38,7 +39,8 @@ public record ParametrosPredeterminadosDto(
 
     /**
      * Los {@code DEFAULT} de {@code parametros_temporada} en la migración
-     * {@code 20261020090000_esquema_inicial.sql} y {@code 20261125100000_programacion_automatica.sql};
+     * {@code 20261020090000_esquema_inicial.sql} y {@code 20261125100000_programacion_automatica.sql} (y el plazo del recurso de
+     * {@code 20261208100000_recursos_inconformidad.sql});
      * {@code ParametrosIT} comprueba que coincidan.
      */
     static final ParametrosPredeterminadosDto DE_LA_TABLA = new ParametrosPredeterminadosDto(
@@ -46,7 +48,7 @@ public record ParametrosPredeterminadosDto(
             List.of(CriterioDesempate.PUNTOS, CriterioDesempate.DIFERENCIA_GOLES, CriterioDesempate.GOLES_FAVOR,
                     CriterioDesempate.ENFRENTAMIENTO_DIRECTO, CriterioDesempate.MENOS_EXPULSIONES,
                     CriterioDesempate.SORTEO),
-            3, 0, 48, 90, 120, 8, FormatoLiguilla.PARTIDO_UNICO, true, 2, 2, true, 4, null, 10,
+            3, 0, 48, 90, 120, 8, FormatoLiguilla.PARTIDO_UNICO, true, 2, 2, true, 4, 3, null, 10,
             1, LocalTime.of(8, 0), LocalTime.of(18, 0), true);
 
     public ParametrosPredeterminadosDto {

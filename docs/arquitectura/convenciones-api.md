@@ -1,6 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
+Versión 5.57 · 8 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 Versión 5.56 · 6 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 Versión 5.55 · 6 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
@@ -106,6 +107,7 @@ Versión 5.55 · 6 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.54 | 3 de diciembre de 2026 | B-22.1: §6.9 con los efectos automáticos de `POST /expedientes/{id}/resoluciones` (DEC-302): baja del equipo (RF-130), partidos restantes por default al rival y finalizados sin cédula (RF-132), pérdida retroactiva de los partidos en que jugó el sancionado salvo los ya perdidos (RF-131), `409 RF-100` sin parámetros vigentes y la auditoría `DAR_BAJA_EQUIPO`, `OTORGAR_DEFAULT_RESTANTE`, `APLICAR_SANCION_RETROACTIVA` y el resumen `efectos` de `RESOLVER_EXPEDIENTE`. |
 | 5.56 | 6 de diciembre de 2026 | DEF-17: en la cédula y en la bandeja, `capturista.nombre` ya no va `null` para el árbitro designado en el partido (central o asistente): lo lee la función `nombre_capturista`. Sin cambios en los campos. |
 | 5.55 | 6 de diciembre de 2026 | DEF-16: §8 `GET /publico/programacion` sin `grupoId` ni `equipoId` solo trae los partidos de la temporada vigente (la `ACTIVA` o, si no hay, la `CERRADA` más reciente, DEC-247), la misma del encabezado del portal; `categoriaId` acota dentro de ella. Sin cambios en los campos. |
+| 5.57 | 8 de diciembre de 2026 | B-21.1: §6.9 con el contrato de `POST /expedientes/{id}/recursos` y `POST /recursos/{id}/resolucion` (RF-067, DEC-31): club que interpone, plazo en días hábiles desde la resolución con `409 RF-067` fuera de él, segunda instancia que cierra el expediente y auditoría `INTERPONER_RECURSO` y `RESOLVER_RECURSO`; §6.2 con el parámetro `plazoRecursoDiasHabiles` (3 **[DEMO] [PROPUESTA]**, PEN-041) y §3.2 con `RF-067` en `409`. |
 
 ## Índice
 
@@ -182,7 +184,7 @@ Versión 5.55 · 6 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | Cédula | Reabrir para corregir | `POST /cedulas/{id}/reapertura` | `{}` | `DEVUELTA → EN_CAPTURA` | `partidos.cedula:CAPTURAR` (`LIGA`) | ERS §4.3.2 |
 | Expediente | Iniciar revisión | `POST /expedientes/{id}/revision` | `{}` | `ABIERTO → EN_REVISION` | `disciplina.expediente:RESOLVER` | RF-062 |
 | Expediente | Resolver | `POST /expedientes/{id}/resoluciones` | ver §6.9 | `EN_REVISION → RESUELTO` | `disciplina.expediente:RESOLVER` | RF-062, RF-063 |
-| Expediente | Interponer recurso | `POST /expedientes/{id}/recursos` | `{ "motivo" }` | `RESUELTO → EN_RECURSO` | `disciplina.recurso:INTERPONER` | RF-067 (B) |
+| Expediente | Interponer recurso | `POST /expedientes/{id}/recursos` | `{ "clubId"?, "motivo" }` | `RESUELTO → EN_RECURSO` | `disciplina.recurso:INTERPONER` | RF-067 (B) |
 | Recurso | Resolver | `POST /recursos/{id}/resolucion` | ver §6.9 | `EN_RECURSO → CERRADO` | `disciplina.recurso:RESOLVER` | RF-067 (B) |
 | Cobro | Iniciar pago simulado | `POST /cobros/{id}/intentos-pago` | `{}` | crea intento `PENDIENTE` | `tesoreria.pago:PAGAR` | RF-138, ADR-0012 |
 | Intento de pago | Confirmar simulación | `POST /intentos-pago/{id}/confirmacion` | `{ "resultado": "APROBADO"\|"RECHAZADO" }` | cobro `PENDIENTE → PAGADO\|RECHAZADO` | `tesoreria.pago:PAGAR` | RF-138, VAL-028 |
@@ -271,7 +273,7 @@ que el mismo código responda siempre con el mismo estado. `error_negocio` arma 
 | --- | --- | --- |
 | `400` | `RN-021` | Falta el motivo obligatorio |
 | `403` | `VAL-015` (la liga valida documentos y registros); `VAL-021`, `VAL-022` | La persona no puede hacer esa acción aunque tenga el permiso |
-| `409` | `VAL-003`, `VAL-005`, `VAL-017`, `VAL-026`, `VAL-028`; `RF-001`, `RF-017`, `RF-039`, `RF-046`, `RF-048`, `RF-062`, `RF-090`, `RF-100`, `RF-109`, `RF-111`, `RF-113`, `RF-121`, `RF-122`, `RF-123`, `RF-124`, `RF-127`; `RN-012`, `RN-020`, `RN-024`, `RN-039`; `RNF-015`, `RNF-018` | Transición o cambio no permitido por el estado actual, o choque con otros datos |
+| `409` | `VAL-003`, `VAL-005`, `VAL-017`, `VAL-026`, `VAL-028`; `RF-001`, `RF-017`, `RF-039`, `RF-046`, `RF-048`, `RF-062`, `RF-067`, `RF-090`, `RF-100`, `RF-109`, `RF-111`, `RF-113`, `RF-121`, `RF-122`, `RF-123`, `RF-124`, `RF-127`; `RN-012`, `RN-020`, `RN-024`, `RN-039`; `RNF-015`, `RNF-018` | Transición o cambio no permitido por el estado actual, o choque con otros datos |
 | `422` | `VAL-001` (activar un registro sin todos sus documentos aprobados); `VAL-018`, `VAL-019`, `VAL-020`, `VAL-025`; `RF-013`, `RF-015`, `RF-016`, `RF-019`, `RF-020`, `RF-025`, `RF-033`; `RF-119` (horario de club o comodato incompatible con la cancha, o traslapado); `RF-139` (pago que no cubre el monto) | El contenido de la petición incumple una regla |
 
 Algunos códigos cubren más de un caso en la base (`RF-121` y `RF-123` también rechazan una
@@ -897,10 +899,11 @@ reglas de negocio (`409`). No hay `PATCH` ni `DELETE`.
 
 `POST /temporadas/{id}/parametros` lleva el juego **completo** de valores: nada se hereda de la
 versión anterior y todos los campos son obligatorios salvo `equiposPorArbitro`,
-`fechasFaseRegular`, `fechasFinalesUnidadDeportiva`, `vueltas`, `horaInicioJuego`,
+`plazoRecursoDiasHabiles`, `fechasFaseRegular`, `fechasFinalesUnidadDeportiva`, `vueltas`, `horaInicioJuego`,
 `horaFinJuego`, `esDemo` y `categorias`. `equiposPorArbitro` omitido conserva el de la versión
 vigente y, en la primera versión, vale 4 **[DEMO]** (RF-114); los dos de localía se heredan igual y,
-en la primera versión, valen sin definir y 10 **[DEMO]** (RF-120). Las vueltas y el horario de juego
+en la primera versión, valen sin definir y 10 **[DEMO]** (RF-120). `plazoRecursoDiasHabiles` se
+hereda igual y, en la primera versión, vale 3 **[DEMO] [PROPUESTA]** (RF-067, PEN-041). Las vueltas y el horario de juego
 también se heredan y, en la primera versión, valen 1 y de 08:00 a 18:00 **[DEMO]**; las dos horas
 van juntas o ninguna (DEC-194).
 
@@ -913,7 +916,7 @@ van juntas o ninguna (DEC-194).
   "duracionJuegoMin": 90, "bloqueCanchaMin": 120,
   "clasificadosLiguilla": 8, "formatoLiguilla": "PARTIDO_UNICO", "empateLiguillaPorPenales": true,
   "equiposAscienden": 2, "equiposDescienden": 2, "permiteCambioClub": true,
-  "equiposPorArbitro": 4,
+  "equiposPorArbitro": 4, "plazoRecursoDiasHabiles": 3,
   "fechasFaseRegular": 18, "fechasFinalesUnidadDeportiva": 10,
   "vueltas": 2, "horaInicioJuego": "08:00", "horaFinJuego": "18:00",
   "esDemo": true,
@@ -934,6 +937,7 @@ van juntas o ninguna (DEC-194).
 | `empateLiguillaPorPenales`, `permiteCambioClub` | Booleanos |
 | `equiposAscienden`, `equiposDescienden` | Enteros de 0 a 32 **[PROPUESTA]** (DEC-29) |
 | `equiposPorArbitro` | Entero de 1 a 100; opcional. Omitido conserva el de la versión vigente y, en la primera versión, vale 4 **[DEMO]**. Equipos activos por cada árbitro validado que el club debe presentar (RF-114, DEC-17, DEC-72) |
+| `plazoRecursoDiasHabiles` | Entero de 1 a 60 **[PROPUESTA]**; opcional. Días hábiles (lunes a viernes) para interponer un recurso de inconformidad, contados desde el día siguiente a la resolución (§6.9). Omitido conserva el de la versión vigente y, en la primera versión, vale 3 **[DEMO] [PROPUESTA]** (RF-067, PEN-041, DEC-71) |
 | `fechasFaseRegular` | Entero de 1 a 99 **[PROPUESTA]**; opcional. Total de fechas (jornadas) de la fase regular. Omitido conserva el de la versión vigente; en la primera versión queda sin definir y la regla de las últimas fechas no se evalúa (RN-049, B-15.1) |
 | `fechasFinalesUnidadDeportiva` | Entero de 0 a 99 **[PROPUESTA]**; opcional. Últimas fechas de la fase regular en que se advierte una cancha fuera de la unidad deportiva; 0 desactiva la regla. Omitido conserva el de la versión vigente y, en la primera versión, vale 10 **[DEMO]** (RF-120, VAL-027, DEC-34) |
 | `vueltas` | Entero de 1 a 4 (`ck_parametros_vueltas`); opcional. Vueltas del calendario por el método del círculo. Omitido conserva el de la versión vigente y, en la primera versión, vale 1 (DEC-174, DEC-194) |
@@ -954,7 +958,7 @@ la misma forma que `GET /temporadas/{id}/parametros/{version}`:
   "duracionJuegoMin": 90, "bloqueCanchaMin": 120, "clasificadosLiguilla": 8,
   "formatoLiguilla": "PARTIDO_UNICO", "empateLiguillaPorPenales": true,
   "equiposAscienden": 2, "equiposDescienden": 2, "permiteCambioClub": true,
-  "equiposPorArbitro": 4,
+  "equiposPorArbitro": 4, "plazoRecursoDiasHabiles": 3,
   "fechasFaseRegular": 18, "fechasFinalesUnidadDeportiva": 10,
   "vueltas": 2, "horaInicioJuego": "08:00:00", "horaFinJuego": "18:00:00",
   "categorias": [ { "categoria": { "id": "…", "nombre": "Veteranos" }, "duracionJuegoMin": 70, "bloqueCanchaMin": 90 } ],
@@ -962,7 +966,7 @@ la misma forma que `GET /temporadas/{id}/parametros/{version}`:
   "camposDemo": ["puntosVictoria", "puntosEmpate", "puntosDerrota", "criteriosDesempate",
                  "golesDefaultGanador", "golesDefaultPerdedor", "plazoValidacionCedulaHoras", "bloqueCanchaMin",
                  "clasificadosLiguilla", "formatoLiguilla", "empateLiguillaPorPenales",
-                 "equiposAscienden", "equiposDescienden", "equiposPorArbitro",
+                 "equiposAscienden", "equiposDescienden", "equiposPorArbitro", "plazoRecursoDiasHabiles",
                  "fechasFinalesUnidadDeportiva", "horaInicioJuego", "horaFinJuego"],
   "motivo": "Ajuste de la asamblea de la Liga",
   "creadoPor": { "id": "…", "nombre": "Ana López" },
@@ -3312,7 +3316,8 @@ partidos y, solo para presentar los iguales, el nombre. Errores en orden: págin
 | `GET /expedientes/{id}/evidencias` · `GET /expedientes/{id}/evidencias/{evidenciaId}/enlace` | Evidencias del expediente y URL prefirmada de lectura (§7, B-18.1) | `disciplina.expediente:CONSULTAR` | RF-059 | B |
 | `GET /sanciones?vigente=&sujeto=&temporadaId=&publicada=&categoriaId=&clubId=` | Sanciones con su vigencia, contexto y acciones; `vigente=true` es la lista de castigados de todos los sujetos (RF-066, DEC-288) | `disciplina.expediente:CONSULTAR` | RF-063, RF-064, RF-066 | N |
 | `POST /sanciones/{id}/publicacion` | Autorizar la difusión en el portal (publicar = autorizar, DEC-288) | `disciplina.sancion:PUBLICAR` | RF-068 | B |
-| `POST /expedientes/{id}/recursos` · `POST /recursos/{id}/resolucion` | Recurso de inconformidad | `disciplina.recurso:*` | RF-067 | B |
+| `POST /expedientes/{id}/recursos` | Interponer un recurso contra la resolución: `{ clubId?, motivo }` (abajo) | `disciplina.recurso:INTERPONER` | RF-067 | B |
+| `POST /recursos/{id}/resolucion` | Resolver el recurso en segunda instancia: `{ fundamentos }` (abajo) | `disciplina.recurso:RESOLVER` | RF-067 | B |
 
 Los dos catálogos son de la liga y **no se borran**: un elemento que deja de usarse se desactiva con
 `PATCH … { "activo": false }` (RN-005). `GET` acepta `?activo=true|false`; sin el parámetro devuelve
@@ -3327,6 +3332,48 @@ columnas: `partidosSuspension` y `puntos` admiten de `1` a `32767` (`smallint`) 
 
 Las resoluciones son inmutables: no hay `PATCH` ni `PUT` sobre `resoluciones` ni `sanciones`
 (RF-065). Una corrección es una resolución nueva en instancia de recurso.
+
+**Recursos de inconformidad (B-21.1, RF-067, DEC-31).** El club interpone un recurso contra la
+resolución de primera instancia más reciente de un expediente `RESUELTO` y el Presidente lo resuelve
+como segunda instancia.
+
+`POST /expedientes/{id}/recursos` exige `disciplina.recurso:INTERPONER` en el ámbito del club que
+interpone, que debe ser parte del expediente (involucrado o sancionado, como en el ámbito de
+`GET /expedientes/{id}`). Cuerpo `{ "clubId": "…", "motivo": "…" }`: `motivo` son los argumentos del
+club, de 10 a 2000 caracteres tras recortar; `clubId` puede omitirse si la sesión solo puede
+interponer por uno de los clubes del expediente **[PROPUESTA]**. El **plazo** son
+`plazoRecursoDiasHabiles` días hábiles (lunes a viernes, zona de México) contados desde el día
+siguiente a la resolución; se admite durante todo el último día. Sale de la versión vigente de los
+parámetros de la temporada (3 **[DEMO] [PROPUESTA]**, PEN-041) y la interfaz lo rotula «No oficial»
+mientras `plazo.noOficial` sea `true`. Los días inhábiles oficiales no se modelan. Orden:
+`403 VAL-015` → `400 VALIDACION` (motivo) → `404` (expediente inexistente o fuera de ámbito, o un
+`clubId` que no es de la sesión o no es parte) → `400 VALIDACION` (varios clubes posibles sin
+`clubId`) → `409 RF-067` (el expediente no está `RESUELTO`: aún sin resolver, ya en recurso o
+cerrado) → `409 RF-100` (la temporada no tiene parámetros) → `409 RF-067` fuera de plazo, con
+`fechaLimite` y `diasHabiles` en el problema. Pasa el expediente a `EN_RECURSO` (lo hace el trigger
+`tg_recursos_expediente`, porque la Directiva no actualiza expedientes) y responde `201` sin
+`Location`, porque el recurso no tiene un `GET` propio:
+
+```json
+{ "id": "…", "expediente": { "id": "…", "folio": "EXP-2026-0007" }, "resolucionId": "…",
+  "club": { "id": "…", "nombre": "Club Halcones" }, "motivo": "La expulsión no está acreditada…",
+  "estado": "INTERPUESTO", "interpuestoEn": "2026-12-09T10:00:00-06:00",
+  "plazo": { "diasHabiles": 3, "fechaLimite": "2026-12-10", "noOficial": true } }
+```
+
+`POST /recursos/{id}/resolucion` exige `disciplina.recurso:RESOLVER` sobre la liga. Cuerpo
+`{ "fundamentos": "…" }`, de 10 a 4000 caracteres tras recortar: el motivo de la decisión. Orden:
+`403 VAL-015` → `400 VALIDACION` → `404` → `409 RF-067` si ya está resuelto. Crea una resolución
+inmutable en instancia `RECURSO` que cita el mismo artículo y la misma marca «sin sanción» que la
+impugnada **[PROPUESTA]**; no crea, modifica ni revoca sanciones, porque el ERS no define cómo.
+Marca el recurso `RESUELTO` con `resolucionFinalId`, cierra el expediente (`EN_RECURSO → CERRADO`) y
+responde `200` con la misma forma. El expediente muestra la resolución nueva en `resoluciones` con
+`instancia: "RECURSO"`.
+
+Las transiciones llevan el motivo fijo «Recurso de inconformidad interpuesto por el club» o
+«… resuelto por el Presidente en segunda instancia» (RN-021). Se auditan `INTERPONER_RECURSO` y
+`RESOLVER_RECURSO` (entidad `recursos`, M-09) con folio, expediente, resoluciones, club y plazo; sin
+los argumentos ni los fundamentos. Un solo recurso por resolución (`ux_recursos_resolucion`).
 
 **Revisión y resolución de expedientes (H-27.2, F-30, F-31).** Todas las respuestas llevan
 `Cache-Control: no-store`.

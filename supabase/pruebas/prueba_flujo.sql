@@ -442,6 +442,43 @@ SELECT prueba.como('30000000-0000-4000-8000-000000000006');
 SELECT prueba.verifica((SELECT count(*) FROM siglim.sanciones) = 0, 'RN-054: la directiva B no ve sanciones del club A');
 COMMIT;
 
+-- B-21.1 · RF-067: el recurso de la Directiva lleva el expediente a EN_RECURSO aunque ella no pueda
+-- actualizar expedientes (RLS); resolverlo lo cierra. Se revierte para no alterar el resto del flujo.
+BEGIN;
+SET LOCAL ROLE siglim_app;
+SELECT prueba.verifica((SELECT plazo_recurso_dias_habiles FROM siglim.parametros_temporada
+                         WHERE temporada_id = '50000000-0000-4000-8000-000000000001' ORDER BY version DESC LIMIT 1) = 3,
+  'RF-067, PEN-041: plazo del recurso de 3 días hábiles [DEMO] por defecto');
+SELECT prueba.como('30000000-0000-4000-8000-000000000005', 'Recurso de inconformidad interpuesto por el club');
+INSERT INTO siglim.recursos (id, expediente_id, resolucion_id, club_id, motivo, interpuesto_por)
+VALUES ('c4000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000001', 'c3000000-0000-4000-8000-000000000001',
+        'c0000000-0000-4000-8000-00000000000a', 'La expulsión no está acreditada en la cédula', '30000000-0000-4000-8000-000000000005');
+SELECT prueba.verifica((SELECT estado FROM siglim.expedientes WHERE id = 'c1000000-0000-4000-8000-000000000001') = 'EN_RECURSO',
+  'RF-067: interponer el recurso pasa el expediente a EN_RECURSO');
+SELECT prueba.verifica((SELECT motivo FROM siglim.expediente_estado_historial
+                         WHERE expediente_id = 'c1000000-0000-4000-8000-000000000001' AND estado_nuevo = 'EN_RECURSO')
+                       = 'Recurso de inconformidad interpuesto por el club', 'RN-021: la transición guarda su motivo');
+SELECT prueba.espera_error($$INSERT INTO siglim.recursos (expediente_id, resolucion_id, club_id, motivo, interpuesto_por)
+  VALUES ('c1000000-0000-4000-8000-000000000001', 'c3000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-00000000000a',
+          'Segundo recurso', '30000000-0000-4000-8000-000000000005')$$, 'ux_recursos_resolucion');
+SELECT prueba.espera_error($$UPDATE siglim.recursos SET motivo = 'Otro argumento' WHERE id = 'c4000000-0000-4000-8000-000000000001'$$, 'RF-067');
+SELECT prueba.espera_error($$UPDATE siglim.recursos SET estado = 'RESUELTO', resolucion_final_id = 'c3000000-0000-4000-8000-000000000001'
+  WHERE id = 'c4000000-0000-4000-8000-000000000001'$$, 'RF-067');
+SELECT prueba.como('30000000-0000-4000-8000-000000000001', 'Recurso de inconformidad resuelto por el Presidente en segunda instancia');
+INSERT INTO siglim.resoluciones (id, expediente_id, instancia, articulo_id, fundamentos, resuelta_por)
+VALUES ('c3000000-0000-4000-8000-000000000002', 'c1000000-0000-4000-8000-000000000001', 'RECURSO',
+        'c2000000-0000-4000-8000-000000000001', 'Se confirma la resolución', '30000000-0000-4000-8000-000000000001');
+UPDATE siglim.recursos SET estado = 'RESUELTO', resolucion_final_id = 'c3000000-0000-4000-8000-000000000002'
+ WHERE id = 'c4000000-0000-4000-8000-000000000001';
+SELECT prueba.verifica((SELECT estado FROM siglim.expedientes WHERE id = 'c1000000-0000-4000-8000-000000000001') = 'CERRADO',
+  'RF-067: resolver el recurso cierra el expediente');
+SELECT prueba.espera_error($$UPDATE siglim.recursos SET estado = 'INTERPUESTO', resolucion_final_id = NULL
+  WHERE id = 'c4000000-0000-4000-8000-000000000001'$$, 'RF-067');
+SELECT prueba.espera_error($$INSERT INTO siglim.recursos (expediente_id, resolucion_id, club_id, motivo, interpuesto_por)
+  VALUES ('c1000000-0000-4000-8000-000000000001', 'c3000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-00000000000a',
+          'Recurso contra un expediente cerrado', '30000000-0000-4000-8000-000000000005')$$, 'RF-067');
+ROLLBACK;
+
 -- ================= P-11: cobros y pago simulado ======================================
 BEGIN;
 SET LOCAL ROLE siglim_app;

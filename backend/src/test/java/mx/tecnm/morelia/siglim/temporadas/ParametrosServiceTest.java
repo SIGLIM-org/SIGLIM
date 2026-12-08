@@ -64,13 +64,13 @@ class ParametrosServiceTest {
     private static final OffsetDateTime CREADO_EN = OffsetDateTime.ofInstant(AHORA, ZoneOffset.UTC);
     private static final String MOTIVO = ParametrosPrueba.MOTIVO;
 
-    /** Los 22 campos de una versión, sin {@code categorias}: los de la versión 1 sin filas propias. */
+    /** Los 23 campos de una versión, sin {@code categorias}: los de la versión 1 sin filas propias. */
     private static final List<String> TODOS = List.of("puntosVictoria", "puntosEmpate", "puntosDerrota",
             "criteriosDesempate", "golesDefaultGanador", "golesDefaultPerdedor", "plazoValidacionCedulaHoras",
             "duracionJuegoMin", "bloqueCanchaMin", "clasificadosLiguilla", "formatoLiguilla",
             "empateLiguillaPorPenales", "equiposAscienden", "equiposDescienden", "permiteCambioClub",
-            "equiposPorArbitro", "fechasFaseRegular", "fechasFinalesUnidadDeportiva", "vueltas", "horaInicioJuego",
-            "horaFinJuego", "esDemo");
+            "equiposPorArbitro", "plazoRecursoDiasHabiles", "fechasFaseRegular", "fechasFinalesUnidadDeportiva", "vueltas",
+            "horaInicioJuego", "horaFinJuego", "esDemo");
 
     private final ParametrosRepository parametros = mock(ParametrosRepository.class);
     private final Autorizacion autorizacion = mock(Autorizacion.class);
@@ -104,7 +104,7 @@ class ParametrosServiceTest {
                 d.golesDefaultGanador(), d.golesDefaultPerdedor(), d.plazoValidacionCedulaHoras(),
                 d.duracionJuegoMin(), d.bloqueCanchaMin(), d.clasificadosLiguilla(), d.formatoLiguilla(),
                 d.empateLiguillaPorPenales(), d.equiposAscienden(), d.equiposDescienden(), d.permiteCambioClub(),
-                d.equiposPorArbitro(), d.fechasFaseRegular(), d.fechasFinalesUnidadDeportiva(), d.vueltas(),
+                d.equiposPorArbitro(), d.plazoRecursoDiasHabiles(), d.fechasFaseRegular(), d.fechasFinalesUnidadDeportiva(), d.vueltas(),
                 d.horaInicioJuego(), d.horaFinJuego(), esDemo, List.of());
     }
 
@@ -311,6 +311,32 @@ class ParametrosServiceTest {
                 .isInstanceOfSatisfying(ReglaNegocioException.class,
                         error(HttpStatus.BAD_REQUEST, ErroresTecnicos.VALIDACION))
                 .hasMessageContaining("fechas");
+        verifyNoInteractions(parametros, auditoria);
+    }
+
+    @Test
+    @DisplayName("RF-067: versión nueva sin plazoRecursoDiasHabiles conserva el de la vigente; la primera usa 3 [DEMO]")
+    void plazoDelRecursoSeHereda() {
+        existeTemporada(EstadoTemporada.ACTIVA);
+        ValoresParametros vigentes = predeterminados(true).conPlazoRecursoDiasHabiles(5);
+        given(parametros.buscarVigente(TEMPORADA)).willReturn(Optional.of(fila(VERSION_1, 1, vigentes)));
+        given(parametros.categoriasDeVersion(VERSION_1)).willReturn(List.of());
+        seInserta(VERSION_2, 2, vigentes, List.of());
+
+        servicio.registrar(TEMPORADA, ParametrosPrueba.juego().peticion());
+
+        assertThat(valoresInsertados().plazoRecursoDiasHabiles()).as("hereda el plazo de la versión 1").isEqualTo(5);
+        assertThat(ParametrosPredeterminadosDto.DE_LA_TABLA.plazoRecursoDiasHabiles()).isEqualTo(3);
+        assertThat(ParametrosService.CAMPOS_DEMO).contains("plazoRecursoDiasHabiles");
+    }
+
+    @Test
+    @DisplayName("RF-067: un plazo del recurso de cero días se rechaza con 400")
+    void plazoDelRecursoInvalido() {
+        assertThatThrownBy(() -> servicio.registrar(TEMPORADA, ParametrosPrueba.juego().plazoRecurso(0).peticion()))
+                .isInstanceOfSatisfying(ReglaNegocioException.class,
+                        error(HttpStatus.BAD_REQUEST, ErroresTecnicos.VALIDACION))
+                .hasMessageContaining("recurso");
         verifyNoInteractions(parametros, auditoria);
     }
 
@@ -730,7 +756,7 @@ class ParametrosServiceTest {
     void consultarHistorial() {
         existeTemporada(EstadoTemporada.ACTIVA);
         ValoresParametros segunda = new ValoresParametros(2, 1, 0, List.of(CriterioDesempate.PUNTOS), 3, 0, 48, 90,
-                120, 8, FormatoLiguilla.PARTIDO_UNICO, true, 2, 2, true, 4, null, 10, 1, LocalTime.of(8, 0),
+                120, 8, FormatoLiguilla.PARTIDO_UNICO, true, 2, 2, true, 4, 3, null, 10, 1, LocalTime.of(8, 0),
                 LocalTime.of(18, 0), false, List.of());
         given(parametros.listarVersiones(TEMPORADA)).willReturn(List.of(
                 fila(VERSION_1, 1, predeterminados(true)), fila(VERSION_2, 2, segunda)));

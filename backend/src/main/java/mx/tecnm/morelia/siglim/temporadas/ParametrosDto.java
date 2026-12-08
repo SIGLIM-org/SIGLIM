@@ -15,6 +15,8 @@ import mx.tecnm.morelia.siglim.temporadas.CategoriaDto.ReferenciaDto;
  * <p>Refs: H-05.2, H-32.3, RF-006, RF-050, RF-100, DEC-25 a DEC-29, DEC-174, DEC-176, DEC-194
  *
  * @param plazoValidacionCedulaHoras plazo del árbitro para validar la cédula, en horas
+ * @param plazoRecursoDiasHabiles    días hábiles para interponer un recurso, 3 [DEMO] [PROPUESTA]
+ *                                   (RF-067, PEN-041)
  * @param fechasFaseRegular          total de fechas de la fase regular; se omite si no se definió
  *                                   (RN-049, B-15.1)
  * @param fechasFinalesUnidadDeportiva últimas fechas en que se advierte una cancha externa, 10 [DEMO]
@@ -51,6 +53,7 @@ public record ParametrosDto(
         int equiposDescienden,
         boolean permiteCambioClub,
         int equiposPorArbitro,
+        int plazoRecursoDiasHabiles,
         Integer fechasFaseRegular,
         int fechasFinalesUnidadDeportiva,
         int vueltas,
