@@ -45,6 +45,8 @@ import mx.tecnm.morelia.siglim.partidos.EfectosResolucionService.ResolucionAplic
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion.AlcanceAutorizacion;
 import mx.tecnm.morelia.siglim.seguridad.ObjetivoAutorizacion;
+import mx.tecnm.morelia.siglim.tesoreria.CobroMultaService;
+import mx.tecnm.morelia.siglim.tesoreria.MultaSancionada;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,8 +87,10 @@ class ExpedientesServiceTest {
     private final MotivoOperacion motivoOperacion = mock(MotivoOperacion.class);
     private final EquipoService equipos = mock(EquipoService.class);
     private final EfectosResolucionService efectos = mock(EfectosResolucionService.class);
+    private final CobroMultaService cobrosDeMulta = mock(CobroMultaService.class);
     private final ExpedientesService servicio = new ExpedientesService(expedientes, folios, articulos, autorizacion,
-            auditoria, motivoOperacion, RELOJ, equipos, efectos, new SiglimPropiedades(null, null, null, LIGA));
+            auditoria, motivoOperacion, RELOJ, equipos, efectos, cobrosDeMulta,
+            new SiglimPropiedades(null, null, null, LIGA));
 
     @BeforeEach
     void iniciarSesion() {
@@ -101,6 +105,7 @@ class ExpedientesServiceTest {
                 .willReturn(RESOLUCION);
         given(expedientes.insertarSancion(any(), any(), any())).willReturn(SANCION);
         given(efectos.aplicarRetroactiva(any(), any())).willReturn(new EfectoRetroactivo(List.of(), List.of()));
+        given(cobrosDeMulta.generar(any())).willReturn(COBRO);
     }
 
     @AfterEach
@@ -502,6 +507,7 @@ class ExpedientesServiceTest {
     private static final UUID PARTIDO_1 = UUID.fromString("b2200000-0000-4000-8000-000000000001");
     private static final UUID PARTIDO_2 = UUID.fromString("b2200000-0000-4000-8000-000000000002");
     private static final ResolucionAplicada APLICADA = new ResolucionAplicada(RESOLUCION, "EXP-2035-0001", TEMPORADA);
+    private static final UUID COBRO = UUID.fromString("b2300000-0000-4000-8000-000000000001");
 
     @Test
     @DisplayName("RF-130 · RF-132: la baja de un equipo lo da de baja y otorga sus partidos restantes en la misma resolución")
@@ -525,6 +531,51 @@ class ExpedientesServiceTest {
         assertThat(efectosAuditados()).containsEntry("equiposDadosDeBaja", List.of(EQUIPO.toString()))
                 .containsEntry("partidosOtorgadosPorDefault", List.of(PARTIDO_1.toString(), PARTIDO_2.toString()))
                 .containsEntry("partidosPerdidosRetroactivos", List.of());
+    }
+
+    @Test
+    @DisplayName("RF-133: una multa genera su cobro con la sanción, el sancionado y el monto, y queda en la auditoría")
+    void resolverMultaGeneraCobro() {
+        enRevision();
+        given(articulos.buscar(LIGA, ARTICULO)).willReturn(Optional.of(articulo(TipoSancion.MULTA, SujetoSancion.EQUIPO,
+                EfectoSancion.HACIA_ADELANTE, null, null, new BigDecimal("500.00"), true)));
+
+        resolverCon(sancionA(null, EQUIPO, null));
+
+        InOrder orden = Mockito.inOrder(expedientes, cobrosDeMulta, auditoria);
+        orden.verify(expedientes).insertarSancion(eq(RESOLUCION), eq(TEMPORADA), any());
+        orden.verify(expedientes).cambiarEstado(EXPEDIENTE, EstadoExpediente.RESUELTO);
+        orden.verify(cobrosDeMulta).generar(new MultaSancionada(LIGA, TEMPORADA, SANCION, "EXP-2035-0001", "48",
+                null, EQUIPO, null, new BigDecimal("500.00")));
+        orden.verify(auditoria).registrar(any());
+        verifyNoInteractions(efectos, equipos);
+        assertThat(efectosAuditados()).containsEntry("cobrosDeMulta", List.of(COBRO.toString()));
+    }
+
+    @Test
+    @DisplayName("RF-133: una sanción que no es multa no genera cobro")
+    void resolverSinMultaSinCobro() {
+        enRevision();
+        given(articulos.buscar(LIGA, ARTICULO)).willReturn(Optional.of(articuloConRestantes(
+                TipoSancion.SUSPENSION_PARTIDOS, SujetoSancion.JUGADOR, EfectoSancion.HACIA_ADELANTE, false)));
+
+        resolverCon(new SancionRequest(null, null, JUGADOR, null, null, 2, null, null, null, null));
+
+        verifyNoInteractions(cobrosDeMulta);
+        assertThat(efectosAuditados()).containsEntry("cobrosDeMulta", List.of());
+    }
+
+    @Test
+    @DisplayName("RNF-004: si el cobro de la multa falla, la resolución no se audita y la excepción revierte la transacción")
+    void resolverCobroFallido() {
+        enRevision();
+        given(articulos.buscar(LIGA, ARTICULO)).willReturn(Optional.of(articulo(TipoSancion.MULTA, SujetoSancion.JUGADOR,
+                EfectoSancion.HACIA_ADELANTE, null, null, new BigDecimal("300.00"), true)));
+        given(cobrosDeMulta.generar(any())).willThrow(ReglaNegocioException.noProcesable("RF-133",
+                "El jugador sancionado no tiene registro en la temporada."));
+
+        esperarError(() -> resolverCon(sancionA(JUGADOR, null, null)), "RF-133", HttpStatus.UNPROCESSABLE_CONTENT);
+        verify(auditoria, never()).registrar(any());
     }
 
     @Test

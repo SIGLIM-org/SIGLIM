@@ -36,6 +36,8 @@ import mx.tecnm.morelia.siglim.partidos.EfectosResolucionService.ResolucionAplic
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion.AlcanceAutorizacion;
 import mx.tecnm.morelia.siglim.seguridad.ObjetivoAutorizacion;
+import mx.tecnm.morelia.siglim.tesoreria.CobroMultaService;
+import mx.tecnm.morelia.siglim.tesoreria.MultaSancionada;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -70,14 +72,14 @@ import org.springframework.transaction.annotation.Transactional;
  *       equipo lo da de baja (RF-130) y, si el artículo {@code otorga_default_restantes}, otorga sus partidos
  *       pendientes por default al rival (RF-132); un artículo con efecto retroactivo hace perder a su equipo los
  *       partidos finalizados de la temporada en que jugó la persona sancionada, salvo los que ya había perdido
- *       (RF-131). Si un efecto falla, nada se guarda. El cobro de la multa (RF-133) y la pérdida de un partido
- *       concreto (H-28, corrección manual) siguen fuera.</li>
+ *       (RF-131). Cada sanción {@code MULTA} genera su cobro {@code PENDIENTE} en Tesorería (B-23.1, RF-133). Si un
+ *       efecto falla, nada se guarda. La pérdida de un partido concreto (H-28, corrección manual) sigue fuera.</li>
  *   <li><b>Auditoría (RF-093).</b> {@code ABRIR_EXPEDIENTE} (manual), {@code INICIAR_REVISION_EXPEDIENTE} y
  *       {@code RESOLVER_EXPEDIENTE}, sin fundamentos, descripciones ni datos personales; {@code PUBLICAR_SANCION}
  *       (entidad {@code sanciones}) con folio, tipo, sujeto y temporada, sin nombres, CURP ni monto.</li>
  * </ul>
  *
- * <p>Refs: H-27.2, B-20.1, B-22.1, RF-130, RF-131, RF-132, RF-066, RF-068, RF-057, RF-058, RF-060, RF-062, RF-063, RF-064, RF-065, RF-093, RN-021, RN-057, VAL-012,
+ * <p>Refs: H-27.2, B-20.1, B-22.1, B-23.1, RF-130, RF-133, RF-131, RF-132, RF-066, RF-068, RF-057, RF-058, RF-060, RF-062, RF-063, RF-064, RF-065, RF-093, RN-021, RN-057, VAL-012,
  * VAL-013, VAL-015, VAL-024, ADR-0007
  */
 @Service
@@ -111,13 +113,15 @@ public class ExpedientesService {
     private final Clock reloj;
     private final EquipoService equipos;
     private final EfectosResolucionService efectos;
+    private final CobroMultaService cobrosDeMulta;
     private final UUID ligaId;
 
     ExpedientesService(ExpedientesRepository expedientes, AperturaExpedientesRepository folios,
             ArticulosRepository articulos, Autorizacion autorizacion, AuditoriaService auditoria,
             MotivoOperacion motivoOperacion, Clock reloj, EquipoService equipos, EfectosResolucionService efectos,
-            SiglimPropiedades propiedades) {
+            CobroMultaService cobrosDeMulta, SiglimPropiedades propiedades) {
         this.expedientes = expedientes;
+        this.cobrosDeMulta = cobrosDeMulta;
         this.equipos = equipos;
         this.efectos = efectos;
         this.folios = folios;
@@ -299,14 +303,16 @@ public class ExpedientesService {
         UUID resolucionId = expedientes.insertarResolucion(id, valida.articuloId(), valida.fundamentos(),
                 valida.sinSancion(), perfil);
         List<Map<String, Object>> auditadas = new ArrayList<>();
+        List<UUID> sancionIds = new ArrayList<>();
         for (SancionNueva sancion : sanciones) {
             UUID sancionId = expedientes.insertarSancion(resolucionId, expediente.temporadaId(), sancion);
+            sancionIds.add(sancionId);
             auditadas.add(sancionAuditada(sancionId, sancion));
         }
         expedientes.cambiarEstado(id, EstadoExpediente.RESUELTO);
         Map<String, Object> efectosAplicados = articulo == null ? Map.of()
                 : aplicarEfectos(new ResolucionAplicada(resolucionId, expediente.folio(), expediente.temporadaId()),
-                        articulo, sanciones);
+                        articulo, sanciones, sancionIds);
 
         Map<String, Object> detalle = new LinkedHashMap<>();
         detalle.put("folio", expediente.folio());
@@ -326,18 +332,25 @@ public class ExpedientesService {
      * Aplica en la misma transacción los efectos que el artículo indica (RF-130 a RF-132, DEC-31, DEC-32,
      * DEC-302): la baja del equipo sancionado con baja y, si el artículo {@code otorga_default_restantes}, sus
      * partidos pendientes por default al rival; y, si el efecto del artículo es retroactivo, la pérdida de los
-     * partidos en que jugó la persona sancionada. La baja de un club y el efecto retroactivo sobre un equipo o un
+     * partidos en que jugó la persona sancionada; y el cobro {@code PENDIENTE} de cada multa (RF-133). La baja de un club y el efecto retroactivo sobre un equipo o un
      * club no se automatizan: el catálogo no los define. Cada efecto lo audita su módulo.
      *
      * @return resumen para la auditoría de la resolución: solo identificadores
      */
     private Map<String, Object> aplicarEfectos(ResolucionAplicada resolucion, ArticuloDto articulo,
-            List<SancionNueva> sanciones) {
+            List<SancionNueva> sanciones, List<UUID> sancionIds) {
         List<String> bajas = new ArrayList<>();
+        List<String> cobros = new ArrayList<>();
         List<String> otorgados = new ArrayList<>();
         List<String> perdidos = new ArrayList<>();
         List<String> conservados = new ArrayList<>();
-        for (SancionNueva sancion : sanciones) {
+        for (int i = 0; i < sanciones.size(); i++) {
+            SancionNueva sancion = sanciones.get(i);
+            if (sancion.tipo() == TipoSancion.MULTA) {
+                cobros.add(cobrosDeMulta.generar(new MultaSancionada(ligaId, resolucion.temporadaId(),
+                        sancionIds.get(i), resolucion.folio(), articulo.numero(), sancion.personaId(),
+                        sancion.equipoId(), sancion.clubId(), sancion.monto())).toString());
+            }
             if (sancion.tipo() == TipoSancion.BAJA && sancion.sujeto() == SujetoSancion.EQUIPO) {
                 if (equipos.darDeBajaPorResolucion(sancion.equipoId(), resolucion.resolucionId(), resolucion.folio())) {
                     bajas.add(sancion.equipoId().toString());
@@ -361,6 +374,7 @@ public class ExpedientesService {
         resumen.put("partidosOtorgadosPorDefault", otorgados);
         resumen.put("partidosPerdidosRetroactivos", perdidos);
         resumen.put("partidosYaPerdidos", conservados);
+        resumen.put("cobrosDeMulta", cobros);
         return resumen;
     }
 

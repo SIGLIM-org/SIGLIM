@@ -3374,9 +3374,14 @@ Las resoluciones son inmutables: no hay `PATCH` ni `PUT` sobre `resoluciones` ni
   default de los parámetros vigentes y pasan a `FINALIZADO` sin cédula (RF-132); un artículo con efecto
   `RETROACTIVO` sobre un **jugador** hace perder por default a su equipo los partidos `FINALIZADO` de la
   temporada en que se alineó, con versión nueva del resultado, salvo los que ya había perdido (RF-131). La baja
-  de un club no da de baja a sus equipos. Sin parámetros vigentes, `409 RF-100` y no se guarda nada. Siguen
-  fuera el cobro de la multa (RF-133) y la pérdida de un partido concreto, que se corrige con
-  `POST /partidos/{id}/resultados` (H-28).
+  de un club no da de baja a sus equipos. Sin parámetros vigentes, `409 RF-100` y no se guarda nada. **Cobro de
+  la multa (B-23.1, RF-133):** cada sanción `MULTA` crea un cobro `MULTA` `PENDIENTE` con su monto y
+  `sancionId`, visible en `GET /cobros` y en los adeudos: a un club se carga al club; a un equipo, a su club y al
+  equipo; a un jugador, al club y equipo de su registro en la temporada del expediente (el `ACTIVO` o
+  `SUSPENDIDO` o, si no hay, el más reciente no rechazado) **[PROPUESTA]**. La fecha límite es el día de la
+  resolución más `siglim.tesoreria.multas.dias-para-pagar` (15 por defecto) **[PROPUESTA]**. Un jugador sin
+  registro en la temporada responde `422 RF-133` y no se guarda nada. Se audita `GENERAR_COBRO` en `M-13`. Sigue
+  fuera la pérdida de un partido concreto, que se corrige con `POST /partidos/{id}/resultados` (H-28).
 - **`GET /sanciones?vigente=&sujeto=&temporadaId=&publicada=&categoriaId=&clubId=&pagina=&tamano=`.** Ámbito:
   liga; club de la sanción o del equipo sancionado; jugador con registro en un equipo del club en la temporada
   de la sanción; o titular (`es_titular`). Orden: `vigenteDesde` descendente. `vigente=true` es la lista de
@@ -3771,7 +3776,7 @@ cobro. El cuerpo es:
 - `periodoInicio` es opcional (se usa el día de negocio en `America/Mexico_City`); `fechaLimite` es
   obligatoria y no puede ser anterior al inicio.
 - No se aceptan `tipo`, `estado`, `partidoId` ni `sancionId`: los cobros automáticos los generan
-  sus flujos (RF-136 al publicar la jornada, B-30; RF-133 por multa, backlog).
+  sus flujos (RF-136 al publicar la jornada, B-30; RF-133 al resolver con multa, B-23.1).
 - Errores: `404` si el club no existe o está fuera del ámbito (VAL-024); `403 VAL-015` sin
   `tesoreria.cobro:CREAR`; `422 REFERENCIA_INVALIDA` si el equipo no existe o es de otro club (el
   mensaje no revela el nombre del equipo, que puede estar fuera del ámbito); `400 VALIDACION` si el
