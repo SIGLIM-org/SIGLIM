@@ -18,6 +18,7 @@ import mx.tecnm.morelia.siglim.competencias.CalculoMovimientos.Restricciones;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.ReferenciaDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.TemporadaDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaRepository.FaseRegular;
+import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoDto.CategoriaOmitidaDto;
 import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoDto.MovimientoDto;
 import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoRepository.CategoriaTemporada;
 import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoRepository.PropuestaGuardada;
@@ -40,12 +41,13 @@ import org.springframework.transaction.annotation.Transactional;
  *       la liga (Programador [PROPUESTA]). Con la temporada bloqueada valida, en orden: sin propuesta
  *       pendiente ni validada ({@code 409 RF-073}), temporada fuera de configuración ({@code 409 RF-070}),
  *       parámetros vigentes ({@code 409 RF-100}), reglas que mueven equipos y alguna categoría con superior
- *       o inferior configurada ({@code 409 RF-069}) y, por cada categoría que mueve equipos: una sola
- *       categoría inferior ({@code 409 RF-069}), un solo grupo ({@code 409 RF-070}), fase regular
- *       terminada ({@code 409 RF-070} con {@code pendientes}) y tabla final sin empates pendientes
- *       ({@code 409 VAL-011} con {@code empatesPendientes}). Luego calcula con {@link CalculoMovimientos},
- *       guarda la propuesta {@code PROPUESTA} con la versión de parámetros usada y su detalle, y audita
- *       {@code GENERAR_PROPUESTA_MOVIMIENTO}. Las reglas viajan con {@code esDemo} para rotularlas
+ *       o inferior configurada ({@code 409 RF-069}). Por cada categoría que mueve equipos revisa: una sola
+ *       categoría inferior ({@code RF-069}), un solo grupo y fase regular terminada ({@code RF-070}) y tabla
+ *       final sin empates pendientes ({@code VAL-011}); la que no cumple se omite con su causa en
+ *       {@code categoriasOmitidas} y no frena a las demás (DEC-316). Si se omiten todas responde
+ *       {@code 409 RF-070} con {@code categoriasOmitidas}. Luego calcula con {@link CalculoMovimientos},
+ *       guarda la propuesta {@code PROPUESTA} con la versión de parámetros usada, su detalle y las
+ *       omitidas, y audita {@code GENERAR_PROPUESTA_MOVIMIENTO}. Las reglas viajan con {@code esDemo} para rotularlas
  *       «No oficial» (DEC-65, DEC-72).</li>
  *   <li><b>Resolución (RF-074, RN-035, DEC-314).</b> {@code POST /propuestas-movimiento/{id}/resolucion}
  *       con {@code competencias.propuesta:APROBAR} sobre la liga (Presidente). Orden: permiso → propuesta
@@ -142,8 +144,18 @@ public class PropuestaMovimientoService {
         }
 
         List<CategoriaLista> listas = new ArrayList<>();
+        List<CategoriaOmitidaDto> omitidas = new ArrayList<>();
         for (CategoriaTemporada categoria : conMovimientos) {
-            listas.add(validarCategoria(categoria, descienden));
+            Evaluacion evaluacion = evaluar(categoria, descienden);
+            if (evaluacion.omitida() == null) {
+                listas.add(evaluacion.lista());
+            } else {
+                omitidas.add(evaluacion.omitida());
+            }
+        }
+        if (listas.isEmpty()) {
+            throw ReglaNegocioException.conflicto("RF-070", "Ninguna categoría se pudo calcular: revisa la causa "
+                    + "de cada una en categoriasOmitidas.").con("categoriasOmitidas", omitidas);
         }
         Map<UUID, Restricciones> restricciones = propuestas.restricciones(temporadaId);
         List<MovimientoDto> movimientos = new ArrayList<>();
@@ -153,7 +165,7 @@ public class PropuestaMovimientoService {
         }
 
         UUID perfil = UsuarioActual.idRequerido();
-        UUID propuestaId = propuestas.insertarPropuesta(temporadaId, reglas.id(), perfil);
+        UUID propuestaId = propuestas.insertarPropuesta(temporadaId, reglas.id(), perfil, omitidas);
         movimientos.forEach(movimiento -> propuestas.insertarMovimiento(propuestaId, movimiento));
 
         Map<String, Object> detalle = new LinkedHashMap<>();
@@ -163,6 +175,7 @@ public class PropuestaMovimientoService {
         detalle.put("ascensos", contar(movimientos, TipoMovimiento.ASCENSO, false));
         detalle.put("descensos", contar(movimientos, TipoMovimiento.DESCENSO, false));
         detalle.put("excluidos", contar(movimientos, TipoMovimiento.ASCENSO, true));
+        detalle.put("categoriasOmitidas", omitidas.size());
         auditoria.registrar(new EventoAuditoria(ligaId, MODULO, "GENERAR_PROPUESTA_MOVIMIENTO", ENTIDAD,
                 propuestaId.toString(), null, detalle));
         return consultarGuardada(propuestaId);
@@ -209,18 +222,19 @@ public class PropuestaMovimientoService {
     }
 
     /**
-     * Las condiciones de una categoría que mueve equipos, en el orden del {@code POST}, y su tabla final.
-     * La superior viene ya filtrada a una categoría activa; la inferior solo cuenta si hay descensos.
+     * Revisa, en el orden del {@code POST}, si una categoría que mueve equipos se puede calcular: da su
+     * tabla final o la causa por la que se omite (DEC-316). La superior viene ya filtrada a una categoría
+     * activa; la inferior solo cuenta si hay descensos.
      */
-    private CategoriaLista validarCategoria(CategoriaTemporada categoria, int descienden) {
+    private Evaluacion evaluar(CategoriaTemporada categoria, int descienden) {
         String nombre = categoria.categoria().nombre();
         if (descienden > 0 && categoria.inferiores() > 1) {
-            throw ReglaNegocioException.conflicto("RF-069", "Varias categorías tienen a " + nombre + " como "
-                    + "superior: deja solo una para saber a cuál descienden sus equipos.");
+            return omitida(categoria, "RF-069", "Varias categorías tienen a " + nombre + " como superior: deja "
+                    + "solo una para saber a cuál descienden sus equipos.");
         }
         if (categoria.grupos() != 1) {
             // [PENDIENTE] Cómo se combinan las tablas de varios grupos de una categoría: no lo dice DEC-29.
-            throw ReglaNegocioException.conflicto("RF-070", categoria.grupos() == 0
+            return omitida(categoria, "RF-070", categoria.grupos() == 0
                     ? nombre + " no tiene grupos en la temporada."
                     : nombre + " tiene " + categoria.grupos() + " grupos: la propuesta solo se calcula para "
                             + "categorías de un grupo mientras la Liga define cómo se combinan sus tablas.");
@@ -230,22 +244,25 @@ public class PropuestaMovimientoService {
             String falta = regular.total() == 0 ? "no tiene partidos de la fase regular"
                     : regular.pendientes() == 1 ? "tiene 1 partido de la fase regular sin resultado oficial"
                     : "tiene " + regular.pendientes() + " partidos de la fase regular sin resultado oficial";
-            throw ReglaNegocioException.conflicto("RF-070", nombre + " " + falta + ": la propuesta se genera con "
-                    + "la tabla final.").con("pendientes", regular.pendientes());
+            return omitida(categoria, "RF-070", nombre + " " + falta + ": la propuesta se genera con la tabla "
+                    + "final.");
         }
         TablaPosicionesDto tabla = tablas.tablaDelGrupo(categoria.grupoId());
         if (!tabla.empatesPendientes().isEmpty()) {
-            throw ReglaNegocioException.conflicto("VAL-011", nombre + " tiene equipos empatados en la tabla final. "
-                    + "Registra el sorteo del empate antes de proponer los ascensos y descensos.")
-                    .con("empatesPendientes", tabla.empatesPendientes());
+            return omitida(categoria, "VAL-011", nombre + " tiene equipos empatados en la tabla final: registra "
+                    + "el sorteo del empate y genera otra propuesta.");
         }
         List<EquipoEnTabla> filas = tabla.filas().stream()
                 .map(fila -> new EquipoEnTabla(new ReferenciaDto(fila.equipo().id(), fila.equipo().nombre()),
                         fila.posicion()))
                 .toList();
         ReferenciaDto inferior = descienden > 0 ? categoria.inferior() : null;
-        return new CategoriaLista(new CategoriaMovimiento(categoria.categoria(), categoria.superior(), inferior),
-                filas);
+        return new Evaluacion(new CategoriaLista(new CategoriaMovimiento(categoria.categoria(),
+                categoria.superior(), inferior), filas), null);
+    }
+
+    private static Evaluacion omitida(CategoriaTemporada categoria, String codigo, String motivo) {
+        return new Evaluacion(null, new CategoriaOmitidaDto(categoria.categoria(), codigo, motivo));
     }
 
     /** Sin ninguno de los dos permisos, responde como si faltara el de aprobar ({@code 403 VAL-015}). */
@@ -263,7 +280,7 @@ public class PropuestaMovimientoService {
         return new PropuestaMovimientoDto(propuesta.id(), propuesta.temporada(), propuesta.estado(),
                 propuestas.reglas(propuesta.parametrosId()).dto(), propuesta.generadaPor(), propuesta.generadaEn(),
                 propuesta.validadaPor(), propuesta.validadaEn(), propuesta.observaciones(),
-                propuestas.movimientos(propuesta.id()));
+                propuestas.movimientos(propuesta.id()), propuesta.categoriasOmitidas());
     }
 
     private static int contar(List<MovimientoDto> movimientos, TipoMovimiento tipo, boolean excluido) {
@@ -285,5 +302,9 @@ public class PropuestaMovimientoService {
 
     /** Categoría lista para calcular: sus adyacentes y su tabla final. */
     private record CategoriaLista(CategoriaMovimiento categoria, List<EquipoEnTabla> tabla) {
+    }
+
+    /** Resultado de revisar una categoría: lista para calcular u omitida con su causa (DEC-316). */
+    private record Evaluacion(CategoriaLista lista, CategoriaOmitidaDto omitida) {
     }
 }

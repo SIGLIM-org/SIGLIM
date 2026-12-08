@@ -12,11 +12,13 @@ import java.util.UUID;
 import mx.tecnm.morelia.siglim.competencias.CalculoMovimientos.Restricciones;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.ReferenciaDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.TemporadaDto;
+import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoDto.CategoriaOmitidaDto;
 import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoDto.MovimientoDto;
 import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoDto.ReglasMovimientoDto;
 import mx.tecnm.morelia.siglim.temporadas.EstadoTemporada;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Lecturas y escrituras de la propuesta de ascensos y descensos (M-10, B-24.1): la temporada, sus
@@ -46,7 +48,8 @@ class PropuestaMovimientoRepository {
     private static final String PROPUESTA = """
             SELECT pm.id, pm.temporada_id, t.nombre AS temporada_nombre, CAST(pm.estado AS text) AS estado,
                    pm.parametros_id, pm.generada_en, pm.generada_por, pg.nombre_mostrado AS generada_por_nombre,
-                   pm.validada_en, pm.validada_por, pv.nombre_mostrado AS validada_por_nombre, pm.observaciones
+                   pm.validada_en, pm.validada_por, pv.nombre_mostrado AS validada_por_nombre, pm.observaciones,
+                   CAST(pm.categorias_omitidas AS text) AS categorias_omitidas
               FROM propuestas_movimiento pm
               JOIN temporadas t ON t.id = pm.temporada_id
               LEFT JOIN perfiles pg ON pg.id = pm.generada_por
@@ -54,9 +57,11 @@ class PropuestaMovimientoRepository {
             """;
 
     private final JdbcClient jdbc;
+    private final JsonMapper json;
 
-    PropuestaMovimientoRepository(JdbcClient jdbc) {
+    PropuestaMovimientoRepository(JdbcClient jdbc, JsonMapper json) {
         this.jdbc = jdbc;
+        this.json = json;
     }
 
     /** Temporada de la liga, sin bloqueo. */
@@ -182,16 +187,22 @@ class PropuestaMovimientoRepository {
         return mapa;
     }
 
-    /** Crea la propuesta {@code PROPUESTA} con la versión de reglas usada (RF-073, RF-075). */
-    UUID insertarPropuesta(UUID temporadaId, UUID parametrosId, UUID generadaPor) {
+    /**
+     * Crea la propuesta {@code PROPUESTA} con la versión de reglas usada y las categorías que no se
+     * calcularon (RF-073, RF-075, DEC-316).
+     */
+    UUID insertarPropuesta(UUID temporadaId, UUID parametrosId, UUID generadaPor,
+            List<CategoriaOmitidaDto> omitidas) {
         return jdbc.sql("""
-                        INSERT INTO propuestas_movimiento (temporada_id, parametros_id, generada_por)
-                        VALUES (:temporada, :parametros, :perfil)
+                        INSERT INTO propuestas_movimiento (temporada_id, parametros_id, generada_por,
+                                                           categorias_omitidas)
+                        VALUES (:temporada, :parametros, :perfil, CAST(:omitidas AS jsonb))
                         RETURNING id
                         """)
                 .param("temporada", temporadaId)
                 .param("parametros", parametrosId)
                 .param("perfil", generadaPor)
+                .param("omitidas", json.writeValueAsString(omitidas))
                 .query(UUID.class)
                 .single();
     }
@@ -221,7 +232,7 @@ class PropuestaMovimientoRepository {
         return jdbc.sql(PROPUESTA + " WHERE pm.id = :id AND t.liga_id = :liga")
                 .param("id", propuestaId)
                 .param("liga", ligaId)
-                .query(PropuestaMovimientoRepository::aPropuesta)
+                .query(this::aPropuesta)
                 .optional();
     }
 
@@ -230,7 +241,7 @@ class PropuestaMovimientoRepository {
         return jdbc.sql(PROPUESTA + " WHERE pm.id = :id AND t.liga_id = :liga FOR UPDATE OF pm")
                 .param("id", propuestaId)
                 .param("liga", ligaId)
-                .query(PropuestaMovimientoRepository::aPropuesta)
+                .query(this::aPropuesta)
                 .optional();
     }
 
@@ -238,7 +249,7 @@ class PropuestaMovimientoRepository {
     List<PropuestaGuardada> propuestasDeTemporada(UUID temporadaId) {
         return jdbc.sql(PROPUESTA + " WHERE pm.temporada_id = :temporada ORDER BY pm.generada_en DESC, pm.id")
                 .param("temporada", temporadaId)
-                .query(PropuestaMovimientoRepository::aPropuesta)
+                .query(this::aPropuesta)
                 .list();
     }
 
@@ -300,7 +311,7 @@ class PropuestaMovimientoRepository {
                 fila.getBoolean("es_demo"), fila.getInt("equipos_ascienden"), fila.getInt("equipos_descienden")));
     }
 
-    private static PropuestaGuardada aPropuesta(ResultSet fila, int numero) throws SQLException {
+    private PropuestaGuardada aPropuesta(ResultSet fila, int numero) throws SQLException {
         return new PropuestaGuardada(fila.getObject("id", UUID.class),
                 referencia(fila, "temporada_id", "temporada_nombre"),
                 EstadoPropuestaMovimiento.valueOf(fila.getString("estado")),
@@ -309,7 +320,8 @@ class PropuestaMovimientoRepository {
                 aZona(fila.getObject("generada_en", OffsetDateTime.class)),
                 referencia(fila, "validada_por", "validada_por_nombre"),
                 aZona(fila.getObject("validada_en", OffsetDateTime.class)),
-                fila.getString("observaciones"));
+                fila.getString("observaciones"),
+                List.of(json.readValue(fila.getString("categorias_omitidas"), CategoriaOmitidaDto[].class)));
     }
 
     private static OffsetDateTime aZona(OffsetDateTime valor) {
@@ -339,6 +351,7 @@ class PropuestaMovimientoRepository {
     /** Fila de {@code propuestas_movimiento} con los nombres de su temporada y de los perfiles. */
     record PropuestaGuardada(UUID id, ReferenciaDto temporada, EstadoPropuestaMovimiento estado,
                              UUID parametrosId, ReferenciaDto generadaPor, OffsetDateTime generadaEn,
-                             ReferenciaDto validadaPor, OffsetDateTime validadaEn, String observaciones) {
+                             ReferenciaDto validadaPor, OffsetDateTime validadaEn, String observaciones,
+                             List<CategoriaOmitidaDto> categoriasOmitidas) {
     }
 }

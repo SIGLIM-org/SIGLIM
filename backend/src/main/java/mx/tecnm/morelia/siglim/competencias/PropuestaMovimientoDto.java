@@ -16,12 +16,15 @@ import mx.tecnm.morelia.siglim.competencias.LiguillaDto.ReferenciaDto;
  * @param observaciones motivo de la resolución; nulo mientras está {@code PROPUESTA}
  * @param movimientos por categoría (en el orden del catálogo), primero los ascensos y luego los descensos,
  *                    cada grupo por posición final; incluye los equipos excluidos por RN-052 con su motivo
+ * @param categoriasOmitidas las categorías que mueven equipos pero no se calcularon, con su causa (DEC-316);
+ *                    vacía si se calcularon todas
  */
 public record PropuestaMovimientoDto(UUID id, ReferenciaDto temporada, EstadoPropuestaMovimiento estado,
                                      ReglasMovimientoDto reglas, ReferenciaDto generadaPor,
                                      OffsetDateTime generadaEn, ReferenciaDto validadaPor,
                                      OffsetDateTime validadaEn, String observaciones,
-                                     List<MovimientoDto> movimientos) {
+                                     List<MovimientoDto> movimientos,
+                                     List<CategoriaOmitidaDto> categoriasOmitidas) {
 
     /**
      * Reglas de ascenso y descenso de una versión de los parámetros (RF-069, DEC-29). {@code esDemo}
@@ -41,5 +44,16 @@ public record PropuestaMovimientoDto(UUID id, ReferenciaDto temporada, EstadoPro
     public record MovimientoDto(ReferenciaDto equipo, TipoMovimiento tipo, ReferenciaDto categoriaOrigen,
                                 ReferenciaDto categoriaDestino, int posicionFinal, boolean excluido,
                                 String motivoExclusion) {
+    }
+
+    /**
+     * Categoría que mueve equipos pero quedó fuera de la propuesta (DEC-316): varias categorías inferiores
+     * ({@code RF-069}), cero o varios grupos o fase regular sin terminar ({@code RF-070}) o empates sin
+     * sortear ({@code VAL-011}). Se incluye cuando se resuelva la causa y se genere otra propuesta.
+     *
+     * @param codigo el código del ERS de la causa
+     * @param motivo la causa explicada
+     */
+    public record CategoriaOmitidaDto(ReferenciaDto categoria, String codigo, String motivo) {
     }
 }

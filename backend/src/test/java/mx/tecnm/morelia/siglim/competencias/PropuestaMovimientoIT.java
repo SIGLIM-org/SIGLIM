@@ -50,6 +50,7 @@ class PropuestaMovimientoIT extends BaseDatosPrueba {
         assertThat(propuesta.generadaPor().id()).isEqualTo(programador);
         assertThat(propuesta.reglas().version()).as("la versión vigente, no la 1").isEqualTo(2);
         assertThat(propuesta.reglas().esDemo()).isTrue();
+        assertThat(propuesta.categoriasOmitidas()).isEmpty();
         assertThat(propuesta.movimientos()).extracting(mv -> mv.equipo().id(), MovimientoDto::tipo,
                         MovimientoDto::posicionFinal, MovimientoDto::excluido, MovimientoDto::motivoExclusion)
                 .containsExactly(
@@ -122,7 +123,7 @@ class PropuestaMovimientoIT extends BaseDatosPrueba {
     }
 
     @Test
-    @DisplayName("RF-070: con un partido regular PROGRAMADO responde 409 con pendientes y no guarda nada")
+    @DisplayName("RF-070, DEC-316: Segunda con un partido regular PROGRAMADO se omite con su causa; Primera sí se calcula")
     void faseRegularSinTerminar() {
         Mundo m = sembrar();
         psql("-c", """
@@ -133,13 +134,21 @@ class PropuestaMovimientoIT extends BaseDatosPrueba {
                 """.formatted(m.segunda().get(0)));
         iniciarSesion(perfilConRol("PROGRAMADOR"));
 
-        assertThatThrownBy(() -> servicio.generar(m.temporada())).isInstanceOfSatisfying(ReglaNegocioException.class,
-                error -> {
-                    assertThat(error.codigo()).isEqualTo("RF-070");
-                    assertThat(error.propiedades()).containsEntry("pendientes", 1);
-                });
-        assertThat(jdbc.sql("SELECT count(*) FROM siglim.propuestas_movimiento WHERE temporada_id = :t")
-                .param("t", m.temporada()).query(Integer.class).single()).isZero();
+        PropuestaMovimientoDto propuesta = servicio.generar(m.temporada());
+
+        assertThat(propuesta.movimientos()).extracting(mv -> mv.equipo().id(), MovimientoDto::tipo)
+                .containsExactly(tuple(m.primera().get(2), TipoMovimiento.DESCENSO));
+        assertThat(propuesta.categoriasOmitidas()).singleElement().satisfies(omitida -> {
+            assertThat(omitida.categoria().nombre()).isEqualTo("Segunda " + m.sufijo());
+            assertThat(omitida.codigo()).isEqualTo("RF-070");
+            assertThat(omitida.motivo()).contains("1 partido de la fase regular sin resultado oficial");
+        });
+        assertThat(servicio.consultar(propuesta.id()).categoriasOmitidas())
+                .as("se guardan con la propuesta").isEqualTo(propuesta.categoriasOmitidas());
+        assertThat(jdbc.sql("""
+                        SELECT (detalle->>'categoriasOmitidas')::int FROM siglim.auditoria
+                         WHERE modulo = 'M-10' AND accion = 'GENERAR_PROPUESTA_MOVIMIENTO' AND entidad_id = :p
+                        """).param("p", propuesta.id().toString()).query(Integer.class).single()).isEqualTo(1);
     }
 
     // Siembra ---------------------------------------------------------------------------------------------

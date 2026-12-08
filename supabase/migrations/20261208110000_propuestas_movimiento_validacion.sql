@@ -2,7 +2,8 @@
 -- (RF-073, RF-074, RF-075, RN-035, DEC-29, DEC-312 a DEC-316).
 --
 -- 1. `propuestas_movimiento.generada_por`: perfil que generó la propuesta. La valida o la observa un
---    usuario distinto (DEC-314): CHECK `ck_propuestas_validador_distinto`.
+--    usuario distinto (DEC-314): CHECK `ck_propuestas_validador_distinto`. `categorias_omitidas`: las
+--    categorías que no se pudieron calcular, con su causa (DEC-316).
 -- 2. Una sola propuesta PROPUESTA o VALIDADA por temporada (`ux_propuestas_movimiento_vigente`): una
 --    OBSERVADA no cuenta y permite generar otra (DEC-313).
 -- 3. Trigger `tg_propuestas_movimiento_transicion`: solo PROPUESTA → VALIDADA | OBSERVADA, con quien
@@ -19,6 +20,12 @@ ALTER TABLE siglim.propuestas_movimiento
   ADD COLUMN generada_por uuid NOT NULL REFERENCES siglim.perfiles (id);
 COMMENT ON COLUMN siglim.propuestas_movimiento.generada_por IS
   'Perfil que generó la propuesta; nunca la valida ni la observa (RF-074, DEC-314).';
+
+ALTER TABLE siglim.propuestas_movimiento
+  ADD COLUMN categorias_omitidas jsonb NOT NULL DEFAULT '[]',
+  ADD CONSTRAINT ck_propuestas_omitidas CHECK (jsonb_typeof(categorias_omitidas) = 'array');
+COMMENT ON COLUMN siglim.propuestas_movimiento.categorias_omitidas IS
+  'Categorías que no se calcularon, cada una con categoria {id, nombre}, codigo y motivo (DEC-316).';
 
 ALTER TABLE siglim.propuestas_movimiento
   ADD CONSTRAINT ck_propuestas_validador_distinto
@@ -49,8 +56,9 @@ BEGIN
   IF NEW.temporada_id IS DISTINCT FROM OLD.temporada_id
      OR NEW.parametros_id IS DISTINCT FROM OLD.parametros_id
      OR NEW.generada_en IS DISTINCT FROM OLD.generada_en
-     OR NEW.generada_por IS DISTINCT FROM OLD.generada_por THEN
-    PERFORM siglim.error_negocio('RNF-015', 'La propuesta conserva su temporada, sus reglas y quién la generó.');
+     OR NEW.generada_por IS DISTINCT FROM OLD.generada_por
+     OR NEW.categorias_omitidas IS DISTINCT FROM OLD.categorias_omitidas THEN
+    PERFORM siglim.error_negocio('RNF-015', 'La propuesta conserva su temporada, sus reglas, sus categorías omitidas y quién la generó.');
   END IF;
   IF NEW.validada_por IS NULL OR NEW.validada_por = OLD.generada_por THEN
     PERFORM siglim.error_negocio('RF-074', 'La propuesta la resuelve un usuario distinto de quien la generó.');

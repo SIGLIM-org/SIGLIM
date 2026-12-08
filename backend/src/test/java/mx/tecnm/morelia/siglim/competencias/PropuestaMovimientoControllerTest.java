@@ -12,6 +12,7 @@ import java.util.stream.Stream;
 import mx.tecnm.morelia.siglim.compartido.config.SeguridadPrueba;
 import mx.tecnm.morelia.siglim.compartido.error.ReglaNegocioException;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.ReferenciaDto;
+import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoDto.CategoriaOmitidaDto;
 import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoDto.MovimientoDto;
 import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoDto.ReglasMovimientoDto;
 import mx.tecnm.morelia.siglim.seguridad.ArnesAutorizacionEndpoint;
@@ -61,7 +62,9 @@ class PropuestaMovimientoControllerTest {
             List.of(new MovimientoDto(new ReferenciaDto(UUID.randomUUID(), "Alfa"), TipoMovimiento.ASCENSO, SEGUNDA,
                             PRIMERA, 1, true, "Tiene adeudos pendientes o vencidos"),
                     new MovimientoDto(new ReferenciaDto(UUID.randomUUID(), "Beta"), TipoMovimiento.ASCENSO, SEGUNDA,
-                            PRIMERA, 2, false, null)));
+                            PRIMERA, 2, false, null)),
+            List.of(new CategoriaOmitidaDto(new ReferenciaDto(UUID.randomUUID(), "Tercera"), "RF-070",
+                    "Tercera tiene 2 grupos.")));
 
     @Autowired
     private MockMvcTester mvc;
@@ -85,6 +88,8 @@ class PropuestaMovimientoControllerTest {
         assertThat(resultado).bodyJson().extractingPath("$.estado").isEqualTo("PROPUESTA");
         assertThat(resultado).bodyJson().extractingPath("$.reglas.esDemo").isEqualTo(true);
         assertThat(resultado).bodyJson().extractingPath("$.reglas.equiposAscienden").isEqualTo(2);
+        assertThat(resultado).bodyJson().extractingPath("$.categoriasOmitidas[0].motivo")
+                .isEqualTo("Tercera tiene 2 grupos.");
         assertThat(resultado).bodyJson().extractingPath("$.movimientos[0].excluido").isEqualTo(true);
         assertThat(resultado).bodyJson().extractingPath("$.movimientos[0].motivoExclusion")
                 .isEqualTo("Tiene adeudos pendientes o vencidos");
@@ -133,17 +138,20 @@ class PropuestaMovimientoControllerTest {
     }
 
     @Test
-    @DisplayName("RF-070: la fase regular sin terminar responde 409 con la extensión pendientes")
-    void faseRegularSinTerminar() {
-        given(servicio.generar(TEMPORADA)).willThrow(ReglaNegocioException.conflicto("RF-070", "Faltan 2 partidos.")
-                .con("pendientes", 2));
+    @DisplayName("RF-070, DEC-316: si no se calcula ninguna categoría responde 409 con categoriasOmitidas")
+    void ningunaCategoriaCalculable() {
+        given(servicio.generar(TEMPORADA)).willThrow(ReglaNegocioException.conflicto("RF-070",
+                "Ninguna categoría se pudo calcular.").con("categoriasOmitidas", List.of(new CategoriaOmitidaDto(
+                SEGUNDA, "RF-070", "Segunda tiene 2 partidos de la fase regular sin resultado oficial."))));
 
         MvcTestResult resultado = mvc.post().uri("/api/v1/temporadas/" + TEMPORADA + "/propuestas-movimiento")
                 .header(HttpHeaders.AUTHORIZATION, autorizacion).exchange();
 
         assertThat(resultado).hasStatus(HttpStatus.CONFLICT);
         assertThat(resultado).bodyJson().extractingPath("$.codigo").isEqualTo("RF-070");
-        assertThat(resultado).bodyJson().extractingPath("$.pendientes").isEqualTo(2);
+        assertThat(resultado).bodyJson().extractingPath("$.categoriasOmitidas[0].categoria.nombre")
+                .isEqualTo("Segunda");
+        assertThat(resultado).bodyJson().extractingPath("$.categoriasOmitidas[0].codigo").isEqualTo("RF-070");
     }
 
     @TestFactory

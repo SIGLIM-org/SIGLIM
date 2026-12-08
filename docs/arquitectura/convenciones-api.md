@@ -109,7 +109,7 @@ Versión 5.55 · 6 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.56 | 6 de diciembre de 2026 | DEF-17: en la cédula y en la bandeja, `capturista.nombre` ya no va `null` para el árbitro designado en el partido (central o asistente): lo lee la función `nombre_capturista`. Sin cambios en los campos. |
 | 5.55 | 6 de diciembre de 2026 | DEF-16: §8 `GET /publico/programacion` sin `grupoId` ni `equipoId` solo trae los partidos de la temporada vigente (la `ACTIVA` o, si no hay, la `CERRADA` más reciente, DEC-247), la misma del encabezado del portal; `categoriaId` acota dentro de ella. Sin cambios en los campos. |
 | 5.57 | 8 de diciembre de 2026 | B-21.1: §6.9 con el contrato de `POST /expedientes/{id}/recursos` y `POST /recursos/{id}/resolucion` (RF-067, DEC-31): club que interpone, plazo en días hábiles desde la resolución con `409 RF-067` fuera de él, segunda instancia que cierra el expediente y auditoría `INTERPONER_RECURSO` y `RESOLVER_RECURSO`; §6.2 con el parámetro `plazoRecursoDiasHabiles` (3 **[DEMO] [PROPUESTA]**, PEN-041) y §3.2 con `RF-067` en `409`. |
-| 5.58 | 8 de diciembre de 2026 | B-24.1: §6.10 «Ascensos y descensos» reemplaza la fila genérica (RF-069 a RF-075, DEC-29, DEC-312 a DEC-316): `POST /temporadas/{id}/propuestas-movimiento` sin cuerpo con el permiso nuevo `competencias.propuesta:GENERAR` (Programador [PROPUESTA]) calcula con la tabla final y las reglas vigentes [DEMO] (`reglas.esDemo`) y responde `201`; `POST /propuestas-movimiento/{id}/resolucion` `{ decision, motivo }` con `competencias.propuesta:APROBAR`, por un usuario distinto de quien la generó (`403 RF-074`) y con motivo (`400 RN-021`); `GET /temporadas/{id}/propuestas-movimiento` y `GET /propuestas-movimiento/{id}` con cualquiera de los dos permisos. §3.2 agrega `RF-074` (409) que lanza el trigger nuevo. |
+| 5.58 | 8 de diciembre de 2026 | B-24.1: §6.10 «Ascensos y descensos» reemplaza la fila genérica (RF-069 a RF-075, DEC-29, DEC-312 a DEC-316): `POST /temporadas/{id}/propuestas-movimiento` sin cuerpo con el permiso nuevo `competencias.propuesta:GENERAR` (Programador [PROPUESTA]) calcula con la tabla final y las reglas vigentes [DEMO] (`reglas.esDemo`) y responde `201`; la categoría que no se puede calcular se omite con su causa en `categoriasOmitidas` y, si se omiten todas, `409 RF-070` (DEC-316); `POST /propuestas-movimiento/{id}/resolucion` `{ decision, motivo }` con `competencias.propuesta:APROBAR`, por un usuario distinto de quien la generó (`403 RF-074`) y con motivo (`400 RN-021`); `GET /temporadas/{id}/propuestas-movimiento` y `GET /propuestas-movimiento/{id}` con cualquiera de los dos permisos. §3.2 agrega `RF-074` (409) que lanza el trigger nuevo. |
 
 ## Índice
 
@@ -3516,8 +3516,9 @@ vigente de parámetros y los sorteos registrados) y las reglas configurables `eq
 Respuesta: `{ id, temporada { id, nombre }, estado: PROPUESTA | VALIDADA | OBSERVADA, reglas { version, esDemo,
 equiposAscienden, equiposDescienden }, generadaPor { id, nombre }, generadaEn, validadaPor, validadaEn, observaciones,
 movimientos[] { equipo, tipo: ASCENSO | DESCENSO, categoriaOrigen, categoriaDestino, posicionFinal, excluido,
-motivoExclusion } }`. `movimientos` va por categoría en el orden del catálogo, primero los ascensos y luego los
-descensos, cada grupo por posición final. Todas las respuestas llevan `Cache-Control: no-store`.
+motivoExclusion }, categoriasOmitidas[] { categoria { id, nombre }, codigo, motivo } }`. `movimientos` va por
+categoría en el orden del catálogo, primero los ascensos y luego los descensos, cada grupo por posición final.
+`categoriasOmitidas` va vacía si se calcularon todas. Todas las respuestas llevan `Cache-Control: no-store`.
 
 - **Cálculo (DEC-312).** Una categoría sube a su `categoria_superior_id` (activa) y baja a la única categoría activa
   que la tiene como superior. Suben los primeros `equiposAscienden` **elegibles**: un equipo con adeudos (cobro
@@ -3528,11 +3529,14 @@ descensos, cada grupo por posición final. Todas las respuestas llevan `Cache-Co
 - **Errores de la generación, en orden:** `403 VAL-015` → `404` temporada → `409 RF-073` ya hay una propuesta
   `PROPUESTA` o `VALIDADA` (una `OBSERVADA` permite generar otra, DEC-313) → `409 RF-070` temporada en
   `CONFIGURACION` → `409 RF-100` sin parámetros → `409 RF-069` reglas en 0 y 0 o ninguna categoría con superior o
-  inferior → por cada categoría que mueve equipos: `409 RF-069` varias categorías inferiores → `409 RF-070` cero o
-  varios grupos (**[PENDIENTE]** cómo se combinan las tablas de varios grupos) → `409 RF-070` fase regular sin
-  terminar (`pendientes`) → `409 VAL-011` empates pendientes en la tabla final (`empatesPendientes`). Audita
+  inferior → `409 RF-070` ninguna categoría se pudo calcular, con la extensión `categoriasOmitidas`. Audita
   `GENERAR_PROPUESTA_MOVIMIENTO` (M-10, entidad `propuestas_movimiento`) con `{ temporadaId, versionParametros, esDemo,
-  ascensos, descensos, excluidos }`.
+  ascensos, descensos, excluidos, categoriasOmitidas }` (este último, el número de omitidas).
+- **Categorías omitidas (DEC-316).** Cada categoría que mueve equipos se revisa en este orden y la primera causa
+  que falla la deja fuera de la propuesta, sin frenar a las demás: `RF-069` varias categorías inferiores → `RF-070`
+  cero o varios grupos (**[PENDIENTE]** cómo se combinan las tablas de varios grupos) → `RF-070` fase regular sin
+  terminar → `VAL-011` empates pendientes en la tabla final. Queda en `categoriasOmitidas` con su `codigo` y el
+  `motivo` explicado; se incluye observando la propuesta y generando otra cuando se resuelva la causa.
 - **Resolución (RF-074, RN-035, DEC-314), en orden:** `403 VAL-015` → `404` → `409 RF-074` ya resuelta → `400
   VALIDACION` sin decisión → `403 RF-074` quien la generó no la resuelve, aunque tenga ambos permisos → `400 RN-021`
   motivo fuera de 10 a 500 caracteres. Guarda `validadaPor`, `validadaEn` y el motivo en `observaciones`, y audita

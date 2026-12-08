@@ -33,6 +33,7 @@ import mx.tecnm.morelia.siglim.competencias.CalculoMovimientos.Restricciones;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.ReferenciaDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaDto.TemporadaDto;
 import mx.tecnm.morelia.siglim.competencias.LiguillaRepository.FaseRegular;
+import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoDto.CategoriaOmitidaDto;
 import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoDto.MovimientoDto;
 import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoDto.ReglasMovimientoDto;
 import mx.tecnm.morelia.siglim.competencias.PropuestaMovimientoRepository.CategoriaTemporada;
@@ -46,6 +47,7 @@ import mx.tecnm.morelia.siglim.partidos.TablaPosicionesService;
 import mx.tecnm.morelia.siglim.seguridad.Autorizacion;
 import mx.tecnm.morelia.siglim.seguridad.ObjetivoAutorizacion;
 import mx.tecnm.morelia.siglim.temporadas.EstadoTemporada;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -103,7 +105,7 @@ class PropuestaMovimientoServiceTest {
         given(liguillas.faseRegular(GRUPO)).willReturn(new FaseRegular(15, 0));
         given(tablas.tablaDelGrupo(GRUPO)).willReturn(tabla(List.of()));
         given(propuestas.restricciones(TEMPORADA)).willReturn(Map.of());
-        given(propuestas.insertarPropuesta(TEMPORADA, PARAMETROS, PROGRAMADOR)).willReturn(PROPUESTA);
+        given(propuestas.insertarPropuesta(eq(TEMPORADA), eq(PARAMETROS), eq(PROGRAMADOR), any())).willReturn(PROPUESTA);
         doAnswer(invocacion -> guardados.add(invocacion.getArgument(1)))
                 .when(propuestas).insertarMovimiento(eq(PROPUESTA), any());
         given(propuestas.movimientos(PROPUESTA)).willAnswer(invocacion -> List.copyOf(guardados));
@@ -130,7 +132,7 @@ class PropuestaMovimientoServiceTest {
         PropuestaMovimientoDto propuesta = servicio.generar(TEMPORADA);
 
         verify(autorizacion).exigir(PropuestaMovimientoService.GENERAR, ObjetivoAutorizacion.deLiga());
-        verify(propuestas).insertarPropuesta(TEMPORADA, PARAMETROS, PROGRAMADOR);
+        verify(propuestas).insertarPropuesta(TEMPORADA, PARAMETROS, PROGRAMADOR, List.of());
         assertThat(propuesta.estado()).isEqualTo(EstadoPropuestaMovimiento.PROPUESTA);
         assertThat(propuesta.reglas()).as("las reglas viajan con esDemo para rotularlas «No oficial»")
                 .isEqualTo(REGLAS_DEMO);
@@ -151,7 +153,8 @@ class PropuestaMovimientoServiceTest {
         assertThat(evento.getValue().entidad()).isEqualTo("propuestas_movimiento");
         assertThat(evento.getValue().entidadId()).isEqualTo(PROPUESTA.toString());
         assertThat(evento.getValue().detalle()).containsEntry("versionParametros", 3).containsEntry("esDemo", true)
-                .containsEntry("ascensos", 2).containsEntry("descensos", 2).containsEntry("excluidos", 1);
+                .containsEntry("ascensos", 2).containsEntry("descensos", 2).containsEntry("excluidos", 1)
+                .containsEntry("categoriasOmitidas", 0);
     }
 
     @Test
@@ -180,7 +183,7 @@ class PropuestaMovimientoServiceTest {
                 .willReturn(Optional.of(temporada(EstadoTemporada.CONFIGURACION)));
 
         assertConflicto("RF-073", "pendiente de validar");
-        verify(propuestas, never()).insertarPropuesta(any(), any(), any());
+        verify(propuestas, never()).insertarPropuesta(any(), any(), any(), any());
     }
 
     @Test
@@ -222,40 +225,71 @@ class PropuestaMovimientoServiceTest {
     }
 
     @Test
-    @DisplayName("RF-069: dos categorías con la misma superior hacen ambiguo el descenso")
+    @DisplayName("DEC-316: una categoría que no se calcula se omite con su causa y no frena a las demás")
+    void omiteLaCategoriaQueNoSeCalcula() {
+        UUID grupoTercera = UUID.fromString("52000000-0000-4000-8000-000000000002");
+        given(propuestas.categorias(LIGA, TEMPORADA)).willReturn(List.of(segunda(1, 1),
+                new CategoriaTemporada(TERCERA, SEGUNDA, 0, null, 1, grupoTercera)));
+        given(liguillas.faseRegular(grupoTercera)).willReturn(new FaseRegular(10, 2));
+
+        servicio.generar(TEMPORADA);
+
+        CategoriaOmitidaDto omitida = new CategoriaOmitidaDto(TERCERA, "RF-070",
+                "Tercera tiene 2 partidos de la fase regular sin resultado oficial: la propuesta se genera con la "
+                        + "tabla final.");
+        verify(propuestas).insertarPropuesta(TEMPORADA, PARAMETROS, PROGRAMADOR, List.of(omitida));
+        assertThat(guardados).as("solo se calcula Segunda").allSatisfy(m ->
+                assertThat(m.categoriaOrigen()).isEqualTo(SEGUNDA)).hasSize(4);
+        verify(tablas, never()).tablaDelGrupo(grupoTercera);
+        ArgumentCaptor<EventoAuditoria> evento = ArgumentCaptor.forClass(EventoAuditoria.class);
+        verify(auditoria).registrar(evento.capture());
+        assertThat(evento.getValue().detalle()).containsEntry("categoriasOmitidas", 1);
+    }
+
+    @Test
+    @DisplayName("DEC-315: la propuesta consultada devuelve las categorías omitidas guardadas")
+    void devuelveLasOmitidas() {
+        CategoriaOmitidaDto omitida = new CategoriaOmitidaDto(TERCERA, "RF-070", "Tercera tiene 2 grupos.");
+        given(propuestas.buscarPropuesta(LIGA, PROPUESTA)).willReturn(Optional.of(new PropuestaGuardada(PROPUESTA,
+                new ReferenciaDto(TEMPORADA, "Temporada 2031"), EstadoPropuestaMovimiento.PROPUESTA, PARAMETROS,
+                new ReferenciaDto(PROGRAMADOR, "Programador"), OffsetDateTime.parse("2031-12-01T10:00:00-06:00"),
+                null, null, null, List.of(omitida))));
+
+        assertThat(servicio.consultar(PROPUESTA).categoriasOmitidas()).containsExactly(omitida);
+    }
+
+    @Test
+    @DisplayName("RF-069, DEC-316: dos categorías con la misma superior hacen ambiguo el descenso y se omite")
     void inferiorAmbigua() {
         given(propuestas.categorias(LIGA, TEMPORADA)).willReturn(List.of(segunda(2, 1)));
 
-        assertConflicto("RF-069", "Varias categorías");
+        assertTodasOmitidas("RF-069", "Varias categorías");
     }
 
     @Test
-    @DisplayName("RF-070 [PENDIENTE]: una categoría con varios grupos no se calcula")
+    @DisplayName("RF-070 [PENDIENTE], DEC-316: una categoría con varios grupos se omite")
     void variosGrupos() {
         given(propuestas.categorias(LIGA, TEMPORADA)).willReturn(List.of(segunda(1, 2)));
 
-        assertConflicto("RF-070", "2 grupos");
+        assertTodasOmitidas("RF-070", "2 grupos");
     }
 
     @Test
-    @DisplayName("RF-070: con partidos de la fase regular sin resultado oficial responde 409 con pendientes")
+    @DisplayName("RF-070, DEC-316: con partidos de la fase regular sin resultado oficial la categoría se omite")
     void faseRegularSinTerminar() {
         given(liguillas.faseRegular(GRUPO)).willReturn(new FaseRegular(15, 2));
 
-        ReglaNegocioException error = assertConflicto("RF-070", "2 partidos");
-        assertThat(error.propiedades()).containsEntry("pendientes", 2);
+        assertTodasOmitidas("RF-070", "2 partidos");
         verifyNoInteractions(tablas);
     }
 
     @Test
-    @DisplayName("VAL-011: un empate pendiente en la tabla final bloquea con empatesPendientes")
+    @DisplayName("VAL-011, DEC-316: un empate pendiente en la tabla final omite la categoría")
     void empatePendiente() {
         EmpatePendienteDto empate = new EmpatePendienteDto(5, List.of(EQUIPOS.get(4), EQUIPOS.get(5)));
         given(tablas.tablaDelGrupo(GRUPO)).willReturn(tabla(List.of(empate)));
 
-        ReglaNegocioException error = assertConflicto("VAL-011", "sorteo");
-        assertThat(error.propiedades()).containsEntry("empatesPendientes", List.of(empate));
-        verify(propuestas, never()).insertarPropuesta(any(), any(), any());
+        assertTodasOmitidas("VAL-011", "sorteo");
     }
 
     // Resolución ------------------------------------------------------------------------------------------
@@ -385,6 +419,19 @@ class PropuestaMovimientoServiceTest {
         return regla;
     }
 
+    /** Con la única categoría omitida: {@code 409 RF-070} con la causa en {@code categoriasOmitidas}. */
+    private void assertTodasOmitidas(String codigo, String fragmento) {
+        ReglaNegocioException error = assertConflicto("RF-070", "Ninguna categoría se pudo calcular");
+        assertThat(error.propiedades().get("categoriasOmitidas")).asInstanceOf(InstanceOfAssertFactories.LIST)
+                .singleElement().isInstanceOfSatisfying(CategoriaOmitidaDto.class, omitida -> {
+                    assertThat(omitida.categoria()).isEqualTo(SEGUNDA);
+                    assertThat(omitida.codigo()).isEqualTo(codigo);
+                    assertThat(omitida.motivo()).contains(fragmento);
+                });
+        verify(propuestas, never()).insertarPropuesta(any(), any(), any(), any());
+        verifyNoInteractions(auditoria);
+    }
+
     private ReglaNegocioException errorAlResolver(ResolverPropuestaMovimientoRequest peticion) {
         Throwable error = catchThrowable(() -> servicio.resolver(PROPUESTA, peticion));
         assertThat(error).isInstanceOf(ReglaNegocioException.class);
@@ -419,6 +466,6 @@ class PropuestaMovimientoServiceTest {
     private static PropuestaGuardada guardada(EstadoPropuestaMovimiento estado) {
         return new PropuestaGuardada(PROPUESTA, new ReferenciaDto(TEMPORADA, "Temporada 2031"), estado, PARAMETROS,
                 new ReferenciaDto(PROGRAMADOR, "Programador"), OffsetDateTime.parse("2031-12-01T10:00:00-06:00"),
-                null, null, null);
+                null, null, null, List.of());
     }
 }

@@ -84,6 +84,16 @@ SELECT prueba.espera_error($$UPDATE siglim.propuestas_movimiento
          validada_por = '30000000-0000-4000-8000-000000000003', validada_en = now(),
          observaciones = 'Cambia quién la generó'
    WHERE id = 'b4000000-0000-4000-8000-000000000001'$$, 'RNF-015');
+SELECT prueba.espera_error($$UPDATE siglim.propuestas_movimiento
+     SET estado = 'VALIDADA', categorias_omitidas = '[{"codigo": "RF-070"}]',
+         validada_por = '30000000-0000-4000-8000-000000000001', validada_en = now(),
+         observaciones = 'Cambia las categorías omitidas'
+   WHERE id = 'b4000000-0000-4000-8000-000000000001'$$, 'RNF-015');
+SELECT prueba.espera_error($$INSERT INTO siglim.propuestas_movimiento (temporada_id, parametros_id, generada_por,
+       categorias_omitidas)
+  SELECT temporada_id, parametros_id, generada_por, '{"codigo": "RF-070"}'
+    FROM siglim.propuestas_movimiento WHERE id = 'b4000000-0000-4000-8000-000000000001'$$,
+  'ck_propuestas_omitidas');
 
 SELECT prueba.como('30000000-0000-4000-8000-000000000001');   -- Presidente
 UPDATE siglim.propuestas_movimiento
