@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.56 · 6 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.57 · 8 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 Versión 5.55 · 6 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 [arquitectura v2.1](arquitectura-y-diseno-jerarquico.md) y el
 [diccionario de datos v2.0](../base-de-datos/diccionario-de-datos.md)
@@ -106,6 +106,7 @@ Versión 5.55 · 6 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.54 | 3 de diciembre de 2026 | B-22.1: §6.9 con los efectos automáticos de `POST /expedientes/{id}/resoluciones` (DEC-302): baja del equipo (RF-130), partidos restantes por default al rival y finalizados sin cédula (RF-132), pérdida retroactiva de los partidos en que jugó el sancionado salvo los ya perdidos (RF-131), `409 RF-100` sin parámetros vigentes y la auditoría `DAR_BAJA_EQUIPO`, `OTORGAR_DEFAULT_RESTANTE`, `APLICAR_SANCION_RETROACTIVA` y el resumen `efectos` de `RESOLVER_EXPEDIENTE`. |
 | 5.56 | 6 de diciembre de 2026 | DEF-17: en la cédula y en la bandeja, `capturista.nombre` ya no va `null` para el árbitro designado en el partido (central o asistente): lo lee la función `nombre_capturista`. Sin cambios en los campos. |
 | 5.55 | 6 de diciembre de 2026 | DEF-16: §8 `GET /publico/programacion` sin `grupoId` ni `equipoId` solo trae los partidos de la temporada vigente (la `ACTIVA` o, si no hay, la `CERRADA` más reciente, DEC-247), la misma del encabezado del portal; `categoriaId` acota dentro de ella. Sin cambios en los campos. |
+| 5.57 | 8 de diciembre de 2026 | B-24.1: §6.10 «Ascensos y descensos» reemplaza la fila genérica (RF-069 a RF-075, DEC-29, DEC-312 a DEC-316): `POST /temporadas/{id}/propuestas-movimiento` sin cuerpo con el permiso nuevo `competencias.propuesta:GENERAR` (Programador [PROPUESTA]) calcula con la tabla final y las reglas vigentes [DEMO] (`reglas.esDemo`) y responde `201`; `POST /propuestas-movimiento/{id}/resolucion` `{ decision, motivo }` con `competencias.propuesta:APROBAR`, por un usuario distinto de quien la generó (`403 RF-074`) y con motivo (`400 RN-021`); `GET /temporadas/{id}/propuestas-movimiento` y `GET /propuestas-movimiento/{id}` con cualquiera de los dos permisos. §3.2 agrega `RF-074` (409) que lanza el trigger nuevo. |
 
 ## Índice
 
@@ -271,7 +272,7 @@ que el mismo código responda siempre con el mismo estado. `error_negocio` arma 
 | --- | --- | --- |
 | `400` | `RN-021` | Falta el motivo obligatorio |
 | `403` | `VAL-015` (la liga valida documentos y registros); `VAL-021`, `VAL-022` | La persona no puede hacer esa acción aunque tenga el permiso |
-| `409` | `VAL-003`, `VAL-005`, `VAL-017`, `VAL-026`, `VAL-028`; `RF-001`, `RF-017`, `RF-039`, `RF-046`, `RF-048`, `RF-062`, `RF-090`, `RF-100`, `RF-109`, `RF-111`, `RF-113`, `RF-121`, `RF-122`, `RF-123`, `RF-124`, `RF-127`; `RN-012`, `RN-020`, `RN-024`, `RN-039`; `RNF-015`, `RNF-018` | Transición o cambio no permitido por el estado actual, o choque con otros datos |
+| `409` | `VAL-003`, `VAL-005`, `VAL-017`, `VAL-026`, `VAL-028`; `RF-001`, `RF-017`, `RF-039`, `RF-046`, `RF-048`, `RF-062`, `RF-074`, `RF-090`, `RF-100`, `RF-109`, `RF-111`, `RF-113`, `RF-121`, `RF-122`, `RF-123`, `RF-124`, `RF-127`; `RN-012`, `RN-020`, `RN-024`, `RN-039`; `RNF-015`, `RNF-018` | Transición o cambio no permitido por el estado actual, o choque con otros datos |
 | `422` | `VAL-001` (activar un registro sin todos sus documentos aprobados); `VAL-018`, `VAL-019`, `VAL-020`, `VAL-025`; `RF-013`, `RF-015`, `RF-016`, `RF-019`, `RF-020`, `RF-025`, `RF-033`; `RF-119` (horario de club o comodato incompatible con la cancha, o traslapado); `RF-139` (pago que no cubre el monto) | El contenido de la petición incumple una regla |
 
 Algunos códigos cubren más de un caso en la base (`RF-121` y `RF-123` también rechazan una
@@ -3443,7 +3444,47 @@ con `{ expedienteId }`, nunca la URL, el bucket, la clave ni el SHA-256. Todas l
 
 | Método y ruta | Propósito | Permiso | RF |
 | --- | --- | --- | --- |
-| `POST /temporadas/{id}/propuestas-movimiento` · `POST /propuestas-movimiento/{id}/resolucion` | Ascensos y descensos | `competencias.propuesta:APROBAR` | RF-069 a RF-075 |
+| `GET` · `POST /temporadas/{id}/propuestas-movimiento` · `GET /propuestas-movimiento/{id}` · `POST /propuestas-movimiento/{id}/resolucion` | Ascensos y descensos (ver abajo) | `competencias.propuesta:GENERAR` · `competencias.propuesta:APROBAR` | RF-069 a RF-075 |
+
+#### Ascensos y descensos (B-24.1, RF-069 a RF-075, DEC-29, DEC-312 a DEC-316) **[PROPUESTA]**
+
+La propuesta se calcula **por temporada** con la tabla final de cada categoría (`calcular_tabla()` con la versión
+vigente de parámetros y los sorteos registrados) y las reglas configurables `equiposAscienden` y
+`equiposDescienden` de esa versión (2 y 2 [DEMO], DEC-29). La respuesta lleva `reglas.esDemo` para rotularlas
+«No oficial» (DEC-65, DEC-72). Validar no mueve equipos: los aplica la configuración de la temporada siguiente.
+
+| Método y ruta | Permiso (ámbito liga) | Éxito |
+| --- | --- | --- |
+| `GET /temporadas/{id}/propuestas-movimiento` | `competencias.propuesta:GENERAR` o `competencias.propuesta:APROBAR` | `200`, lista de la más reciente a la más antigua, sin paginar |
+| `POST /temporadas/{id}/propuestas-movimiento` (sin cuerpo) | `competencias.propuesta:GENERAR` | `201` + `Location: /api/v1/propuestas-movimiento/{id}` |
+| `GET /propuestas-movimiento/{id}` | `competencias.propuesta:GENERAR` o `competencias.propuesta:APROBAR` | `200` |
+| `POST /propuestas-movimiento/{id}/resolucion` `{ decision: VALIDADA \| OBSERVADA, motivo }` | `competencias.propuesta:APROBAR` | `200` |
+
+Respuesta: `{ id, temporada { id, nombre }, estado: PROPUESTA | VALIDADA | OBSERVADA, reglas { version, esDemo,
+equiposAscienden, equiposDescienden }, generadaPor { id, nombre }, generadaEn, validadaPor, validadaEn, observaciones,
+movimientos[] { equipo, tipo: ASCENSO | DESCENSO, categoriaOrigen, categoriaDestino, posicionFinal, excluido,
+motivoExclusion } }`. `movimientos` va por categoría en el orden del catálogo, primero los ascensos y luego los
+descensos, cada grupo por posición final. Todas las respuestas llevan `Cache-Control: no-store`.
+
+- **Cálculo (DEC-312).** Una categoría sube a su `categoria_superior_id` (activa) y baja a la única categoría activa
+  que la tiene como superior. Suben los primeros `equiposAscienden` **elegibles**: un equipo con adeudos (cobro
+  `PENDIENTE` o `VENCIDO` del equipo o de su club sin equipo), con baja (estado `BAJA` o sanción de baja no revocada
+  de la temporada, al equipo o a su club) o cuyo club ya tiene un equipo activo en la categoría superior queda en
+  `movimientos` con `excluido: true` y sus causas en `motivoExclusion`, y su lugar lo toma el siguiente (RN-034,
+  RN-052). Bajan los últimos `equiposDescienden` que no estén en los ascensos; RN-052 no aplica al descenso.
+- **Errores de la generación, en orden:** `403 VAL-015` → `404` temporada → `409 RF-073` ya hay una propuesta
+  `PROPUESTA` o `VALIDADA` (una `OBSERVADA` permite generar otra, DEC-313) → `409 RF-070` temporada en
+  `CONFIGURACION` → `409 RF-100` sin parámetros → `409 RF-069` reglas en 0 y 0 o ninguna categoría con superior o
+  inferior → por cada categoría que mueve equipos: `409 RF-069` varias categorías inferiores → `409 RF-070` cero o
+  varios grupos (**[PENDIENTE]** cómo se combinan las tablas de varios grupos) → `409 RF-070` fase regular sin
+  terminar (`pendientes`) → `409 VAL-011` empates pendientes en la tabla final (`empatesPendientes`). Audita
+  `GENERAR_PROPUESTA_MOVIMIENTO` (M-10, entidad `propuestas_movimiento`) con `{ temporadaId, versionParametros, esDemo,
+  ascensos, descensos, excluidos }`.
+- **Resolución (RF-074, RN-035, DEC-314), en orden:** `403 VAL-015` → `404` → `409 RF-074` ya resuelta → `400
+  VALIDACION` sin decisión → `403 RF-074` quien la generó no la resuelve, aunque tenga ambos permisos → `400 RN-021`
+  motivo fuera de 10 a 500 caracteres. Guarda `validadaPor`, `validadaEn` y el motivo en `observaciones`, y audita
+  `VALIDAR_PROPUESTA_MOVIMIENTO` u `OBSERVAR_PROPUESTA_MOVIMIENTO` con el motivo y `{ temporadaId, estadoAnterior,
+  estado }`. El trigger `tg_propuestas_movimiento_transicion` repite las reglas como última garantía.
 
 #### Liguilla (B-25.1, RF-076 a RF-078, DEC-28, DEC-291 a DEC-295)
 
