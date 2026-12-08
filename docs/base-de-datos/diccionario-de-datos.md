@@ -1,6 +1,7 @@
 # Diccionario de datos
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
+Versión 2.27 · 8 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 Versión 2.26 · 6 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 Versión 2.25 · 6 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md) y la [arquitectura v2.1](../arquitectura/arquitectura-y-diseno-jerarquico.md)
 
@@ -44,6 +45,7 @@ Versión 2.25 · 6 de diciembre de 2026 · PostgreSQL 15+ en Supabase · Alinead
 | 2.24 | 3 de diciembre de 2026 | Migración `20261203150000_finalizar_partido_por_resolucion.sql` (B-22.1, RF-132, DEC-32, DEC-302): `CREATE OR REPLACE` de `tg_partidos_estado()` (mismo trigger y firma). Agrega `PROGRAMADO`, `REPROGRAMADO` y `SUSPENDIDO → FINALIZADO` cuando el partido tiene un resultado vigente con origen `RESOLUCION`, y `FINALIZADO` acepta ese resultado en lugar de la cédula aprobada. Sirve para otorgar por default al rival los partidos pendientes de un equipo dado de baja por resolución. Las demás reglas no cambian; sin tablas, columnas ni códigos nuevos. |
 | 2.26 | 6 de diciembre de 2026 | Migración `20261206110000_nombre_capturista_cedula.sql` (DEF-17, DEC-221, DEC-222, RNF-012): función nueva `nombre_capturista(uuid)` (SECURITY DEFINER, lectura mínima). Devuelve solo `perfiles.nombre_mostrado` del capturista de la cédula, para la liga, el propio capturista o un árbitro con designación vigente en el partido; `NULL` para los demás. La bandeja y la consulta de la cédula la usan en lugar del `LEFT JOIN perfiles`, que `perfiles_leer` dejaba vacío para el árbitro. No cambia `perfiles_leer`: la fila del perfil (correo, persona) sigue oculta. Sin cambios en tablas ni datos. |
 | 2.25 | 6 de diciembre de 2026 | Migración `20261206100000_cedula_visible_arbitro_designado.sql` (DEF-15, RF-123, VAL-021, DEC-221): funciones nuevas `es_arbitro_de_cedula_de_registro(uuid)` y `es_arbitro_de_cedula_de_persona(uuid)` (SECURITY DEFINER), verdaderas si la sesión tiene una designación vigente en un partido cuya cédula alinea ese registro o esa persona, o la involucra en una incidencia. Las políticas `registros_leer` y `personas_leer` agregan esa cláusula: el árbitro designado (ámbito propio, sin club) ve la alineación, los eventos y los involucrados de la cédula de su partido; un árbitro no designado, no. Incluye a los asistentes [PROPUESTA], porque DEC-221 ya les deja consultar la cédula. Sin cambios en tablas ni datos. |
+| 2.27 | 8 de diciembre de 2026 | Migración `20261208100000_recursos_inconformidad.sql` (B-21.1, RF-067, PEN-041, DEC-71): `parametros_temporada` agrega `plazo_recurso_dias_habiles` (`smallint`, no nulo, default 3 **[DEMO] [PROPUESTA]**) con `ck_parametros_plazo_recurso` (`> 0`); las versiones existentes reciben el default. Trigger nuevo `tg_recursos_expediente` (after insert or update, SECURITY DEFINER) sobre `recursos`: interponer exige el expediente `RESUELTO` y una resolución `PRIMERA` del mismo expediente y lo pasa a `EN_RECURSO`; resolver solo admite `INTERPUESTO → RESUELTO` con una resolución `RECURSO` del mismo expediente y lo pasa a `CERRADO`; los datos del recurso no cambian (`RF-067`). Va como `SECURITY DEFINER` porque la Directiva, que interpone, no puede actualizar expedientes (`expedientes_editar`). Índice único `ux_recursos_resolucion`: un recurso por resolución impugnada. Pruebas en `supabase/pruebas/prueba_flujo.sql`. |
 
 ## 1. Propósito y alcance
 
@@ -584,6 +586,7 @@ Reglas versionadas de la temporada; la versión mayor es la vigente (RF-006, RF-
 | `equipos_descienden` | smallint | No | 2 |  | Equipos que bajan por categoría (2 [DEMO]). |
 | `permite_cambio_club` | boolean | No | true |  | Si se aceptan cambios de club entre temporadas (RF-111, DEC-13). |
 | `equipos_por_arbitro` | smallint | No | 4 |  | Equipos activos del club por cada árbitro validado que debe presentar; la cuota se redondea hacia arriba (4 [DEMO], RF-114, DEC-17). |
+| `plazo_recurso_dias_habiles` | smallint | No | 3 |  | Días hábiles (lunes a viernes) para interponer un recurso de inconformidad, contados desde el día siguiente a la resolución (3 [DEMO] [PROPUESTA], RF-067, PEN-041, DEC-71). |
 | `fechas_fase_regular` | smallint | Sí |  |  | Total de fechas (jornadas) de la fase regular; nulo = sin definir y no se evalúa la regla de las últimas fechas (RN-049, B-15.1). |
 | `fechas_finales_unidad_deportiva` | smallint | No | 10 |  | Últimas fechas de la fase regular en las que se advierte una cancha fuera de la unidad deportiva; 0 desactiva la regla (10 [DEMO], RF-120, VAL-027, DEC-34). |
 | `vueltas` | smallint | No | 1 |  | Vueltas del calendario por método del círculo: cada par de equipos del grupo se enfrenta una vez por vuelta, alternando localía (1 a 4; DEC-174, RF-034). |
@@ -597,6 +600,7 @@ Reglas versionadas de la temporada; la versión mayor es la vigente (RF-006, RF-
 Restricciones, índices y triggers:
 
 - `ck_parametros_arbitros`: `CHECK ((equipos_por_arbitro > 0))`
+- `ck_parametros_plazo_recurso`: `CHECK ((plazo_recurso_dias_habiles > 0))`
 - `ck_parametros_criterios`: `CHECK ((criterios_desempate[1] = 'PUNTOS'))`
 - `ck_parametros_default`: `CHECK (((goles_default_ganador > goles_default_perdedor) AND (goles_default_perdedor >= 0)))`
 - `ck_parametros_horario_juego`: `CHECK ((hora_fin_juego > hora_inicio_juego))`
@@ -1567,6 +1571,8 @@ Recurso de inconformidad resuelto por el Presidente en segunda instancia (RF-067
 Restricciones, índices y triggers:
 
 - `ck_recursos_resolucion`: `CHECK (((estado = 'RESUELTO') = (resolucion_final_id IS NOT NULL)))`
+- Índice único `ux_recursos_resolucion`: `USING btree (resolucion_id)`
+- Trigger `tg_recursos_expediente` (after insert or update) → `tg_recursos_expediente()`
 
 #### `resoluciones`
 
@@ -2282,6 +2288,7 @@ oficial**, quién es el responsable, para qué se usan los datos y cómo ejercer
 | RF-048, RF-052, RN-024 | Resultado oficial versionado | `resultados`, `ux_resultados_vigente`, `tg_resultados_version` |
 | RF-049, RF-050, RF-053, RN-022 | Tabla calculada con desempates configurables | `calcular_tabla()`, `sorteos_desempate` |
 | RF-057, RF-062 a RF-065 | Expediente, resolución inmutable y sanción | `expedientes`, `resoluciones`, `sanciones` |
+| RF-067 | Recurso de inconformidad con plazo configurable | `recursos`, `parametros_temporada.plazo_recurso_dias_habiles`, `tg_recursos_expediente`, `ux_recursos_resolucion` |
 | RF-090, RF-121, DD-008 | Publicación con aprobación del Presidente | `tg_publicacion_estado`, `historial_publicacion` |
 | RF-136 a RF-141, VAL-028 | Cobros, pago simulado y vencimiento | `cobros`, `intentos_pago`, `pagos`, `tg_cobros_estado`, `tg_pagos_validar` |
 | RF-093, RNF-015 | Auditoría inalterable | `auditoria` (solo INSERT/SELECT), `tg_auditoria_inmutable`, `tg_auditoria_sin_truncate`; también `tg_resoluciones_sin_truncate` y `tg_parametros_sin_truncate` |
@@ -2302,7 +2309,7 @@ comprueban que las tablas inmutables no se vacían con `TRUNCATE`, directo ni po
 comprueba que `perfil_activo` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que distingue un
 perfil activo, uno desactivado y uno inexistente aunque RLS no los muestre, y desde la 2.17 que
 `siguiente_consecutivo_expediente` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que da el
-consecutivo por liga y prefijo aunque RLS oculte los expedientes. Desde la 2.21 `prueba_portal.sql` también comprueba que una sanción no publicable o `CUMPLIDA` no aparece en `v_publica_sanciones` y que la publicada trae el equipo y la categoría del registro del jugador, los partidos cumplidos y el artículo (y la de un club, sin equipo), que `v_publica_jornadas` da los días de la fecha de programación y no muestra una jornada `BORRADOR`, que `v_publica_descansos` solo trae el descanso vigente de una jornada publicada de la fase regular (no el que coincide con una jornada de fase final), que `v_publica_equipos` trae `club_id`, que ninguna vista del portal expone CURP, persona, folio, monto ni redactor, y los privilegios de las vistas nuevas. Desde la 2.20 `prueba_portal.sql` también comprueba que `v_estadisticas_jugador` cuenta partido, gol y roja de la cédula aprobada y respeta la RLS por club, que `v_publica_estadisticas_jugador` solo publica a quien tiene consentimiento no revocado de `DIFUSION`, con las mismas cifras y sin identificadores, y los privilegios de las dos vistas. Desde la 2.19 `prueba_funciones.sql` también comprueba que `encolar_correos_aviso` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que encola solo los avisos de la transacción con perfil activo y correo, una sola vez, aunque RLS oculte el perfil. Desde la 2.18 `prueba_portal.sql`
+consecutivo por liga y prefijo aunque RLS oculte los expedientes. Desde la 2.27 `prueba_flujo.sql` también comprueba que el plazo del recurso vale 3 por defecto, que el recurso de la Directiva pasa el expediente a `EN_RECURSO` con su motivo en el historial aunque RLS no le deje actualizar expedientes, que no hay dos recursos por resolución, que el recurso no se edita, que solo se resuelve con una resolución `RECURSO` y cierra el expediente, y que un expediente cerrado no admite recurso. Desde la 2.21 `prueba_portal.sql` también comprueba que una sanción no publicable o `CUMPLIDA` no aparece en `v_publica_sanciones` y que la publicada trae el equipo y la categoría del registro del jugador, los partidos cumplidos y el artículo (y la de un club, sin equipo), que `v_publica_jornadas` da los días de la fecha de programación y no muestra una jornada `BORRADOR`, que `v_publica_descansos` solo trae el descanso vigente de una jornada publicada de la fase regular (no el que coincide con una jornada de fase final), que `v_publica_equipos` trae `club_id`, que ninguna vista del portal expone CURP, persona, folio, monto ni redactor, y los privilegios de las vistas nuevas. Desde la 2.20 `prueba_portal.sql` también comprueba que `v_estadisticas_jugador` cuenta partido, gol y roja de la cédula aprobada y respeta la RLS por club, que `v_publica_estadisticas_jugador` solo publica a quien tiene consentimiento no revocado de `DIFUSION`, con las mismas cifras y sin identificadores, y los privilegios de las dos vistas. Desde la 2.19 `prueba_funciones.sql` también comprueba que `encolar_correos_aviso` es `SECURITY DEFINER`, que solo la ejecuta `siglim_app` y que encola solo los avisos de la transacción con perfil activo y correo, una sola vez, aunque RLS oculte el perfil. Desde la 2.18 `prueba_portal.sql`
 comprueba que `siglim_publico` lee `v_publica_estructura`, que una temporada en `CONFIGURACION` no
 aparece, que `parametros_demo` sigue a la versión vigente y que ese rol sigue sin leer `temporadas`,
 `grupos`, `categorias_temporada` ni `parametros_temporada`. Se ejecutan con

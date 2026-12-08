@@ -62,7 +62,7 @@ class ParametrosControllerTest {
             """.formatted(CATEGORIA);
     private static final ParametrosDto VERSION_1 = new ParametrosDto(VERSION, TEMPORADA, 1, 3, 1, 0,
             List.of(CriterioDesempate.PUNTOS, CriterioDesempate.DIFERENCIA_GOLES, CriterioDesempate.SORTEO), 3, 0, 36,
-            90, 120, 8, FormatoLiguilla.IDA_Y_VUELTA, true, 2, 2, false, 4, null, 10, 2, LocalTime.of(8, 0),
+            90, 120, 8, FormatoLiguilla.IDA_Y_VUELTA, true, 2, 2, false, 4, 3, null, 10, 2, LocalTime.of(8, 0),
             LocalTime.of(18, 0),
             List.of(new ParametrosCategoriaDto(new ReferenciaDto(CATEGORIA, "Veteranos"), 70, 90)),
             true, ParametrosService.CAMPOS_DEMO, "Valores de demostración iniciales",

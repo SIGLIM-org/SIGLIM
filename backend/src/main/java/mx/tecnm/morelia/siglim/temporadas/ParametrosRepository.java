@@ -43,7 +43,7 @@ class ParametrosRepository {
                    p.duracion_juego_min, p.bloque_cancha_min, p.clasificados_liguilla,
                    p.formato_liguilla::text AS formato_liguilla, p.empate_liguilla_por_penales,
                    p.equipos_ascienden, p.equipos_descienden, p.permite_cambio_club,
-                   p.equipos_por_arbitro, p.fechas_fase_regular, p.fechas_finales_unidad_deportiva,
+                   p.equipos_por_arbitro, p.plazo_recurso_dias_habiles, p.fechas_fase_regular, p.fechas_finales_unidad_deportiva,
                    p.vueltas, p.hora_inicio_juego, p.hora_fin_juego, p.es_demo,
                    p.motivo, p.creado_por, pf.nombre_mostrado AS creado_por_nombre, p.creado_en
               FROM parametros_temporada p
@@ -148,14 +148,14 @@ class ParametrosRepository {
                                goles_default_ganador, goles_default_perdedor, plazo_validacion_cedula,
                                duracion_juego_min, bloque_cancha_min, clasificados_liguilla, formato_liguilla,
                                empate_liguilla_por_penales, equipos_ascienden, equipos_descienden,
-                               permite_cambio_club, equipos_por_arbitro, fechas_fase_regular,
+                               permite_cambio_club, equipos_por_arbitro, plazo_recurso_dias_habiles, fechas_fase_regular,
                                fechas_finales_unidad_deportiva, vueltas, hora_inicio_juego, hora_fin_juego,
                                es_demo, motivo, creado_por)
                         VALUES (:temporadaId, :puntosVictoria, :puntosEmpate, :puntosDerrota,
                                 CAST(:criterios AS criterio_desempate[]),
                                 :golesGanador, :golesPerdedor, make_interval(hours => :plazoHoras),
                                 :duracion, :bloque, :clasificados, CAST(:formato AS formato_eliminatoria),
-                                :penales, :ascienden, :descienden, :cambioClub, :equiposPorArbitro,
+                                :penales, :ascienden, :descienden, :cambioClub, :equiposPorArbitro, :plazoRecurso,
                                 :fechasFaseRegular, :fechasFinales, :vueltas,
                                 CAST(:horaInicio AS time), CAST(:horaFin AS time), :esDemo,
                                 :motivo, :creadoPor)
@@ -178,6 +178,7 @@ class ParametrosRepository {
                 .param("descienden", valores.equiposDescienden())
                 .param("cambioClub", valores.permiteCambioClub())
                 .param("equiposPorArbitro", valores.equiposPorArbitro())
+                .param("plazoRecurso", valores.plazoRecursoDiasHabiles())
                 .param("fechasFaseRegular", valores.fechasFaseRegular(), java.sql.Types.SMALLINT)
                 .param("fechasFinales", valores.fechasFinalesUnidadDeportiva())
                 .param("vueltas", valores.vueltas())
@@ -238,6 +239,7 @@ class ParametrosRepository {
                 fila.getInt("equipos_descienden"),
                 fila.getBoolean("permite_cambio_club"),
                 fila.getInt("equipos_por_arbitro"),
+                fila.getInt("plazo_recurso_dias_habiles"),
                 fila.getObject("fechas_fase_regular", Integer.class),
                 fila.getInt("fechas_finales_unidad_deportiva"),
                 fila.getInt("vueltas"),
