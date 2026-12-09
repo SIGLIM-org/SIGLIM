@@ -113,7 +113,7 @@ describe('vista previa de efectos (H-27.3)', () => {
         [borrador({ sujetoId: 'e1', monto: '1500' })], involucrados)[0].efectos
 
     expect(cargo('EQUIPO')).toEqual([
-      { tono: 'cobro', texto: 'Se genera un cobro pendiente en Tesorería por el monto, a cargo de su club.' },
+      { tono: 'cobro', texto: 'Se genera un cobro pendiente en Tesorería por el monto, a cargo del equipo y su club.' },
     ])
     expect(cargo('CLUB')).toEqual([
       { tono: 'cobro', texto: 'Se genera un cobro pendiente en Tesorería por el monto, a cargo del club.' },

@@ -119,6 +119,13 @@ function vigencia(articulo: Articulo, borrador: BorradorSancion): string {
     : `Desde el ${desde}, sin fecha de fin`
 }
 
+/** A quién se carga el cobro de la multa, como lo decide `CobroMultaService` (B-23.1, [PROPUESTA]). */
+const CARGO_MULTA: Record<SujetoSancion, string> = {
+  JUGADOR: 'del club y el equipo de su registro',
+  EQUIPO: 'del equipo y su club',
+  CLUB: 'del club',
+}
+
 /**
  * Lo que de verdad hace el sistema con la sanción en cuanto se emite. Solo afirma efectos que existen:
  * la suspensión o baja de un jugador bloquea su alineación (RF-064, RN-057); la de un equipo, su
@@ -128,13 +135,6 @@ function vigencia(articulo: Articulo, borrador: BorradorSancion): string {
  * la multa genera su cobro pendiente en Tesorería en la misma transacción (RF-133, B-23.1).
  * Lo demás queda registrado sin efecto automático todavía (H-28), y se dice (B-22.1, DEC-302).
  */
-/** A quién se carga el cobro de la multa, como lo decide `CobroMultaService` (B-23.1, [PROPUESTA]). */
-const CARGO_MULTA: Record<SujetoSancion, string> = {
-  JUGADOR: 'del club y el equipo de su registro',
-  EQUIPO: 'de su club',
-  CLUB: 'del club',
-}
-
 function efectosDe(articulo: Articulo, borrador: BorradorSancion): EfectoSancion[] {
   const efectos: EfectoSancion[] = []
   const impide = articulo.tipoSancion === 'SUSPENSION_PARTIDOS' || articulo.tipoSancion === 'BAJA'
