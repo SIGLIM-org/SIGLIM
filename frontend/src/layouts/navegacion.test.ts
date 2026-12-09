@@ -218,6 +218,19 @@ describe('subsecciones', () => {
     expect(seccionDeRuta('/app/partidos/liguilla')?.nombre).toBe('Partidos')
   })
 
+  it('B-24.2 · DEC-315: Programación ofrece «Ascensos y descensos» con generar o aprobar la propuesta', () => {
+    const programacion = seccionesApp.find(({ nombre }) => nombre === 'Programación')
+
+    expect(programacion?.subsecciones).toContainEqual(
+      expect.objectContaining({
+        nombre: 'Ascensos y descensos',
+        ruta: '/app/programacion/ascensos-descensos',
+        permiso: ['competencias.propuesta:GENERAR', 'competencias.propuesta:APROBAR'],
+      }),
+    )
+    expect(seccionDeRuta('/app/programacion/ascensos-descensos')?.nombre).toBe('Programación')
+  })
+
   it('H-27.3: Disciplina ofrece «Expedientes» con CONSULTAR y sus pantallas quedan en la sección', () => {
     const disciplina = seccionesApp.find(({ nombre }) => nombre === 'Disciplina')
 

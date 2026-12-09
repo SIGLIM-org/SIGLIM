@@ -212,6 +212,14 @@ export const seccionesApp: SeccionApp[] = [
         requiereTodos: true,
         descripcion: 'Árbitros de cada partido de la jornada.',
       },
+      {
+        // B-04 / UI-018 (B-24.2): la genera el Programador y la valida el Presidente; basta uno de los dos
+        // permisos (DEC-315).
+        nombre: 'Ascensos y descensos',
+        ruta: '/app/programacion/ascensos-descensos',
+        permiso: ['competencias.propuesta:GENERAR', 'competencias.propuesta:APROBAR'],
+        descripcion: 'Propuesta de equipos que suben y bajan de categoría, y su validación.',
+      },
     ],
   },
   {
