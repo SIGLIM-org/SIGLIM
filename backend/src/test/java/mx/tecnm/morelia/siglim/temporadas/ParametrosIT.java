@@ -74,7 +74,9 @@ class ParametrosIT extends BaseDatosPrueba {
         assertThat(consulta.historial()).extracting(VersionParametrosResumenDto::version).containsExactly(2, 1);
         assertThat(consulta.historial().getFirst().camposCambiados())
                 .containsExactly("puntosVictoria", "plazoValidacionCedulaHoras", "esDemo", "categorias");
-        assertThat(consulta.historial().getLast().camposCambiados()).hasSize(22).doesNotContain("categorias");
+        assertThat(consulta.historial().getLast().camposCambiados())
+                .as("la versión 1 trae los 23 campos escalares, con plazoRecursoDiasHabiles de B-21.1")
+                .hasSize(23).doesNotContain("categorias");
         assertThat(temporadas.consultar(temporada.id()).versionParametros()).isEqualTo(2);
 
         assertThat(bloqueCancha(temporada.id(), conBloquePropio)).as("fila propia de la categoría").isEqualTo(90);
