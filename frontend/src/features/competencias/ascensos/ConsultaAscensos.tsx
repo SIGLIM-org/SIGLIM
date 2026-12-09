@@ -98,12 +98,15 @@ export function ConsultaAscensos() {
   const [ultima, ...anteriores] = lista
   const puedeGenerarse = temporada?.estado !== 'CONFIGURACION' && (!ultima || ultima.estado === 'OBSERVADA')
   const omitidasError = omitidasDelError(generar.error)
+  // Con la lista de omitidas se explica cada causa abajo; el `detail` del backend nombra el campo técnico.
   const errorGenerar =
-    generar.error instanceof ApiError
-      ? generar.error.problema.detail
-      : generar.error
-        ? 'No se pudo generar la propuesta. Revisa tu conexión e inténtalo de nuevo.'
-        : null
+    omitidasError.length > 0
+      ? 'No se generó la propuesta: ninguna categoría se pudo calcular.'
+      : generar.error instanceof ApiError
+        ? generar.error.problema.detail
+        : generar.error
+          ? 'No se pudo generar la propuesta. Revisa tu conexión e inténtalo de nuevo.'
+          : null
 
   const botonGenerar = (
     <ConPermiso permiso={GENERAR_PROPUESTA}>

@@ -285,7 +285,9 @@ describe('B-04 · Ascensos y descensos', () => {
 
     await usuario.click(await screen.findByRole('button', { name: 'Generar propuesta' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ninguna categoría se pudo calcular')
+    const alerta = await screen.findByRole('alert')
+    expect(alerta).toHaveTextContent('No se generó la propuesta: ninguna categoría se pudo calcular.')
+    expect(alerta).not.toHaveTextContent('categoriasOmitidas')
     const omitidas = screen.getByRole('region', { name: '2 categorías no se calcularon' })
     expect(omitidas).toHaveTextContent('Segunda tiene 2 grupos.')
     expect(omitidas).toHaveTextContent('Tercera tiene equipos empatados')
