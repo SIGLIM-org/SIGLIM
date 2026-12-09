@@ -1,7 +1,7 @@
 # Convenciones de la API REST
 
 **SIGLIM · Sistema de Gestión de la Liga Municipal de Futbol Amateur Morelia**  
-Versión 5.58 · 8 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
+Versión 5.59 · 8 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 Versión 5.57 · 8 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 Versión 5.56 · 6 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
 Versión 5.55 · 6 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../requisitos/ERS.md), la
@@ -110,6 +110,7 @@ Versión 5.55 · 6 de diciembre de 2026 · Alineado con el [ERS Rev. 0.4.1](../r
 | 5.55 | 6 de diciembre de 2026 | DEF-16: §8 `GET /publico/programacion` sin `grupoId` ni `equipoId` solo trae los partidos de la temporada vigente (la `ACTIVA` o, si no hay, la `CERRADA` más reciente, DEC-247), la misma del encabezado del portal; `categoriaId` acota dentro de ella. Sin cambios en los campos. |
 | 5.57 | 8 de diciembre de 2026 | B-21.1: §6.9 con el contrato de `POST /expedientes/{id}/recursos` y `POST /recursos/{id}/resolucion` (RF-067, DEC-31): club que interpone, plazo en días hábiles desde la resolución con `409 RF-067` fuera de él, segunda instancia que cierra el expediente y auditoría `INTERPONER_RECURSO` y `RESOLVER_RECURSO`; §6.2 con el parámetro `plazoRecursoDiasHabiles` (3 **[DEMO] [PROPUESTA]**, PEN-041) y §3.2 con `RF-067` en `409`. |
 | 5.58 | 8 de diciembre de 2026 | B-24.1: §6.10 «Ascensos y descensos» reemplaza la fila genérica (RF-069 a RF-075, DEC-29, DEC-312 a DEC-316): `POST /temporadas/{id}/propuestas-movimiento` sin cuerpo con el permiso nuevo `competencias.propuesta:GENERAR` (Programador [PROPUESTA]) calcula con la tabla final y las reglas vigentes [DEMO] (`reglas.esDemo`) y responde `201`; la categoría que no se puede calcular se omite con su causa en `categoriasOmitidas` y, si se omiten todas, `409 RF-070` (DEC-316); `POST /propuestas-movimiento/{id}/resolucion` `{ decision, motivo }` con `competencias.propuesta:APROBAR`, por un usuario distinto de quien la generó (`403 RF-074`) y con motivo (`400 RN-021`); `GET /temporadas/{id}/propuestas-movimiento` y `GET /propuestas-movimiento/{id}` con cualquiera de los dos permisos. §3.2 agrega `RF-074` (409) que lanza el trigger nuevo. |
+| 5.59 | 8 de diciembre de 2026 | B-21.2: §6.9 con las lecturas de la pantalla de recursos (UI-017, B-03): `GET /recursos?estado=&pagina=&tamano=` (página del ámbito de `disciplina.expediente:CONSULTAR`: la liga todos, un club los que interpuso y `PROPIO` ninguno **[PROPUESTA]**; más recientes primero) y `GET /expedientes/{id}/plazo-recurso` (con `disciplina.recurso:INTERPONER`: plazo, `diasHabilesRestantes`, `vencido` y los clubes de la sesión, con las mismas barreras que interponer, sin el plazo). |
 
 ## Índice
 
@@ -3320,6 +3321,8 @@ partidos y, solo para presentar los iguales, el nombre. Errores en orden: págin
 | `POST /sanciones/{id}/publicacion` | Autorizar la difusión en el portal (publicar = autorizar, DEC-288) | `disciplina.sancion:PUBLICAR` | RF-068 | B |
 | `POST /expedientes/{id}/recursos` | Interponer un recurso contra la resolución: `{ clubId?, motivo }` (abajo) | `disciplina.recurso:INTERPONER` | RF-067 | B |
 | `POST /recursos/{id}/resolucion` | Resolver el recurso en segunda instancia: `{ fundamentos }` (abajo) | `disciplina.recurso:RESOLVER` | RF-067 | B |
+| `GET /recursos?estado=` | Recursos del ámbito, los más recientes primero (abajo, B-21.2) | `disciplina.expediente:CONSULTAR` | RF-067 | B |
+| `GET /expedientes/{id}/plazo-recurso` | Plazo restante para recurrir y clubes de la sesión (abajo, B-21.2) | `disciplina.recurso:INTERPONER` | RF-067 | B |
 
 Los dos catálogos son de la liga y **no se borran**: un elemento que deja de usarse se desactiva con
 `PATCH … { "activo": false }` (RN-005). `GET` acepta `?activo=true|false`; sin el parámetro devuelve
@@ -3371,6 +3374,27 @@ impugnada **[PROPUESTA]**; no crea, modifica ni revoca sanciones, porque el ERS 
 Marca el recurso `RESUELTO` con `resolucionFinalId`, cierra el expediente (`EN_RECURSO → CERRADO`) y
 responde `200` con la misma forma. El expediente muestra la resolución nueva en `resoluciones` con
 `instancia: "RECURSO"`.
+
+**Lecturas de la pantalla de recursos (B-21.2, UI-017).** Las dos responden con `Cache-Control: no-store`.
+
+- **`GET /recursos?estado=&pagina=&tamano=`** (`disciplina.expediente:CONSULTAR`). Página (§4, `tamano` de 1 a
+  100, 20 por defecto) de recursos con la forma de arriba, los más recientes primero. Ámbito en el `WHERE` y en
+  `totalElementos` (ADR-0007): `LIGA`, todos; `CLUB`, los que interpuso uno de sus clubes; `PROPIO`, ninguno
+  **[PROPUESTA]**. `estado` es `INTERPUESTO` o `RESUELTO`; otro valor responde `400`. Orden: `403 VAL-015` →
+  `400 VALIDACION`. El `plazo` de cada recurso es el que se calcula con la versión vigente de los parámetros.
+- **`GET /expedientes/{id}/plazo-recurso`** (`disciplina.recurso:INTERPONER`). Para mostrar el plazo antes de
+  interponer: mismas barreras y orden que el `POST` (sin el motivo ni el plazo), es decir `403 VAL-015` →
+  `404` (inexistente, fuera de ámbito o sin un club de la sesión entre sus partes) → `409 RF-067` (no
+  `RESUELTO`) → `409 RF-100`. Un plazo vencido no es error: viene con `vencido: true` y
+  `diasHabilesRestantes: 0`. `diasHabilesRestantes` cuenta hoy si es hábil y el último día, sin pasar de
+  `diasHabiles`. No se audita (es una consulta).
+
+```json
+{ "expediente": { "id": "…", "folio": "EXP-2026-0007" }, "resolucionId": "…",
+  "plazo": { "diasHabiles": 3, "fechaLimite": "2026-12-10", "noOficial": true },
+  "diasHabilesRestantes": 2, "vencido": false,
+  "clubes": [ { "id": "…", "nombre": "Club Halcones" } ] }
+```
 
 Las transiciones llevan el motivo fijo «Recurso de inconformidad interpuesto por el club» o
 «… resuelto por el Presidente en segunda instancia» (RN-021). Se auditan `INTERPONER_RECURSO` y

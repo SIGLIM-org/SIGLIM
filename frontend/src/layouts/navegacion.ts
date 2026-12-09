@@ -267,6 +267,13 @@ export const seccionesApp: SeccionApp[] = [
         descripcion: 'Expedientes abiertos por las incidencias: revisión y resolución con sanción.',
       },
       {
+        // B-03 / UI-017 (B-21.2): interponer y resolver recursos de inconformidad (RF-067).
+        nombre: 'Recursos',
+        ruta: '/app/disciplina/recursos',
+        permiso: 'disciplina.expediente:CONSULTAR',
+        descripcion: 'Recursos de inconformidad contra las resoluciones y su segunda instancia.',
+      },
+      {
         nombre: 'Catálogos',
         ruta: '/app/disciplina/catalogos',
         permiso: 'disciplina.catalogo:EDITAR',

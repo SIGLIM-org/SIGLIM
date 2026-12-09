@@ -436,6 +436,16 @@ export const rutas: RouteObject[] = [
                 HydrateFallback: CargandoPagina,
               },
               {
+                // B-21.2 (UI-017): recursos de inconformidad.
+                path: '/app/disciplina/recursos',
+                lazy: async () => {
+                  const { PantallaRecursos } = await import('@/features/disciplina/recursos/PantallaRecursos')
+
+                  return { Component: PantallaRecursos }
+                },
+                HydrateFallback: CargandoPagina,
+              },
+              {
                 path: '/app/disciplina/catalogos',
                 lazy: async () => {
                   const { PantallaCatalogosDisciplinarios } = await import(

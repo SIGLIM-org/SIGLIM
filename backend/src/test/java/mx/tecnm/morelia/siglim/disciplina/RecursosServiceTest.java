@@ -9,18 +9,22 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import mx.tecnm.morelia.siglim.auditoria.AuditoriaService;
 import mx.tecnm.morelia.siglim.auditoria.EventoAuditoria;
+import mx.tecnm.morelia.siglim.compartido.api.Pagina;
 import mx.tecnm.morelia.siglim.compartido.config.SiglimPropiedades;
 import mx.tecnm.morelia.siglim.compartido.contexto.AutenticacionSiglim;
 import mx.tecnm.morelia.siglim.compartido.contexto.MotivoOperacion;
@@ -46,7 +50,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 
-/** Reglas de {@link RecursosService} (B-21.1, RF-067). Sin Spring ni base de datos. */
+/** Reglas de {@link RecursosService} (B-21.1, B-21.2, RF-067). Sin Spring ni base de datos. */
 class RecursosServiceTest {
 
     private static final UUID LIGA = UUID.fromString("a0000000-0000-4000-8000-000000000001");
@@ -275,6 +279,76 @@ class RecursosServiceTest {
         esperarError(() -> servicio.resolver(RECURSO, new ResolverRecursoRequest(FUNDAMENTOS)), "VAL-015",
                 HttpStatus.FORBIDDEN);
         verifyNoInteractions(recursos);
+    }
+
+    // ── Consultas (B-21.2) ──────────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("UI-017: el listado usa el ámbito de CONSULTAR en la página y el total, con el plazo de cada recurso")
+    void listar() {
+        AlcanceAutorizacion alcance = new AlcanceAutorizacion(false, Set.of(CLUB), false);
+        given(autorizacion.alcance(RecursosService.CONSULTAR)).willReturn(alcance);
+        given(recursos.listar(LIGA, alcance, EstadoRecurso.INTERPUESTO, 0, 20))
+                .willReturn(List.of(fila(EstadoRecurso.INTERPUESTO, null), fila(EstadoRecurso.INTERPUESTO, null)));
+        given(recursos.contar(LIGA, alcance, EstadoRecurso.INTERPUESTO)).willReturn(2L);
+
+        Pagina<RecursoDto> pagina = servicio.listar(EstadoRecurso.INTERPUESTO, 0, 20);
+
+        assertThat(pagina.totalElementos()).isEqualTo(2);
+        assertThat(pagina.contenido()).extracting(RecursoDto::plazo)
+                .containsOnly(new PlazoRecurso(3, LocalDate.of(2035, 9, 12), true));
+        verify(recursos, times(1)).parametroPlazo(TEMPORADA);
+    }
+
+    @Test
+    @DisplayName("VAL-015: sin CONSULTAR el listado responde 403; una página inválida, 400")
+    void listarInvalido() {
+        given(autorizacion.alcance(RecursosService.CONSULTAR)).willThrow(Autorizacion.sinPermiso());
+        esperarError(() -> servicio.listar(null, 0, 20), "VAL-015", HttpStatus.FORBIDDEN);
+
+        org.mockito.BDDMockito.willReturn(new AlcanceAutorizacion(true, Set.of(), false)).given(autorizacion)
+                .alcance(RecursosService.CONSULTAR);
+        esperarError(() -> servicio.listar(null, -1, 20), "VALIDACION", HttpStatus.BAD_REQUEST);
+        esperarError(() -> servicio.listar(null, 0, 101), "VALIDACION", HttpStatus.BAD_REQUEST);
+        verifyNoInteractions(recursos);
+    }
+
+    @Test
+    @DisplayName("UI-017: el plazo del expediente dice cuánto queda y por qué clubes de la sesión se puede interponer")
+    void plazoDelExpediente() {
+        given(recursos.clubes(List.of(CLUB))).willReturn(List.of(new ReferenciaDto(CLUB, "Club Halcones")));
+
+        PlazoRecursoExpedienteDto plazo = servicio.plazoDe(EXPEDIENTE);
+
+        assertThat(plazo.expediente()).isEqualTo(new FolioDto(EXPEDIENTE, "EXP-2035-0001"));
+        assertThat(plazo.resolucionId()).isEqualTo(RESOLUCION);
+        assertThat(plazo.plazo()).isEqualTo(new PlazoRecurso(3, LocalDate.of(2035, 9, 12), true));
+        assertThat(plazo.diasHabilesRestantes()).isEqualTo(1);
+        assertThat(plazo.vencido()).isFalse();
+        assertThat(plazo.clubes()).containsExactly(new ReferenciaDto(CLUB, "Club Halcones"));
+        verifyNoInteractions(auditoria);
+    }
+
+    @Test
+    @DisplayName("RF-067: un plazo vencido se informa con vencido y 0 días, sin error")
+    void plazoVencido() {
+        given(recursos.clubes(List.of(CLUB))).willReturn(List.of(new ReferenciaDto(CLUB, "Club Halcones")));
+
+        PlazoRecursoExpedienteDto plazo = servicio(VENCIDO).plazoDe(EXPEDIENTE);
+
+        assertThat(plazo.vencido()).isTrue();
+        assertThat(plazo.diasHabilesRestantes()).isZero();
+    }
+
+    @Test
+    @DisplayName("VAL-024: sin club de la sesión entre las partes responde 404; un expediente no RESUELTO, 409")
+    void plazoInvalido() {
+        given(expedientes.partes(EXPEDIENTE)).willReturn(new Partes(Set.of(OTRO_CLUB), Set.of()));
+        assertThatThrownBy(() -> servicio.plazoDe(EXPEDIENTE)).isInstanceOf(RecursoNoEncontradoException.class);
+
+        given(expedientes.partes(EXPEDIENTE)).willReturn(new Partes(Set.of(CLUB), Set.of()));
+        given(recursos.buscarExpediente(LIGA, EXPEDIENTE)).willReturn(Optional.of(expediente(EstadoExpediente.EN_RECURSO)));
+        esperarError(() -> servicio.plazoDe(EXPEDIENTE), "RF-067", HttpStatus.CONFLICT);
     }
 
     // ── Apoyo ───────────────────────────────────────────────────────────────────────────────────

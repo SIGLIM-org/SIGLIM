@@ -40,6 +40,17 @@ class PlazoRecursoTest {
     }
 
     @Test
+    @DisplayName("UI-017: los días hábiles restantes cuentan hoy y el último día, y valen 0 al vencer")
+    void diasHabilesRestantes() {
+        PlazoRecurso plazo = PlazoRecurso.desde(VIERNES, 3, true);
+
+        assertThat(plazo.diasHabilesRestantesEn(VIERNES)).isEqualTo(3);
+        assertThat(plazo.diasHabilesRestantesEn(VIERNES.plusDays(1))).isEqualTo(3);
+        assertThat(plazo.diasHabilesRestantesEn(plazo.fechaLimite())).isEqualTo(1);
+        assertThat(plazo.diasHabilesRestantesEn(plazo.fechaLimite().plusDays(1))).isZero();
+    }
+
+    @Test
     @DisplayName("RF-067: un plazo de cero días no es válido")
     void plazoInvalido() {
         assertThatThrownBy(() -> PlazoRecurso.desde(VIERNES, 0, true)).isInstanceOf(IllegalArgumentException.class);
