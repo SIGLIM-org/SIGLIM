@@ -381,8 +381,9 @@ class ReportesIT extends BaseDatosPrueba {
                 .param("p", partido).param("u", presidente).update();
 
         // Ascenso propuesto, cobro, afiliación y auditoría.
-        UUID propuesta = uuid("INSERT INTO siglim.propuestas_movimiento (temporada_id, parametros_id) VALUES (:t, :p) RETURNING id",
-                Map.of("t", temporada, "p", parametros));
+        UUID propuesta = uuid("INSERT INTO siglim.propuestas_movimiento (temporada_id, parametros_id, generada_por) "
+                        + "VALUES (:t, :p, :u) RETURNING id",
+                Map.of("t", temporada, "p", parametros, "u", presidente));
         jdbc.sql("""
                         INSERT INTO siglim.propuesta_movimiento_detalle (propuesta_id, equipo_id, tipo, categoria_origen_id,
                                                                         categoria_destino_id, posicion_final)
