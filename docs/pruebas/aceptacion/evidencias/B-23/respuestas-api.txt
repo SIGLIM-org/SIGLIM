@@ -1,0 +1,380 @@
+## Preparación (cuenta: Comisión Disciplinaria)
+> POST /api/v1/articulos  (cuenta: Comisión Disciplinaria de prueba)
+> {"numero":"DEMO-M1","descripcion":"Multa al jugador por conducta antideportiva (prueba B-23.2).","tipoSancion":"MULTA","sujeto":"JUGADOR","efecto":"HACIA_ADELANTE","aplicacionAutomatica":false,"montoMulta":500.00}
+< HTTP 201
+{
+  "id": "34d2af10-19c4-4930-9035-b365a96fe7f5",
+  "numero": "DEMO-M1",
+  "descripcion": "Multa al jugador por conducta antideportiva (prueba B-23.2).",
+  "tipoSancion": "MULTA",
+  "sujeto": "JUGADOR",
+  "efecto": "HACIA_ADELANTE",
+  "aplicacionAutomatica": false,
+  "partidosSuspension": null,
+  "puntos": null,
+  "montoMulta": 500,
+  "otorgaDefaultRestantes": true,
+  "activo": true,
+  "esDemo": false
+}
+
+> POST /api/v1/articulos  (cuenta: Comisión Disciplinaria de prueba)
+> {"numero":"DEMO-M2","descripcion":"Multa al club por invasión de cancha de su porra (prueba B-23.2).","tipoSancion":"MULTA","sujeto":"CLUB","efecto":"HACIA_ADELANTE","aplicacionAutomatica":false,"montoMulta":1500.00}
+< HTTP 201
+{
+  "id": "77268e58-4cd9-4d60-a739-e549ecba9390",
+  "numero": "DEMO-M2",
+  "descripcion": "Multa al club por invasión de cancha de su porra (prueba B-23.2).",
+  "tipoSancion": "MULTA",
+  "sujeto": "CLUB",
+  "efecto": "HACIA_ADELANTE",
+  "aplicacionAutomatica": false,
+  "partidosSuspension": null,
+  "puntos": null,
+  "montoMulta": 1500,
+  "otorgaDefaultRestantes": true,
+  "activo": true,
+  "esDemo": false
+}
+
+> POST /api/v1/expedientes  (cuenta: Comisión Disciplinaria de prueba)
+> {"temporadaId":"d1741000-0000-4000-8000-000000000001","descripcion":"Ana Halcón insultó al árbitro al terminar el partido Halcones vs Toros (prueba B-23.2)."}
+< HTTP 201
+{
+  "id": "8244093e-c9f7-48f0-9f1e-42561830c070",
+  "folio": "EXP-2026-0001",
+  "origen": "MANUAL",
+  "estado": "ABIERTO",
+  "descripcion": "Ana Halcón insultó al árbitro al terminar el partido Halcones vs Toros (prueba B-23.2).",
+  "abiertoEn": "2026-12-09T01:41:31.102635Z",
+  "temporada": {
+    "id": "d1741000-0000-4000-8000-000000000001",
+    "nombre": "Temporada prueba B-17"
+  },
+  "incidencia": null,
+  "partido": null,
+  "involucrados": [],
+  "resoluciones": [],
+  "acciones": [
+    "INICIAR_REVISION"
+  ]
+}
+
+> POST /api/v1/expedientes  (cuenta: Comisión Disciplinaria de prueba)
+> {"temporadaId":"d1741000-0000-4000-8000-000000000001","descripcion":"La porra del Club Toros invadió la cancha en el partido Toros vs Lobos (prueba B-23.2)."}
+< HTTP 201
+{
+  "id": "86d9e705-c3a3-4d19-b064-9d2f730ef709",
+  "folio": "EXP-2026-0002",
+  "origen": "MANUAL",
+  "estado": "ABIERTO",
+  "descripcion": "La porra del Club Toros invadió la cancha en el partido Toros vs Lobos (prueba B-23.2).",
+  "abiertoEn": "2026-12-09T01:41:31.781344Z",
+  "temporada": {
+    "id": "d1741000-0000-4000-8000-000000000001",
+    "nombre": "Temporada prueba B-17"
+  },
+  "incidencia": null,
+  "partido": null,
+  "involucrados": [],
+  "resoluciones": [],
+  "acciones": [
+    "INICIAR_REVISION"
+  ]
+}
+
+> POST /api/v1/expedientes/8244093e-c9f7-48f0-9f1e-42561830c070/revision  (cuenta: Comisión Disciplinaria de prueba)
+> {}
+< HTTP 200
+{
+  "id": "8244093e-c9f7-48f0-9f1e-42561830c070",
+  "folio": "EXP-2026-0001",
+  "origen": "MANUAL",
+  "estado": "EN_REVISION",
+  "descripcion": "Ana Halcón insultó al árbitro al terminar el partido Halcones vs Toros (prueba B-23.2).",
+  "abiertoEn": "2026-12-09T01:41:31.102635Z",
+  "temporada": {
+    "id": "d1741000-0000-4000-8000-000000000001",
+    "nombre": "Temporada prueba B-17"
+  },
+  "incidencia": null,
+  "partido": null,
+  "involucrados": [],
+  "resoluciones": [],
+  "acciones": [
+    "RESOLVER"
+  ]
+}
+
+> POST /api/v1/expedientes/86d9e705-c3a3-4d19-b064-9d2f730ef709/revision  (cuenta: Comisión Disciplinaria de prueba)
+> {}
+< HTTP 200
+{
+  "id": "86d9e705-c3a3-4d19-b064-9d2f730ef709",
+  "folio": "EXP-2026-0002",
+  "origen": "MANUAL",
+  "estado": "EN_REVISION",
+  "descripcion": "La porra del Club Toros invadió la cancha en el partido Toros vs Lobos (prueba B-23.2).",
+  "abiertoEn": "2026-12-09T01:41:31.781344Z",
+  "temporada": {
+    "id": "d1741000-0000-4000-8000-000000000001",
+    "nombre": "Temporada prueba B-17"
+  },
+  "incidencia": null,
+  "partido": null,
+  "involucrados": [],
+  "resoluciones": [],
+  "acciones": [
+    "RESOLVER"
+  ]
+}
+
+## Tesorería antes de resolver (cuenta: Tesorero)
+> GET /api/v1/cobros?tipo=MULTA  (cuenta: Tesorero de prueba)
+< HTTP 200
+{
+  "contenido": [],
+  "pagina": 0,
+  "tamano": 20,
+  "totalElementos": 0,
+  "totalPaginas": 0
+}
+
+## Cédula del partido P1 Halcones vs Toros (Capturista) con dos incidencias que abren expediente
+> POST /api/v1/partidos/d174b001-0000-4000-8000-000000000001/cedula  (cuenta: Capturista de prueba)
+> {}
+< HTTP 201
+> PUT /api/v1/cedulas/b065d252-c38d-4f27-b985-ce34a2cf7d05/alineaciones  (cuenta: Capturista de prueba)
+> {"jugadores":[{"registroJugadorId":"d1747001-0000-4000-8000-000000000001","equipoId":"d1746001-0000-4000-8000-000000000001","numeroPlayera":1,"titular":true},{"registroJugadorId":"d1747002-0000-4000-8000-000000000001","equipoId":"d1746001-0000-4000-8000-000000000001","numeroPlayera":2,"titular":true},{"registroJugadorId":"d1747003-0000-4000-8000-000000000001","equipoId":"d1746002-0000-4000-8000-000000000001","numeroPlayera":3,"titular":true},{"registroJugadorId":"d1747004-0000-4000-8000-000000000001","equipoId":"d1746002-0000-4000-8000-000000000001","numeroPlayera":4,"titular":true}]}
+< HTTP 200
+> POST /api/v1/cedulas/b065d252-c38d-4f27-b985-ce34a2cf7d05/incidencias  (cuenta: Capturista de prueba)
+> {"tipoIncidenciaId":2,"minuto":88,"descripcion":"Ana Halcón fue expulsada por insultar a la árbitra (prueba B-23.2).","involucrados":[{"personaId":"d1740001-0000-4000-8000-000000000001"}]}
+< HTTP 201
+> POST /api/v1/cedulas/b065d252-c38d-4f27-b985-ce34a2cf7d05/incidencias  (cuenta: Capturista de prueba)
+> {"tipoIncidenciaId":3,"minuto":90,"descripcion":"Riña entre las porras al final del partido; invadieron la cancha (prueba B-23.2).","involucrados":[{"equipoId":"d1746002-0000-4000-8000-000000000001"}]}
+< HTTP 201
+> PUT /api/v1/cedulas/b065d252-c38d-4f27-b985-ce34a2cf7d05/marcador  (cuenta: Capturista de prueba)
+> {"golesLocal":1,"golesVisitante":1}
+< HTTP 200
+> POST /api/v1/cedulas/b065d252-c38d-4f27-b985-ce34a2cf7d05/envio  (cuenta: Capturista de prueba)
+> {}
+< HTTP 200
+## Aprobación de la árbitra central
+> POST /api/v1/cedulas/b065d252-c38d-4f27-b985-ce34a2cf7d05/aprobacion  (cuenta: Árbitra de prueba (Marta López))
+> {}
+< HTTP 200
+    "estado": "FINALIZADO"
+  "estado": "APROBADA",
+## Revisión de los expedientes por incidencia (Comisión Disciplinaria)
+> POST /api/v1/expedientes/6154b5dc-5be9-44a7-8b90-0caf3a24450a/revision  (cuenta: Comisión Disciplinaria de prueba)
+> {}
+< HTTP 200
+  "folio": "EXP-2026-0003",
+> POST /api/v1/expedientes/ac24e7b0-8034-4a32-bf92-fc12be701694/revision  (cuenta: Comisión Disciplinaria de prueba)
+> {}
+< HTTP 200
+  "folio": "EXP-2026-0004",
+## V-1 · Resolución con multa a un club (EXP-2026-0004, Comisión Disciplinaria, por la API)
+> POST /api/v1/expedientes/ac24e7b0-8034-4a32-bf92-fc12be701694/resoluciones  (cuenta: Comisión Disciplinaria de prueba)
+> {"articuloId":"77268e58-4cd9-4d60-a739-e549ecba9390","fundamentos":"La cédula aprobada acredita que la porra del Club Toros invadió la cancha al minuto 90. Encuadra en el artículo DEMO-M2.","sinSancion":false,"sanciones":[{"tipo":"MULTA","sujeto":"CLUB","clubId":"d1745002-0000-4000-8000-000000000001","monto":1500.00}]}
+< HTTP 201
+{
+  "id": "ac24e7b0-8034-4a32-bf92-fc12be701694",
+  "folio": "EXP-2026-0004",
+  "origen": "INCIDENCIA",
+  "estado": "RESUELTO",
+  "descripcion": "Riña entre las porras al final del partido; invadieron la cancha (prueba B-23.2).",
+  "abiertoEn": "2026-12-09T01:43:25.543622Z",
+  "temporada": {
+    "id": "d1741000-0000-4000-8000-000000000001",
+    "nombre": "Temporada prueba B-17"
+  },
+  "incidencia": {
+    "id": "88be2e28-5ff9-407a-a440-34103baf0928",
+    "cedulaId": "b065d252-c38d-4f27-b985-ce34a2cf7d05",
+    "tipo": {
+      "id": 3,
+      "codigo": "RINA",
+      "nombre": "Riña"
+    },
+    "minuto": 90,
+    "descripcion": "Riña entre las porras al final del partido; invadieron la cancha (prueba B-23.2)."
+  },
+  "partido": {
+    "id": "d174b001-0000-4000-8000-000000000001",
+    "inicio": "2026-12-09T14:00:00Z",
+    "local": {
+      "id": "d1746001-0000-4000-8000-000000000001",
+      "nombre": "Halcones"
+    },
+    "visitante": {
+      "id": "d1746002-0000-4000-8000-000000000001",
+      "nombre": "Toros"
+    }
+  },
+  "involucrados": [
+    {
+      "personaId": null,
+      "equipoId": "d1746002-0000-4000-8000-000000000001",
+      "nombre": "Toros"
+    }
+  ],
+  "resoluciones": [
+    {
+      "id": "15f040a2-4e32-49f1-a24b-cfd526e633e7",
+      "instancia": "PRIMERA",
+      "articulo": {
+        "id": "77268e58-4cd9-4d60-a739-e549ecba9390",
+        "numero": "DEMO-M2",
+        "descripcion": "Multa al club por invasión de cancha de su porra (prueba B-23.2)."
+      },
+      "fundamentos": "La cédula aprobada acredita que la porra del Club Toros invadió la cancha al minuto 90. Encuadra en el artículo DEMO-M2.",
+      "sinSancion": false,
+      "resueltaEn": "2026-12-09T01:44:24.640294Z",
+      "sanciones": [
+        {
+          "id": "a444836c-6c84-4771-81a2-e0710d27d67f",
+          "tipo": "MULTA",
+          "sujeto": "CLUB",
+          "efecto": "HACIA_ADELANTE",
+          "persona": null,
+          "equipo": null,
+          "club": {
+            "id": "d1745002-0000-4000-8000-000000000001",
+            "nombre": "Club Toros"
+          },
+          "partidos": null,
+          "partidosCumplidos": 0,
+          "puntos": null,
+          "monto": 1500,
+          "vigenteDesde": "2026-12-08",
+          "vigenteHasta": null,
+          "estado": "VIGENTE",
+          "expediente": {
+            "id": "ac24e7b0-8034-4a32-bf92-fc12be701694",
+            "folio": "EXP-2026-0004"
+          },
+          "articulo": {
+            "id": "77268e58-4cd9-4d60-a739-e549ecba9390",
+            "numero": "DEMO-M2",
+            "descripcion": "Multa al club por invasión de cancha de su porra (prueba B-23.2)."
+          },
+          "publicadaEn": null,
+          "contexto": {
+            "equipo": null,
+            "club": {
+              "id": "d1745002-0000-4000-8000-000000000001",
+              "nombre": "Club Toros"
+            },
+            "categoria": null
+          },
+          "acciones": [
+            "PUBLICAR"
+          ]
+        }
+      ]
+    }
+  ],
+  "acciones": []
+}
+
+## CA-1 · Cobros de multa en Tesorería (cuenta: Tesorero)
+> GET /api/v1/cobros?tipo=MULTA  (cuenta: Tesorero de prueba)
+< HTTP 200
+{
+  "contenido": [
+    {
+      "id": "5dc20b6c-3b29-43a6-bc5d-04f4f9cdd483",
+      "tipo": "MULTA",
+      "concepto": "Multa · Expediente EXP-2026-0004 · Art. DEMO-M2",
+      "monto": 1500,
+      "periodoInicio": "2026-12-08",
+      "fechaLimite": "2026-12-23",
+      "estado": "PENDIENTE",
+      "club": {
+        "id": "d1745002-0000-4000-8000-000000000001",
+        "nombre": "Club Toros"
+      },
+      "creadoEn": "2026-12-09T01:44:24.640294Z"
+    },
+    {
+      "id": "9c6aeae3-cce3-4588-bf8f-9aa22ab1f25c",
+      "tipo": "MULTA",
+      "concepto": "Multa · Expediente EXP-2026-0003 · Art. DEMO-M1",
+      "monto": 500,
+      "periodoInicio": "2026-12-08",
+      "fechaLimite": "2026-12-23",
+      "estado": "PENDIENTE",
+      "club": {
+        "id": "d1745001-0000-4000-8000-000000000001",
+        "nombre": "Club Halcones"
+      },
+      "equipo": {
+        "id": "d1746001-0000-4000-8000-000000000001",
+        "nombre": "Halcones"
+      },
+      "creadoEn": "2026-12-09T01:44:15.473107Z"
+    }
+  ],
+  "pagina": 0,
+  "tamano": 20,
+  "totalElementos": 2,
+  "totalPaginas": 1
+}
+
+## V-2 · Ámbito de club (cuenta: Directiva de Halcones)
+> GET /api/v1/cobros?tipo=MULTA  (cuenta: Directiva de Halcones de prueba)
+< HTTP 200
+{
+  "contenido": [
+    {
+      "id": "9c6aeae3-cce3-4588-bf8f-9aa22ab1f25c",
+      "tipo": "MULTA",
+      "concepto": "Multa · Expediente EXP-2026-0003 · Art. DEMO-M1",
+      "monto": 500,
+      "periodoInicio": "2026-12-08",
+      "fechaLimite": "2026-12-23",
+      "estado": "PENDIENTE",
+      "club": {
+        "id": "d1745001-0000-4000-8000-000000000001",
+        "nombre": "Club Halcones"
+      },
+      "equipo": {
+        "id": "d1746001-0000-4000-8000-000000000001",
+        "nombre": "Halcones"
+      },
+      "creadoEn": "2026-12-09T01:44:15.473107Z"
+    }
+  ],
+  "pagina": 0,
+  "tamano": 20,
+  "totalElementos": 1,
+  "totalPaginas": 1
+}
+
+## V-2 · Ámbito de club (cuenta: Directiva de Toros)
+> GET /api/v1/cobros?tipo=MULTA  (cuenta: Directiva de Toros de prueba)
+< HTTP 200
+{
+  "contenido": [
+    {
+      "id": "5dc20b6c-3b29-43a6-bc5d-04f4f9cdd483",
+      "tipo": "MULTA",
+      "concepto": "Multa · Expediente EXP-2026-0004 · Art. DEMO-M2",
+      "monto": 1500,
+      "periodoInicio": "2026-12-08",
+      "fechaLimite": "2026-12-23",
+      "estado": "PENDIENTE",
+      "club": {
+        "id": "d1745002-0000-4000-8000-000000000001",
+        "nombre": "Club Toros"
+      },
+      "creadoEn": "2026-12-09T01:44:24.640294Z"
+    }
+  ],
+  "pagina": 0,
+  "tamano": 20,
+  "totalElementos": 1,
+  "totalPaginas": 1
+}
+

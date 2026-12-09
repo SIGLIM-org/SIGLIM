@@ -1,0 +1,17 @@
+-- Cobros de multa ligados a su sanción
+SET
+ tipo  |  estado   |  monto  |     club      |  equipo  | periodo_inicio | fecha_limite |                    concepto                     | sancion |     folio     
+-------+-----------+---------+---------------+----------+----------------+--------------+-------------------------------------------------+---------+---------------
+ MULTA | PENDIENTE |  500.00 | Club Halcones | Halcones | 2026-12-08     | 2026-12-23   | Multa · Expediente EXP-2026-0003 · Art. DEMO-M1 | MULTA   | EXP-2026-0003
+ MULTA | PENDIENTE | 1500.00 | Club Toros    |          | 2026-12-08     | 2026-12-23   | Multa · Expediente EXP-2026-0004 · Art. DEMO-M2 | MULTA   | EXP-2026-0004
+(2 rows)
+
+-- Auditoría de la resolución y del cobro (M-09 y M-13)
+ modulo |       accion        |   entidad   |             usuario              |      ocurrido       |  monto  | fecha_limite |             cobros_de_multa              
+--------+---------------------+-------------+----------------------------------+---------------------+---------+--------------+------------------------------------------
+ M-13   | GENERAR_COBRO       | cobros      | Comisión Disciplinaria de prueba | 2026-12-08 19:44:15 | 500     | 2026-12-23   | 
+ M-09   | RESOLVER_EXPEDIENTE | expedientes | Comisión Disciplinaria de prueba | 2026-12-08 19:44:15 |         |              | ["9c6aeae3-cce3-4588-bf8f-9aa22ab1f25c"]
+ M-13   | GENERAR_COBRO       | cobros      | Comisión Disciplinaria de prueba | 2026-12-08 19:44:24 | 1500.00 | 2026-12-23   | 
+ M-09   | RESOLVER_EXPEDIENTE | expedientes | Comisión Disciplinaria de prueba | 2026-12-08 19:44:24 |         |              | ["5dc20b6c-3b29-43a6-bc5d-04f4f9cdd483"]
+(4 rows)
+
