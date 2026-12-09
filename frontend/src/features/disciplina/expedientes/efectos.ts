@@ -17,9 +17,9 @@ export type BorradorSancion = {
 
 /**
  * Tono de un efecto en la vista previa: `bloqueo` impide jugar o programar, `calculo` cambia la tabla,
- * `pendiente` queda registrado sin efecto automático todavía.
+ * `cobro` genera un cobro en Tesorería, `pendiente` queda registrado sin efecto automático todavía.
  */
-export type TonoEfecto = 'bloqueo' | 'calculo' | 'pendiente'
+export type TonoEfecto = 'bloqueo' | 'calculo' | 'cobro' | 'pendiente'
 
 export type EfectoSancion = { tono: TonoEfecto; texto: string }
 
@@ -124,9 +124,17 @@ function vigencia(articulo: Articulo, borrador: BorradorSancion): string {
  * la suspensión o baja de un jugador bloquea su alineación (RF-064, RN-057); la de un equipo, su
  * programación; la baja de un equipo lo da de baja y, si el artículo lo indica, otorga por default sus
  * partidos pendientes (RF-130, RF-132); el efecto retroactivo de un jugador hace perder a su equipo los
- * partidos jugados en que lo alineó (RF-131); la pérdida de puntos se descuenta en la tabla calculada.
- * Lo demás queda registrado sin efecto automático todavía (RF-133, H-28), y se dice (B-22.1, DEC-302).
+ * partidos jugados en que lo alineó (RF-131); la pérdida de puntos se descuenta en la tabla calculada;
+ * la multa genera su cobro pendiente en Tesorería en la misma transacción (RF-133, B-23.1).
+ * Lo demás queda registrado sin efecto automático todavía (H-28), y se dice (B-22.1, DEC-302).
  */
+/** A quién se carga el cobro de la multa, como lo decide `CobroMultaService` (B-23.1, [PROPUESTA]). */
+const CARGO_MULTA: Record<SujetoSancion, string> = {
+  JUGADOR: 'del club y el equipo de su registro',
+  EQUIPO: 'de su club',
+  CLUB: 'del club',
+}
+
 function efectosDe(articulo: Articulo, borrador: BorradorSancion): EfectoSancion[] {
   const efectos: EfectoSancion[] = []
   const impide = articulo.tipoSancion === 'SUSPENSION_PARTIDOS' || articulo.tipoSancion === 'BAJA'
@@ -151,7 +159,7 @@ function efectosDe(articulo: Articulo, borrador: BorradorSancion): EfectoSancion
       texto: `Se ${puntos === 1 ? 'descontará' : 'descontarán'} ${puntos ? plural(puntos, 'punto', 'puntos') : 'los puntos'} en la tabla de posiciones.`,
     })
   } else if (articulo.tipoSancion === 'MULTA') {
-    efectos.push({ tono: 'pendiente', texto: 'Queda registrada; el cobro en Tesorería todavía no se genera solo.' })
+    efectos.push({ tono: 'cobro', texto: `Se genera un cobro pendiente en Tesorería por el monto, a cargo ${CARGO_MULTA[articulo.sujeto]}.` })
   } else if (articulo.tipoSancion === 'PERDIDA_PARTIDO') {
     efectos.push({ tono: 'pendiente', texto: 'Queda registrada; el resultado del partido no cambia solo.' })
   }

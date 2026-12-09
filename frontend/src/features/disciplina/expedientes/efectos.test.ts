@@ -83,7 +83,7 @@ describe('vista previa de efectos (H-27.3)', () => {
     ])
   })
 
-  it('la pérdida de puntos cambia la tabla; multa, pérdida de partido y el retroactivo de un equipo no se aplican solos', () => {
+  it('la pérdida de puntos cambia la tabla; pérdida de partido y el retroactivo de un equipo no se aplican solos', () => {
     expect(
       vistaPrevia(articulo({ tipoSancion: 'PERDIDA_PUNTOS', sujeto: 'EQUIPO', puntos: 3 }),
         [borrador({ sujetoId: 'e1', puntos: '1' })], involucrados)[0].efectos,
@@ -93,13 +93,31 @@ describe('vista previa de efectos (H-27.3)', () => {
       [borrador({ monto: '750.5' })], involucrados)[0]
     expect(multa.sancion).toBe('Multa de $750.50')
     expect(multa.vigencia).toBe('Desde el 9 sep 2035, sin fecha de fin')
-    expect(multa.efectos.map((efecto) => efecto.tono)).toEqual(['pendiente'])
+    expect(multa.efectos).toEqual([
+      {
+        tono: 'cobro',
+        texto: 'Se genera un cobro pendiente en Tesorería por el monto, a cargo del club y el equipo de su registro.',
+      },
+    ])
 
     const retroactivo = vistaPrevia(
       articulo({ tipoSancion: 'PERDIDA_PARTIDO', sujeto: 'EQUIPO', efecto: 'RETROACTIVO' }),
       [borrador({ sujetoId: 'e1' })], involucrados)[0]
     expect(retroactivo.efectos).toHaveLength(2)
     expect(retroactivo.efectos.every((efecto) => efecto.tono === 'pendiente')).toBe(true)
+  })
+
+  it('RF-133: la multa anuncia su cobro en Tesorería, a cargo de quien lo paga según el sancionado', () => {
+    const cargo = (sujeto: 'EQUIPO' | 'CLUB') =>
+      vistaPrevia(articulo({ tipoSancion: 'MULTA', sujeto, montoMulta: 1500 }),
+        [borrador({ sujetoId: 'e1', monto: '1500' })], involucrados)[0].efectos
+
+    expect(cargo('EQUIPO')).toEqual([
+      { tono: 'cobro', texto: 'Se genera un cobro pendiente en Tesorería por el monto, a cargo de su club.' },
+    ])
+    expect(cargo('CLUB')).toEqual([
+      { tono: 'cobro', texto: 'Se genera un cobro pendiente en Tesorería por el monto, a cargo del club.' },
+    ])
   })
 
   it('RNF-012: sin elegir o sin acceso a la persona no muestra datos que la sesión no ve', () => {
