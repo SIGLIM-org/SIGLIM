@@ -1,4 +1,4 @@
-import { Ban, Calculator, CircleDashed, Lock, type LucideIcon } from 'lucide-react'
+import { Ban, Calculator, CircleDashed, Lock, ReceiptText, type LucideIcon } from 'lucide-react'
 import { InsigniaNoOficial } from '@/components/ui/InsigniaNoOficial'
 import type { TonoEfecto, VistaPreviaSancion } from '@/features/disciplina/expedientes/efectos'
 import type { Articulo } from '@/features/disciplina/tipos'
@@ -14,6 +14,7 @@ type Props = {
 const tonos: Record<TonoEfecto, { icono: LucideIcon; clase: string; texto: string }> = {
   bloqueo: { icono: Ban, clase: 'text-error-strong', texto: 'Bloquea' },
   calculo: { icono: Calculator, clase: 'text-info-strong', texto: 'Cambia la tabla' },
+  cobro: { icono: ReceiptText, clase: 'text-warning-strong', texto: 'Genera un cobro' },
   pendiente: { icono: CircleDashed, clase: 'text-text-muted', texto: 'Sin efecto automático' },
 }
 
